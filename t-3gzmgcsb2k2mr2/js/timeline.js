@@ -3,7 +3,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
  *
  * 作品のデータ（どれも、無ければこれまでどおり 1 本の年表）
  *   p.timeline     … 出来事。順番は、これまでと同じく並んでいる順
- *   p.timelineRows … 段 [{ id, name }]。上から順。空なら、段に分けていない
+ *   p.timelineRows … 段 [{ id, name, tone, mark }]。上から順。空なら、段に分けていない
+ *                     tone … 段の色（TONES の名前。無ければ、上から順に決める）、mark … 段の印（MARKS の名前。'' … 付けない、無ければ、段の名前から決める）
  *   出来事の row   … 段の id。無い・知らない id のときは、いちばん上の段として見せる（出来事を隠さない）
  *   出来事の sync  … 「同じ時期」の印。同じ印の出来事は、暦が違っても、段をまたいでそろえる
  *
@@ -25,6 +26,30 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const rowsOf = (p) => (p && Array.isArray(p.timelineRows) ? p.timelineRows : []);
   const rowIndex = (rows, t) => Math.max(0, rows.findIndex((r) => r.id === t.row));
   const rowName = (rows, i) => String((rows[i] && rows[i].name) || '').trim() || `段${i + 1}`;
+
+  // ───── 段の色と印（見た目だけ。並べ方には使わない） ─────
+  // 色の値は css/app.css の --tone-…。上から順に付けたとき、となりどうしの段が、色覚の違う人にも見分けやすい順にしてある（tests/timeline.test.js で確かめている）
+  const TONES = [['ai', '藍'], ['kaki', '柿'], ['asagi', '浅葱'], ['beni', '紅'], ['matsu', '松葉'], ['fuji', '藤'], ['yamabuki', '山吹'], ['sumi', '墨']];
+  // [絵の名前, 呼び名, 段の名前にこの言葉があれば、はじめから付ける]。上にあるものほど先に見る
+  const MARKS = [
+    ['flame', '炎', /魔界|魔族|魔王|地獄|冥界|暗黒/], ['sun', '太陽', /天界|神界|天国|天上|神々|神話/], ['rocket', 'ロケット', /未来|宇宙|近未来/],
+    ['building', '街', /現代|現実|現世|地球|日本|東京|都会|学園|学校|会社/], ['hourglass', '砂時計', /過去|昔|古代|前世|回想|太古/],
+    ['castle', '城', /異世界|王国|帝国|王都|王宮|中世|別世界/], ['sword', '剣', /敵|勇者|騎士|戦|冒険/], ['moon', '月', /夢|夜|月|裏/], ['users', '人', /主人公|ヒロイン|人間|味方|家族|仲間/],
+    ['clock', '時計', /現在|今/], ['mountain', '山', /山/], ['tree', '森', /森|妖精|エルフ/], ['wave', '海', /海|水中|人魚/], ['book', '本', /本|物語|作中/], ['star', '星', /星/],
+  ];
+  const TONE_KEYS = TONES.map((t) => t[0]);
+  /** 段ごとの色の名前。選んでいない段には、まだ使っていない色を上から順に付ける */
+  function tones(rows) {
+    const free = TONE_KEYS.filter((k) => !rows.some((r) => r.tone === k));
+    let n = 0;
+    return rows.map((r) => (TONE_KEYS.includes(r.tone) ? r.tone : (free.length ? free : TONE_KEYS)[n++ % (free.length || TONE_KEYS.length)]));
+  }
+  /** 段の印（絵の名前）。付けないときは '' */
+  function markOf(r) {
+    if (r.mark === '' || MARKS.some((m) => m[0] === r.mark)) return r.mark;
+    const hit = MARKS.find((m) => m[2].test(String(r.name || '')));
+    return hit ? hit[0] : '';
+  }
 
   // ほかの出来事からの前後や、はっきりしない時期（「三日後」「翌年」「不明」など）。字が同じでも、同じ時期とは限らない
   const VAGUE = /後|前|翌|次の|その|あと|のち|やがて|しばらく|いつ|不明|未定|同じ|同日|当日|現在|今|昔|頃|ころ|ごろ|[?？]/;
@@ -314,5 +339,5 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** 並べ替えを元に戻す。そのあとで足した出来事は残し、消した出来事は戻さない */
   const restoreOrder = (before, now) => before.filter((t) => now.includes(t)).concat(now.filter((t) => !before.includes(t)));
 
-  NS.Timeline = { CARD, rowsOf, rowIndex, rowName, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
+  NS.Timeline = { CARD, TONES, MARKS, rowsOf, rowIndex, rowName, tones, markOf, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

@@ -90,13 +90,13 @@ async function main(browser, base, dev, name) {
   });
   assert(refused.n === 0 && SORRY.test(refused.toast) && SORRY.test(refused.save) && SORRY.test(refused.imp) && !refused.dialog, '新しい作品・取り込み・バックアップの読み込みは断る（「' + refused.toast.slice(0, 24) + '…」）');
   await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.waitForSelector('.otameshi-note');
-  const home = await pv.evaluate(() => ({ btns: [...document.querySelectorAll('.home-hero button')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()), note: document.querySelector('.otameshi-note').textContent, cards: [...document.querySelectorAll('.project-card h3')].map((x) => x.textContent), badge: (() => { const b = document.querySelector('.otameshi-badge'); const r = b.getBoundingClientRect(); return r.top === 0 && r.height <= 16 && r.width > 40 && getComputedStyle(b).pointerEvents === 'none'; })() }));
+  const home = await pv.evaluate(() => ({ btns: [...document.querySelectorAll('.home-hero button')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()), note: document.querySelector('.otameshi-note').textContent, news: String(OTAMESHI_INFO.label).split('|').map((t) => t.trim()).filter(Boolean), cards: [...document.querySelectorAll('.project-card h3')].map((x) => x.textContent), badge: (() => { const b = document.querySelector('.otameshi-badge'); const r = b.getBoundingClientRect(); return r.top === 0 && r.height <= 16 && r.width > 40 && getComputedStyle(b).pointerEvents === 'none'; })() }));
   assert(home.btns.join() === '新しい作品,使い方を見る' && home.cards.every((t) => /練習帳/.test(t)), '作品の一覧に出るのは「' + home.btns.join('・') + '」と、練習帳だけ');
   await pv.evaluate(() => { const t = document.getElementById('toast'); if (t) t.textContent = ''; });
   await pv.locator('.home-hero button', { hasText: '新しい作品' }).click();
   const press = await pv.evaluate(async () => ({ toast: (document.getElementById('toast') || {}).textContent || '', modal: !!document.querySelector('.modal'), n: (await Tsuzuri.Store.listProjects()).length }));
   assert(SORRY.test(press.toast) && !press.modal && press.n === 1, '「新しい作品」を押すと、名前をたずねる前に、練習帳だけだと知らせる');
-  assert(/お試し版です/.test(home.note) && /いつもの夢筆にそのままあります/.test(home.note) && /このサイトのデータ/.test(home.note) && /チュートリアル/.test(home.note) && home.badge, 'お試し版だと分かる説明と、上の「お試し版」の札が出る（押す所はふさがない）');
+  assert(/お試し版です/.test(home.note) && /いつもの夢筆にそのままあります/.test(home.note) && /このサイトのデータ/.test(home.note) && home.news.length && home.news.every((t) => home.note.includes(t)) && home.badge, 'お試し版だと分かる説明・今回の新しいところ・上の「お試し版」の札が出る（押す所はふさがない）');
 
   // ── わざと全部消そうとする
   const wipe = await pv.evaluate(async () => {

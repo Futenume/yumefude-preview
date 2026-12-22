@@ -482,7 +482,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       p[key] = arr(p[key]).filter((r) => r && typeof r === 'object').map((r) => {
         const id = okId(r.id) && !seen.has(r.id) ? r.id : UI.uid('tr');
         seen.add(id);
-        return { id, name: str(r.name) };
+        const row = { id, name: str(r.name) };
+        if (typeof r.tone === 'string' && /^[a-z]{1,16}$/.test(r.tone)) row.tone = r.tone; // 色
+        if (typeof r.mark === 'string' && /^[a-z]{0,16}$/.test(r.mark)) row.mark = r.mark; // 印（'' … 付けない）
+        return row;
       });
     });
     p.ideas = arr(p.ideas).filter((i) => i && typeof i === 'object');

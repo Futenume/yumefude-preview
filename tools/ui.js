@@ -47,9 +47,9 @@
       [now, '2026年4月', '交通事故にあう', '高校の入学式の帰り道。', same],
       [other, '王国暦312年 春', '写本師の家に生まれ変わる', '前世の記憶を持ったまま、リオとして生まれる。', same],
       [now, '2030年', '友人たちが墓参りをする'],
-      [other, '王国暦327年 秋', '王都の写本工房に弟子入り'],
+      [other, '王国暦327年 秋', '王都の写本工房に弟子入り', '', '', true],
       [other, '王国暦330年', '封印がゆるむ'],
-    ].map(([row, when, title, desc, sync]) => Object.assign({ id: UI.uid('t'), when, title, desc: desc || '', row }, sync ? { sync } : {}));
+    ].map(([row, when, title, desc, sync, nowAt]) => Object.assign({ id: UI.uid('t'), when, title, desc: desc || '', row }, sync ? { sync } : {}, nowAt ? { now: true } : {}));
   }
   // 今回の新しいところへ、すぐ行けるボタン（make.mjs の --try で選ぶ）
   const TRY = {
