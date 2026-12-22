@@ -37,14 +37,24 @@
     const ok = await UI.confirm('はじめて開いた人と同じ画面から始めます。いまの練習帳は、もう開けなくなります。いつもの夢筆の作品は変わりません。', { okLabel: 'はじめから試す' });
     if (ok) window.OTAMESHI.fresh();
   }
+  // 今回の新しいところへ、すぐ行けるボタン（make.mjs の --try で選ぶ）
+  const TRY = {
+    feedback: ['「感想を送る」ボタンを見る', 'message', () => {
+      const a = document.querySelector('.home-feedback'); if (!a) return;
+      if (NS.Tips) NS.Tips.hide(); // 下に出るヒントが、ボタンに重ならないように
+      a.scrollIntoView({ block: 'center' }); const b = a.querySelector('a'); if (b) b.focus({ preventScroll: true });
+    }],
+  };
   function note() {
+    const news = String(INFO.label || '').split('|').map((x) => x.trim()).filter(Boolean);
     return h('section', { class: 'otameshi-note', 'aria-label': 'お試し版について' },
       h('h2', null, 'お試し版です'),
       h('p', null, '新しい版を、本番に出す前にさわってみる所です。使えるのは練習帳だけです。'),
       h('p', null, h('strong', null, 'あなたの作品は、いつもの夢筆にそのままあります。'), 'ここには出ません。ここで何を書いても、消しても、変わりません。'),
       h('p', { class: 'otameshi-warn' }, UI.icon('alert', 16), h('span', null, 'ただし、ブラウザの設定から「このサイトのデータ」を消すことだけは、しないでください。いつもの夢筆の作品も、一緒に消えます。')),
-      INFO.label ? h('p', { class: 'otameshi-new' }, h('span', null, '今回の新しいところ'), INFO.label + (day ? `（${day}）` : '')) : null,
+      news.length ? h('div', { class: 'otameshi-new' }, h('span', null, '今回の新しいところ' + (day ? `（${day}）` : '')), h('ul', null, news.map((t) => h('li', null, t)))) : null,
       h('div', { class: 'row wrap' },
+        (INFO.tries || []).filter((k) => TRY[k]).map((k) => btn(TRY[k][0], { icon: TRY[k][1], onClick: TRY[k][2] })),
         btn('1分で試す', { icon: 'play', primary: true, onClick: () => Tour.start(Tour.FIRST || 'basics') }),
         btn('はじめて開いた画面から試す', { icon: 'rotate', onClick: fresh })));
   }

@@ -25,7 +25,7 @@
 
 ```sh
 # <夢筆> は、置きたい版（ブランチ）の Futenume/1843 の写し。<フォルダ> は、このリポジトリの中の、お試し版のフォルダ
-node tools/make.mjs --src <夢筆> --out <フォルダ> --label "今回の新しいところ" --date 2026-12-22
+node tools/make.mjs --src <夢筆> --out <フォルダ> --label "今回の新しいところ|2つめ" --date 2026-12-22 --try feedback
 
 # 本番の保存に触れないことを確かめる（<本番> は、公開している版の写し。Playwright が要ります）
 node tests/isolation.js <本番>

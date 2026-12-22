@@ -5,6 +5,8 @@
 .otameshi-note p { margin: 0 0 8px; line-height: 1.75; }
 .otameshi-warn { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
 .otameshi-warn .icon { flex: none; margin-top: 4px; color: #b26a00; }
+.otameshi-new ul { margin: 4px 0 0; padding-left: 1.3em; }
+.otameshi-new li { margin: 2px 0; }
 .otameshi-new span { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 4px; background: #8a4b00; color: #fff; font-size: 11.5px; font-weight: 700; line-height: 1.8; }
 .home-hero .btn[hidden] { display: none; }
 @media print { .otameshi-badge, .otameshi-note { display: none; } }

@@ -510,7 +510,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const body = h('div', { class: 'settings' });
     const tabBar = h('div', { class: 'tabs', role: 'tablist' });
     const pane = h('div', { class: 'settings-pane' });
-    const help = NS.Tour ? h('div', { class: 'row settings-help' }, btn('使い方（体験レッスン・よくある質問・キー操作）', { icon: 'info', small: true, ghost: true, onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } })) : null;
+    const help = NS.Tour ? h('div', { class: 'row wrap settings-help' }, btn('使い方', { icon: 'info', small: true, ghost: true, title: '体験レッスン・よくある質問・キー操作の一覧', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } }), App.feedbackLink({ small: true, ghost: true })) : null;
     body.append(...[help, tabBar, pane].filter(Boolean));
     const show = (id) => {
       tabBar.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
@@ -750,6 +750,24 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (App.route === 'home') render('home', {});
   };
 
+  // ───── 感想を送る（Google フォーム） ─────
+  // 押したときだけ、作者のフォームを新しいタブで開く。アプリの側からは何も付けない（アドレスに作品の名前や版も足さない）。
+  // 根拠：新しいタブで開くことは、押す前に知らせる（W3C の技法 G201、GOV.UK Design System「Links」。rel も同じ所）。
+  // 画面の終わりに置き、何のために聞くのかを書く（GOV.UK Design System「Feedback」：書いている間のじゃまをしない）
+  App.FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSfTLJoTrgKlwA7m2_moVcFnbOiAeY6CLbxvWJYoSeCA3V-euw/viewform';
+  App.feedbackLink = function (opts) {
+    opts = opts || {};
+    return h('a', {
+      class: 'btn feedback-link' + (opts.small ? ' btn-sm' : '') + (opts.ghost ? ' btn-ghost' : ''),
+      href: App.FEEDBACK_URL, target: '_blank', rel: 'noopener noreferrer',
+      onclick: (e) => {
+        if (navigator.onLine !== false) return;
+        e.preventDefault();
+        toast('インターネットにつながっていないので、フォームを開けません。つながってから、もう一度押してください', 'error');
+      },
+    }, icon('message'), h('span', null, '感想を送る'), icon('external', 14), h('span', { class: 'sr-only' }, '（Google フォームが新しいタブで開きます）'));
+  };
+
   App.importBackup = async function () {
     const file = await UI.pickFile('.json,application/json');
     if (!file) return;
@@ -921,6 +939,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
               } }));
           }))));
       }
+      wrap.appendChild(h('section', { class: 'home-feedback', 'aria-labelledby': 'home-feedback-title' },
+        h('div', null,
+          h('h2', { id: 'home-feedback-title' }, '夢筆の感想を聞かせてください'),
+          h('p', { class: 'small' }, '使いやすかった所、困った所、ほしい機能など、ひとことでも助かります。夢筆をよくするための参考にします。'),
+          h('p', { class: 'small muted' }, 'Google フォームが、新しいタブで開きます。作品の中身は送りません。')),
+        App.feedbackLink()));
     },
   };
 

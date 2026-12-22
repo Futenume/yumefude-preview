@@ -1,1 +1,1 @@
-window.OTAMESHI_INFO = Object.freeze({"label":"チュートリアルの説明を、だれにでもわかるようにしました","date":"2026-12-22","version":"e4e8380fe0fb"});
+window.OTAMESHI_INFO = Object.freeze({"label":"「感想を送る」ボタンを付けました。押すと、Google フォームが開きます（この画面のいちばん下・設定のいちばん上・「使い方」のいちばん下）|使い方の案内（チュートリアル）の説明を、わかりやすくしました","date":"2026-12-22","tries":["feedback"],"version":"05904a5507af"});

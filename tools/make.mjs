@@ -1,5 +1,6 @@
 // 本番の夢筆（Futenume/1843）の写しから、お試し版を組み立てる。依存パッケージなし。
-//   node tools/make.mjs --src <夢筆のフォルダ> --out <お試し版を置くフォルダ> --label "今回の新しいところ" [--date 2026-12-22]
+//   node tools/make.mjs --src <夢筆のフォルダ> --out <お試し版を置くフォルダ> --label "今回の新しいところ" [--date 2026-12-22] [--try feedback]
+//   --label は「|」で区切ると、箇条書きになる。--try は、新しいところへすぐ行けるボタン（ui.js の TRY の名前を「,」で区切る）
 //
 // すること
 //  ・アプリが使うファイル（本番の sw.js の一覧）だけを写す。manifest と sw.js は置かない（入れるアプリと、裏の更新は本番だけ）
@@ -18,6 +19,7 @@ const src = resolve(arg('src', '.'));
 const out = resolve(arg('out', ''));
 const label = arg('label', '');
 const date = arg('date', '');
+const tries = arg('try', '').split(',').filter(Boolean);
 if (!arg('out')) throw new Error('--out を付けてください');
 if (out === src || src.startsWith(out + '/')) throw new Error('--out が、写しの元と重なっています');
 // 作り直すとき：前に自分で作ったフォルダ（otameshi/guard.js がある）だけを入れ替える
@@ -48,7 +50,7 @@ for (const f of Object.keys(list)) {
   v[f] = hash(readFileSync(join(src, f)));
 }
 for (const f of ['guard.js', 'ui.js', 'ui.css']) { const t = readFileSync(join(here, f)); put('otameshi/' + f, t); v['otameshi/' + f] = hash(t); }
-const info = `window.OTAMESHI_INFO = Object.freeze(${JSON.stringify({ label, date, version: /id: '([0-9a-f]+)'/.exec(readFileSync(join(src, 'js/version.js'), 'utf8'))[1] })});\n`;
+const info = `window.OTAMESHI_INFO = Object.freeze(${JSON.stringify({ label, date, tries, version: /id: '([0-9a-f]+)'/.exec(readFileSync(join(src, 'js/version.js'), 'utf8'))[1] })});\n`;
 put('otameshi/info.js', info); v['otameshi/info.js'] = hash(info);
 
 // index.html

@@ -30,6 +30,7 @@
   スクリプトは default-src 'none' で一切動かないので、このページが自分で何かを読みに行くことはない（docs/search-console.md）。
   書いてあることの根拠：
    ・保存と通信の中身：js/store.js（作品の保存）、js/ai.js（AI・APIキー）、js/views/dict.js（辞書）、index.html の通信先の許可リスト
+   ・感想：js/app.js の App.feedbackLink（押したときに、決まったアドレスを開くだけ。作品の名前や版も付けない）
    ・各サービスの扱い：下の各リンク先（Anthropic・ウィキメディア財団・Google Fonts・GitHub Pages の公式の説明）
 -->
 <style>
@@ -54,13 +55,13 @@
 <main>
   <a class="back" href="./index.html">← 夢筆に戻る</a>
   <h1><ruby>夢筆<rt>ゆめふで</rt></ruby> プライバシーポリシー</h1>
-  <p class="muted">最終更新：2026年12月20日</p>
+  <p class="muted">最終更新：2026年12月22日</p>
 
   <section class="card">
     <h2>まとめ</h2>
     <ul>
       <li>書いた作品や設定は、使っている端末のブラウザの中にだけ保存します。</li>
-      <li>夢筆の作者（運営者）は、あなたの作品や個人情報を受け取りません。夢筆には、アカウントを作るサーバーも、データを受け取るサーバーもありません（メールアドレスとパスワードのログインは、この端末の中だけのものです）。</li>
+      <li>夢筆の作者（運営者）は、あなたの作品や個人情報を受け取りません。夢筆には、アカウントを作るサーバーも、データを受け取るサーバーもありません（メールアドレスとパスワードのログインは、この端末の中だけのものです）。受け取るのは、「感想を送る」のフォームに、あなたが自分で書いて送ったものだけです。</li>
       <li>広告・解析ツール・クッキーは使っていません。</li>
       <li>インターネットへ送るのは、あなたが使った機能に必要なものだけです（下の「外へ送るもの」）。</li>
     </ul>
@@ -86,6 +87,8 @@
         <br><a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy" target="_blank" rel="noopener noreferrer">ウィキメディア財団のプライバシーポリシー</a></li>
       <li><strong>文字の形（フォント）</strong>：アプリの画面の書体を Google Fonts から読み込みます。文章は送りません。Google には IP アドレスやブラウザの種類などが届きますが、Google は、それを利用者のプロファイル作りや広告に使わず、クッキーも使わないとしています。
         <br><a href="https://developers.google.com/fonts/faq/privacy" target="_blank" rel="noopener noreferrer">Google Fonts のプライバシーの説明</a></li>
+      <li><strong>感想</strong>（「感想を送る」を押したときだけ）：Google フォームが、新しいタブで開きます。フォームに自分で書いて送ったものが、Google フォームを通して夢筆の作者に届きます。夢筆の側から、作品や設定を付けて送ることはありません。
+        <br><a href="https://policies.google.com/privacy?hl=ja" target="_blank" rel="noopener noreferrer">Google のプライバシーポリシー</a></li>
       <li><strong>アプリ本体</strong>：GitHub Pages（GitHub, Inc.）から配っています。アプリを開いたときや新しい版を確かめるとき、GitHub には IP アドレスが届き、安全のために記録されます。
         <br><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages" target="_blank" rel="noopener noreferrer">GitHub Pages について（GitHub）</a></li>
     </ul>
@@ -106,7 +109,7 @@
 
   <section class="card">
     <h2>問い合わせ</h2>
-    <p>夢筆のリポジトリ（GitHub）の Issues で受け付けます。誰でも読める場所なので、個人情報は書かないでください。
+    <p>感想や不具合は、アプリの「感想を送る」（作品の一覧のいちばん下）から送れます。夢筆のリポジトリ（GitHub）の Issues でも受け付けます。Issues は誰でも読める場所なので、個人情報は書かないでください。
       <br><a href="https://github.com/Futenume/1843/issues" target="_blank" rel="noopener noreferrer">https://github.com/Futenume/1843/issues</a></p>
   </section>
 
