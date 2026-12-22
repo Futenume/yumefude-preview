@@ -67,7 +67,7 @@ async function main(browser, base, dev, name) {
   // ── 新しいところへ行けるボタン（いまの版に付けているものだけ）
   // 例は、いつもはじめの形で開く。書き直したものは消さずに残し、新しい例をもう1冊作る
   const EXAMPLES = [
-    ['timeline', '段に分けた年表を見る', '年表', '.tlb-card', () => ({ n: document.querySelectorAll('.tlb-card').length, first: Tsuzuri.App.project.timeline[0].title, look: [...document.querySelectorAll('.tlb-name')].map((e) => e.textContent).join() + '・同じ時期' + document.querySelectorAll('.tlb-band').length }), 7, '現代,異世界・同じ時期1', () => { Tsuzuri.App.project.timeline[0].title = '書き直した出来事'; }],
+    ['timeline', '段に分けた年表を見る', '年表', '.tlb-card', () => ({ n: document.querySelectorAll('.tlb-card').length, first: Tsuzuri.App.project.timeline[0].title, look: [...document.querySelectorAll('.tlb-name')].map((e) => e.textContent).join() + '・同じ時期' + document.querySelectorAll('.tlb-band').length }), 8, '現代,異世界・同じ時期1', () => { Tsuzuri.App.project.timeline[0].title = '書き直した出来事'; }],
     ['pace', '時間の進み方が違う世界の例を見る', '時間の進み方の例', '.tlb-pace', () => ({ n: document.querySelectorAll('.tlb-card').length, first: Tsuzuri.App.project.timeline[0].title, look: [...document.querySelectorAll('.tlb-pace')].map((e) => e.textContent.trim()).join('／') + '・同じ時期' + document.querySelectorAll('.tlb-band').length }), 8, '「現代」の1日 ＝ この段の1年・同じ時期3', () => { delete Tsuzuri.App.project.timelineRows[1].pace; }],
     ['glyph', '造語の文字を整えて、書き順を見る', '造語の文字の例', '.sg-pad', () => ({ n: document.querySelectorAll('.sg-gallery .sg-card').length, first: String(Tsuzuri.App.project.glyphs[0].strokes.length), look: Tsuzuri.App.project.glyphs.map((g) => g.ch).join('') }), 4, 'ほしぞら', () => { Tsuzuri.App.project.glyphs[0].strokes.pop(); }],
   ];

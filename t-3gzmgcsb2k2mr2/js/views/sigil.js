@@ -4,6 +4,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
  *   ふつうの字で打った言葉をその文字で書ける（言葉を書いてみる・文字表の書き出し）。
  *   描いた線は「きれいに整える」で整えられる（強さを選べて、いつでも元の線に戻せる）。線を1本ずつ選んで直すこともできる。
  *   描いた順がそのまま書き順になり、番号と矢印・動き・図で見せる（js/tidy.js）。
+ *   道具は、描く所と同じ枠の中に置き、「描く」「整える」「書き順」で切り替える。枠と道具が、いっしょに1つの画面に入る大きさにして、
+ *   枠だけが画面に貼りつかないようにする（W3C の技法 C34「Using media queries to un-fix sticky headers / footers」：
+ *   貼りついた部品は、小さい画面では中身を見る所を狭くする。切り替えは、W3C APG「Tabs Pattern」の決まりに合わせる）。
  * ・魔法陣：属性（元素）の並びと関係（巡る・抑える・対立）、詠唱・守りの名・中心の語から組み立て（js/sigil.js）、
  *   層ごとに直し、上から描き足す（まわして対称に描ける）。設定との食い違いを知らせ、PNG・SVG で書き出す。
  * 描く所は指・ペン・マウスのどれでも描ける（Pointer Events）。指で描いても画面が動かないように touch-action: none、
@@ -21,11 +24,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const touch = () => NS.App.touch();
 
   // 画面を出入りしても覚えておくもの
-  const mem = { mode: 'glyph', glyph: null, circle: null, gw: 1, cw: 1, word: '', vertical: false, guide: true, mirror: false, open: { base: true, theory: true, layers: false } };
+  const mem = { mode: 'glyph', pane: 'draw', glyph: null, circle: null, gw: 1, cw: 1, word: '', vertical: false, guide: true, mirror: false, open: { base: true, theory: true, layers: false } };
   let V = null;
 
   // この端末で覚えておく好み：整える強さ・描くたびに整えるか・書き順の番号を出すか・言葉を書いてみる所の字の大きさ
-  const pref = Object.assign({ level: 1, auto: false, order: false, size: 1 }, UI.lsGet('tsuzuri.glyphPad', null));
+  const pref = Object.assign({ level: 1, auto: false, order: false, size: 1 }, UI.lsGet('tsuzuri.glyphPad', null)); // order … 描いている間も番号を出すか
   const savePref = () => UI.lsSet('tsuzuri.glyphPad', pref);
   const WORD_SIZE = [[22, '小'], [32, '中'], [56, '大']]; // 1文字の大きさ（画面の px）
   const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -250,10 +253,20 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // 画面の幅が変わったら、言葉の折り返しを合わせ直す
   let fit = 0;
   window.addEventListener('resize', () => { if (fit) cancelAnimationFrame(fit); fit = requestAnimationFrame(() => { fit = 0; if (V && V.root && V.root.isConnected) { stick(); if (mem.mode === 'glyph') renderWord(); } }); });
-  /** スマートフォン：描く枠を留める高さ（上に留まっている、設定資料のタブの下） */
+  /** 描く枠の大きさを決める：枠と道具が、いっしょに1つの画面に入るようにする（字を打つ間は、キーボードで縮んだ高さに合わせない） */
+  const small = () => (NS.Shape ? NS.Shape.drawers() : window.matchMedia('(max-width: 899px)').matches);
   function stick() {
+    if (!V || !V.root) return;
     const tabs = document.querySelector('.lore-tabs');
-    if (tabs && V && V.root) V.root.style.setProperty('--stick', tabs.offsetHeight + 'px');
+    const held = !!tabs && getComputedStyle(tabs).position === 'sticky'; // 設定資料の分類のタブが、上に留まっているか
+    if (tabs) V.root.style.setProperty('--stick', (held ? tabs.offsetHeight : 0) + 'px');
+    if (mem.mode !== 'glyph' || !V.col || !V.col.isConnected || (NS.Keyboard && NS.Keyboard.isUp && NS.Keyboard.isUp())) return;
+    const view = small() ? V.root.closest('.view-lore') || document.getElementById('view') : V.body;
+    if (!view || !view.clientHeight) return;
+    const beside = getComputedStyle(V.col).display === 'grid'; // 横向きのスマートフォンでは、道具は枠の右
+    const room = view.clientHeight - (held ? tabs.offsetHeight : 0) - (beside ? 0 : V.kit.offsetHeight) - 20;
+    // あと少しで枠いっぱいになるなら、枠いっぱいにする
+    V.col.style.setProperty('--pad', !beside && room >= V.col.clientWidth - 12 ? '100%' : Math.max(200, Math.floor(room)) + 'px');
   }
 
   // ───── 画面 ─────
@@ -266,7 +279,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (opts.mode === 'glyph' || opts.mode === 'circle') mem.mode = opts.mode;
     if (V && V.io) V.io.disconnect();
     if (V) stopPlay();
-    V = { container, project: p, undo: [], redo: [], tool: 'pen', ink: false, tidy: null, sel: null, picks: null, play: null, lastKey: null, lastAt: 0, snapshot: () => '', restore: () => {}, refresh: () => {} };
+    V = { container, project: p, undo: [], redo: [], col: null, tool: 'pen', ink: false, tidy: null, sel: null, picks: null, play: null, lastKey: null, lastAt: 0, snapshot: () => '', restore: () => {}, refresh: () => {} };
     build();
   }
 
@@ -286,7 +299,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       ? 'この世界の文字を描いて、読みと意味を付けます。読みを付けた文字は、言葉や魔法陣の文字に使われます。'
       : '属性の並びと関係（設定の理論）から魔法陣を組み立て、層を直したり、上から描き足したりできます。');
     V.body = h('div', { class: 'sg-body' });
-    const root = h('div', { class: 'sigil' }, h('div', { class: 'sg-top' }, tabs, hint), V.body);
+    // 押したら、そのあとの自動の位置合わせはやめる（すぐに送り始めた画面を、引きもどさないように）
+    const root = h('div', { class: 'sigil', onpointerdown: () => clearTimeout(V.showing) }, h('div', { class: 'sg-top' }, tabs, hint), V.body);
     V.container.appendChild(root);
     V.root = root;
     stick();
@@ -308,9 +322,24 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     touch();
     resetUndo();
     glyphMode(true);
-    bringUp('.sg-pad-col');
+    showFrame();
   }
-  /** 横向きのスマートフォンでは、書く枠・魔法陣が画面の下に隠れるので、作った直後に、見える所まで動かす */
+  /** スマートフォンでは、描く枠の一部が画面の外にあることがあるので、文字を作った・選んだとき、枠の中の道具を押したときに、
+   *  枠がぜんぶ見える所まで動かす（もう見えていれば、動かない。押した直後のなめらかな動きは、ブラウザが止めることがあるので、あとで確かめる） */
+  function showFrame() {
+    if (!small()) return;
+    clearTimeout(V.showing);
+    const go = (behavior) => {
+      if (!V || !V.col || !V.col.isConnected) return;
+      const view = V.root.closest('.view-lore') || document.getElementById('view');
+      const roof = parseFloat(V.root.style.getPropertyValue('--stick')) || 0;
+      V.col.scrollIntoView({ block: V.col.offsetHeight > view.clientHeight - roof ? 'start' : 'nearest', behavior });
+    };
+    if (calm()) { requestAnimationFrame(() => go('auto')); return; }
+    requestAnimationFrame(() => go('smooth'));
+    V.showing = setTimeout(() => go('auto'), 420);
+  }
+  /** 横向きのスマートフォンでは、魔法陣が画面の下に隠れるので、作った直後に、見える所まで動かす */
   function bringUp(sel) {
     if (NS.Shape && NS.Shape.low()) requestAnimationFrame(() => { const el = V && V.body && V.body.querySelector(sel); if (el) el.scrollIntoView({ block: 'start' }); });
   }
@@ -331,7 +360,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       h('div', { class: 'sg-head' }, h('h3', null, '文字', h('span', { class: 'count' }, String(P().glyphs.length))),
         btn('文字を足す', { icon: 'plus', small: true, primary: true, class: 'sg-add', onClick: newGlyph })),
       V.gallery,
-      P().glyphs.some((x) => x.strokes.length) ? btn('文字表を書き出す', { icon: 'image', small: true, ghost: true, title: 'すべての文字と読み・意味の一覧を PNG で', onClick: exportChart }) : null);
+      P().glyphs.some((x) => x.strokes.length) ? btn('文字表を書き出す', { icon: 'image', small: true, ghost: true, class: 'sg-chart', title: 'すべての文字と読み・意味の一覧を PNG で', onClick: exportChart }) : null);
     renderGallery();
 
     const editor = h('section', { class: 'sg-editor', 'aria-label': '文字を描く' });
@@ -347,6 +376,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     V.wordBox = h('section', { class: 'sg-word', 'aria-label': '言葉を書いてみる' });
     buildWord();
     V.body.appendChild(h('div', { class: 'sg-glyph' }, galleryWrap, editor, V.wordBox));
+    stick();
     syncUndo();
   }
 
@@ -357,7 +387,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       V.gallery.appendChild(h('button', {
         type: 'button', role: 'listitem', class: 'sg-card' + (g.id === mem.glyph ? ' active' : ''), title: [g.ch, g.name].filter(Boolean).join('：') || '読みなし',
         'aria-label': '文字：' + (g.ch || '読みなし') + (g.name ? '（' + g.name + '）' : ''), 'aria-current': g.id === mem.glyph ? 'true' : null,
-        onclick: () => { if (g.id === mem.glyph) return; mem.glyph = g.id; resetUndo(); glyphMode(); },
+        onclick: () => { if (g.id !== mem.glyph) { mem.glyph = g.id; resetUndo(); glyphMode(); } showFrame(); },
       }, g.strokes.length ? glyphThumb(g, 52) : h('span', { class: 'sg-card-blank' }, icon('pen', 18)), h('span', { class: 'sg-card-label' }, g.ch || '—')));
     });
     if (!p.glyphs.length) V.gallery.appendChild(h('p', { class: 'muted small sg-none' }, 'まだ文字がありません'));
@@ -378,17 +408,17 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       el: V.pad, live: V.padLive,
       get: () => curGlyph().strokes,
       width: () => GLYPH_W[mem.gw][0],
-      tool: () => (V.picks ? 'pick' : V.tool), // 書き順を決めている間は、ペンのままでも、線を選ぶ
+      tool: toolNow,
       mir: () => mem.mirror,
       before: () => V.snapshot(),
-      start: stopPlay,
+      start: () => { clearTimeout(V.showing); stopPlay(); },
       hand: { down: (x, y, tol) => (V.picks ? pickDown : selDown)(x, y, tol), move: (x, y) => (V.picks ? pickMove : selMove)(x, y), up: (x, y, off) => (V.picks ? pickUp : selUp)(x, y, off) },
       done: (before) => {
         const gg = curGlyph();
         if (gg.strokes.length > SG.LIMITS.strokes) { gg.strokes.splice(0, gg.strokes.length - SG.LIMITS.strokes); toast(`1つの文字の線は${SG.LIMITS.strokes}本までです`); }
         pushUndo(before);
         // 描くたびに整える：描いた線だけを整えて、ほかの線に合わせる。「元に戻す」は、1回目で描いたままの線、2回目で描く前に戻る
-        if (pref.auto && V.tool === 'pen' && gg.strokes.length) {
+        if (pref.auto && toolNow() === 'pen' && gg.strokes.length) {
           const raw = V.snapshot();
           const from = gg.strokes;
           gg.strokes = TD.tidy(from, { level: pref.level, only: from.length - 1 });
@@ -402,22 +432,67 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       },
       redraw: redrawPad,
     });
+    // 描く所と同じ枠の中に、道具を置く。1度に出すのは「描く」「整える」「書き順」のどれか1つ。どれを出しても、枠の高さは変えない
+    V.tabs = h('div', { class: 'sg-seg sg-tabs', role: 'tablist', 'aria-label': '文字の道具', onkeydown: tabKey }, PANES.map(([id, label]) => h('button', {
+      type: 'button', role: 'tab', class: 'sg-seg-btn', id: 'sg-tab-' + id, 'data-pane': id, 'aria-controls': 'sg-pane-' + id, onclick: () => openPane(id),
+    }, label)));
+    V.panes = { draw: drawPart(), tidy: tidyPart(), order: orderPart() };
+    PANES.forEach(([id, label]) => { const el = V.panes[id]; el.id = 'sg-pane-' + id; el.setAttribute('role', 'tabpanel'); el.setAttribute('aria-label', label); });
+    V.help = h('p', { class: 'muted small sg-help', 'aria-live': 'polite' });
+    V.main = h('div', { class: 'sg-kit-main' },
+      h('div', { class: 'sg-bar' }, V.tabs,
+        h('div', { class: 'sg-toolgroup', role: 'group', 'aria-label': '元に戻す・やり直す' },
+          btn('', { icon: 'undo', small: true, title: '元に戻す（Ctrl+Z）', class: 'sg-undo', onClick: undo }),
+          btn('', { icon: 'redo', small: true, title: 'やり直す（Ctrl+Y）', class: 'sg-redo', onClick: redo }))),
+      h('div', { class: 'sg-panes' }, PANES.map(([id]) => V.panes[id])), V.help);
+    V.pickBox = h('div', { class: 'sg-pickbox off', role: 'group', 'aria-label': '書く順番を決め直す' });
+    V.kit = h('div', { class: 'sg-kit', onclick: showFrame }, V.main, V.pickBox);
+    V.col = h('div', { class: 'sg-pad-col' }, h('div', { class: 'sg-pad-wrap' }, V.pad), V.kit);
+    syncPad();
+    return V.col;
+  }
+  const PANES = [['draw', '描く'], ['tidy', '整える'], ['order', '書き順']];
+  /** 今、枠の中を押すと何になるか。「描く」のほかを開いている間も、枠にはペンで描ける。書き順を決めている間は、線を選ぶ */
+  const toolNow = () => (V.picks ? 'pick' : mem.pane === 'draw' ? V.tool : 'pen');
+  /** 番号と矢印を出すか（「書き順」を開いている間は、いつも出す） */
+  const orderOn = () => !!pref.order || mem.pane === 'order';
+  function openPane(id, focus) {
+    if (mem.pane !== id) { mem.pane = id; V.sel = null; stopPlay(); redrawPad(); syncPad(); }
+    if (focus) V.tabs.querySelector(`[data-pane=${id}]`).focus();
+  }
+  /** 切り替えのタブ：左右の矢印・Home・End で動かす（W3C APG「Tabs Pattern」） */
+  function tabKey(e) {
+    const at = PANES.findIndex(([id]) => id === mem.pane);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: PANES.length - 1 }[e.key];
+    if (to == null || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    openPane(PANES[(to + PANES.length) % PANES.length][0], true);
+  }
+
+  // ───── 描く ─────
+  function drawPart() {
     const toolBtn = (id, label, ic, title) => h('button', {
-      type: 'button', class: 'sg-tool', 'data-tool': id, title: title || label,
+      type: 'button', class: 'sg-tool sg-up', 'data-tool': id, title: title || label,
       onclick: () => { V.tool = id; V.sel = null; stopPlay(); redrawPad(); syncPad(); },
     }, icon(ic, 18), h('span', null, label));
     const widths = h('div', { class: 'sg-widths', role: 'group', 'aria-label': '線の太さ' }, GLYPH_W.map(([w, label], i) => h('button', {
-      type: 'button', class: 'sg-width' + (mem.gw === i ? ' active' : ''), 'aria-pressed': mem.gw === i ? 'true' : 'false', title: '線の太さ：' + label,
+      type: 'button', class: 'sg-width sg-up' + (mem.gw === i ? ' active' : ''), 'aria-pressed': mem.gw === i ? 'true' : 'false', title: '線の太さ：' + label, 'aria-label': '線の太さ：' + label,
       onclick: (ev) => { mem.gw = i; if (V.sel) editSel((s) => Object.assign({}, s, { w })); ev.currentTarget.parentNode.querySelectorAll('.sg-width').forEach((b, j) => { b.classList.toggle('active', j === i); b.setAttribute('aria-pressed', j === i ? 'true' : 'false'); }); },
-    }, h('span', { class: 'sg-dot', style: { width: Math.round(w / 6) + 'px', height: Math.round(w / 6) + 'px' } }), h('span', null, label))));
-    const tools = h('div', { class: 'sg-tools' },
+    }, h('span', { class: 'sg-dotbox' }, h('span', { class: 'sg-dot', style: { width: Math.round(w / 6) + 'px', height: Math.round(w / 6) + 'px' } })), h('span', null, label))));
+    V.tools = h('div', { class: 'sg-row sg-tools' },
       h('div', { class: 'sg-toolgroup', role: 'group', 'aria-label': '道具' }, toolBtn('pen', 'ペン', 'pen'), toolBtn('eraser', '消しゴム', 'eraser'), toolBtn('select', '選ぶ', 'cursor', '線を選ぶ（押した線を、動かしたり直したりします）')),
-      h('div', { class: 'sg-toolgroup', role: 'group', 'aria-label': '元に戻す・やり直す' },
-        btn('', { icon: 'undo', small: true, title: '元に戻す（Ctrl+Z）', class: 'sg-undo', onClick: undo }),
-        btn('', { icon: 'redo', small: true, title: 'やり直す（Ctrl+Y）', class: 'sg-redo', onClick: redo })),
       widths);
-    V.toolsMore = h('div', { class: 'sg-tools sg-tools-more' },
-      btn('全部消す', { icon: 'trash', small: true, ghost: true, onClick: () => {
+    const opt = (cls, label, title, on, set) => {
+      const b = h('button', { type: 'button', class: 'sg-width sg-opt ' + cls, title, onclick: () => { set(!on()); show(); } }, label);
+      const show = () => { b.classList.toggle('active', on()); b.setAttribute('aria-pressed', on() ? 'true' : 'false'); };
+      show();
+      return b;
+    };
+    V.drawOpts = h('div', { class: 'sg-row sg-opts' },
+      opt('sg-mirror', '左右対称', '真ん中の線で折り返して、左右に同じ線を描きます', () => mem.mirror, (v) => { mem.mirror = v; drawGuide(); }),
+      opt('sg-grid', '補助線', '描く所に、十字とななめの線を出します', () => mem.guide, (v) => { mem.guide = v; drawGuide(); }),
+      opt('sg-auto', '描くたびに整える', '1本描くごとに、その線を整えます', () => !!pref.auto, (v) => { pref.auto = v; savePref(); }),
+      h('button', { type: 'button', class: 'sg-width sg-opt sg-wipe', onclick: () => {
         const gg = curGlyph();
         if (!gg.strokes.length) return;
         pushUndo(V.snapshot());
@@ -425,63 +500,52 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         touch();
         V.refresh();
         toast('線を全部消しました', null, { label: '元に戻す', onClick: undo });
-      } }),
-      h('label', { class: 'check small sg-check' }, h('input', { type: 'checkbox', checked: mem.mirror, onchange: (e) => { mem.mirror = e.target.checked; drawGuide(); } }), '左右対称に描く'),
-      h('label', { class: 'check small sg-check' }, h('input', { type: 'checkbox', checked: mem.guide, onchange: (e) => { mem.guide = e.target.checked; drawGuide(); } }), '補助線'));
-    V.tools = tools;
-    V.selBox = h('div', { class: 'sg-part sg-selbox', role: 'group', 'aria-label': '選んだ線', hidden: true });
-    V.tidyBox = tidyPart();
-    V.orderBox = orderPart();
-    V.pickBox = h('div', { class: 'sg-part sg-pickbox', role: 'group', 'aria-label': '書く順番を決め直す', hidden: true });
-    V.col = h('div', { class: 'sg-pad-col' }, h('div', { class: 'sg-pad-wrap' }, V.pad), V.pickBox, tools, V.toolsMore, V.selBox, V.tidyBox, V.orderBox);
-    syncPad();
-    return V.col;
+      } }, '全部消す'));
+    V.selBox = h('div', { class: 'sg-row sg-selbox', role: 'group', 'aria-label': '選んだ線を直す' },
+      btn('まっすぐに', { small: true, class: 'sg-sel-line', title: '角と角の間を、まっすぐな線にします', onClick: () => editSel((s) => TD.fix(s, 'line'), true) }),
+      btn('なめらかに', { small: true, class: 'sg-sel-curve', title: '曲がった線の、がたつきを取ります', onClick: () => editSel((s) => TD.fix(s, 'curve'), true) }),
+      btn('向きを逆に', { small: true, class: 'sg-sel-flip', title: '書き順の、始めと終わりを入れかえます', onClick: () => { editSel((s) => Object.assign({}, s, { d: TD.flip(s.d) })); if (!orderOn()) toast('書く向きを逆にしました'); } }),
+      btn('消す', { small: true, class: 'sg-sel-del', title: 'この線だけを消します', onClick: () => editSel(() => null) }));
+    return h('div', { class: 'sg-pane sg-draw' }, V.tools, h('div', { class: 'sg-swap' }, V.drawOpts, V.selBox));
   }
 
   // ───── 整える ─────
   function tidyPart() {
-    V.levels = h('div', { class: 'sg-levels', role: 'group', 'aria-label': '整える強さ', hidden: true });
-    V.levelNote = h('p', { class: 'muted small sg-level-note', hidden: true }, 'いちばん合うものを選んでください。「元のまま」で、描いた線に戻ります。');
+    V.levels = h('div', { class: 'sg-levels', role: 'group', 'aria-label': '整える強さ' });
     [[-1, '元のまま'], ...TD.LEVELS.map((l, i) => [i, l.label])].forEach(([lv, label]) => V.levels.appendChild(h('button', { type: 'button', class: 'sg-width', 'data-level': String(lv), onclick: () => tidyTo(lv) }, label)));
-    return h('div', { class: 'sg-part sg-tidy', role: 'group', 'aria-label': '整える' },
-      h('div', { class: 'row wrap sg-part-row' },
+    return h('div', { class: 'sg-pane sg-tidy' },
+      h('div', { class: 'sg-row' },
         btn('きれいに整える', { icon: 'sparkles', small: true, primary: true, class: 'sg-tidy-go', title: '手ぶれを取り、まっすぐな線・丸・角・つなぎ目を整えます', onClick: tidyGo }),
-        btn('まん中に置く', { icon: 'marker', small: true, ghost: true, class: 'sg-center', title: '大きさはそのままで、文字を枠のまん中に動かします', onClick: centerGo })),
-      V.levels, V.levelNote,
-      h('label', { class: 'check small sg-check' }, h('input', { type: 'checkbox', class: 'sg-auto', checked: !!pref.auto, onchange: (e) => { pref.auto = e.target.checked; savePref(); } }), '描くたびに整える'));
+        btn('まん中に置く', { icon: 'marker', small: true, class: 'sg-center', title: '大きさはそのままで、文字を枠のまん中に動かします', onClick: centerGo })),
+      V.levels);
   }
-  const noInk = () => { const g = curGlyph(); if (g && g.strokes.length) return false; toast('先に、上の枠に文字を描いてください'); return true; };
+  const noInk = () => { const g = curGlyph(); if (g && g.strokes.length) return false; toast('先に、枠の中に文字を描いてください'); return true; };
   function tidyGo() {
+    if (V.tidy && V.tidy.level >= 0 && V.tidy.after === V.snapshot()) { stopPlay(); toast('もう整っています。もっと整えるときは「強め」を選んでください'); return; }
+    tidyTo(Math.max(0, pref.level));
+  }
+  /** 整える強さを選ぶ（-1 … 元のまま）。何度選び直しても、描いたままの線から整え直す */
+  function tidyTo(lv) {
     if (noInk()) return;
     stopPlay();
     V.sel = null;
-    if (V.tidy && V.tidy.after === V.snapshot()) { toast(V.tidy.level < 0 ? '強さを選ぶと、整えます' : 'もう整っています。もっと整えるときは「強め」を選んでください'); return; }
-    const before = V.snapshot();
-    const lv = Math.max(0, pref.level);
-    if (JSON.stringify(TD.tidy(JSON.parse(before), { level: lv })) === before) { toast('もう整っています'); return; }
-    pushUndo(before);
-    V.tidy = { before, level: null, after: '' };
-    tidyTo(lv);
-    show(V.levelNote);
-  }
-  /** 今出したものが、画面の外や下の帯の裏にあるときだけ、見える所まで動かす */
-  function show(el) {
-    const go = (behavior) => { if (el && el.isConnected && !el.hidden) el.scrollIntoView({ block: 'nearest', behavior }); };
-    if (calm()) { go('auto'); return; }
-    // 指で押した直後は、なめらかな移動が途中で取り消されることがあるので、少しあとで、まだ見えていなければ、すぐに動かす
-    requestAnimationFrame(() => { go('smooth'); setTimeout(() => go('auto'), 420); });
-  }
-  /** 整える強さを選ぶ。いつも、整える前の線から作り直す（強さを変えても、少しずつくずれていかない）。-1 は、元の線に戻す */
-  function tidyTo(lv) {
+    const keep = () => { if (lv >= 0) { pref.level = lv; savePref(); } };
+    if (!V.tidy) {
+      if (lv < 0) return; // まだ整えていない
+      const before = V.snapshot();
+      if (JSON.stringify(TD.tidy(JSON.parse(before), { level: lv })) === before) { keep(); toast('もう整っています'); return; }
+      pushUndo(before);
+      V.tidy = { before, level: -1, after: before };
+    }
     const t = V.tidy;
-    if (!t || t.level === lv) return;
+    if (t.level === lv) return;
     const g = curGlyph();
     const from = g.strokes;
     const src = JSON.parse(t.before);
     g.strokes = lv < 0 ? src : TD.tidy(src, { level: lv });
     t.level = lv;
     t.after = V.snapshot();
-    if (lv >= 0) { pref.level = lv; savePref(); }
+    keep();
     touch();
     redrawPad();
     morph(from, g.strokes);
@@ -588,7 +652,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     syncPad();
   }
   function selKey(e) {
-    if (mem.mode !== 'glyph' || !V.sel || V.picks) return;
+    if (mem.mode !== 'glyph' || !V.sel || V.picks || mem.pane !== 'draw') return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); editSel(() => null); return; }
     if (e.key === 'Escape') { V.sel = null; redrawPad(); syncPad(); return; }
     const to = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -597,33 +661,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const n = e.shiftKey ? 25 : 5;
     editSel((s) => TD.shift(s, to[0] * n, to[1] * n));
   }
-  function drawSelBox() {
-    const on = V.tool === 'select' && !V.picks;
-    V.selBox.hidden = !on;
-    if (!on) return;
-    clear(V.selBox);
-    const g = curGlyph();
-    if (!V.sel) { V.selBox.appendChild(h('p', { class: 'muted small' }, g.strokes.length ? '直したい線を押してください。押したまま動かすと、線の場所を変えられます。' : 'まだ線がありません。「ペン」で描いてください。')); return; }
-    const nums = TD.kaku(g.strokes).map((q, k) => (q.i === V.sel.i ? k + 1 : 0)).filter(Boolean);
-    V.selBox.append(
-      h('p', { class: 'small sg-part-title' }, `選んだ線（${nums.join('・')}画目）`),
-      h('div', { class: 'sg-sel-row' },
-        btn('まっすぐに', { small: true, class: 'sg-sel-line', title: '角と角の間を、まっすぐな線にします', onClick: () => editSel((s) => TD.fix(s, 'line'), true) }),
-        btn('なめらかに', { small: true, class: 'sg-sel-curve', title: '曲がった線の、がたつきを取ります', onClick: () => editSel((s) => TD.fix(s, 'curve'), true) }),
-        btn('向きを逆に', { small: true, class: 'sg-sel-flip', title: '書き順の、始めと終わりを入れかえます', onClick: () => { editSel((s) => Object.assign({}, s, { d: TD.flip(s.d) })); if (!pref.order) toast('書く向きを逆にしました'); } }),
-        btn('消す', { small: true, class: 'sg-sel-del', title: 'この線だけを消します', onClick: () => editSel(() => null) })));
-  }
-
   // ───── 書き順 ─────
   function orderPart() {
-    V.orderBtn = h('button', { type: 'button', class: 'sg-tool sg-order-num', onclick: () => { pref.order = !pref.order; savePref(); stopPlay(); redrawPad(); syncPad(); } }, icon('list', 18), h('span', null, '番号を出す'));
-    V.playBtn = h('button', { type: 'button', class: 'sg-tool sg-order-play', onclick: () => { if (V.play) stopPlay(); else play(); } });
-    return h('div', { class: 'sg-part sg-order', role: 'group', 'aria-label': '書き順' },
-      h('p', { class: 'small sg-part-title' }, '書き順', V.orderCount = h('span', { class: 'muted' })),
-      h('div', { class: 'row wrap sg-part-row' }, V.orderBtn, V.playBtn,
-        btn('順番を決め直す', { icon: 'pen', small: true, ghost: true, class: 'sg-order-set', onClick: pickStart }),
-        btn('書き順の図', { icon: 'image', small: true, ghost: true, class: 'sg-order-out', title: '1画ずつの図を、画像（PNG）で書き出します', onClick: exportOrder })),
-      h('p', { class: 'muted small' }, '描いた順が、そのまま書き順になります。'));
+    V.playBtn = h('button', { type: 'button', class: 'btn btn-small sg-order-play', onclick: () => { if (V.play) stopPlay(); else play(); } });
+    V.orderBtn = h('button', { type: 'button', class: 'sg-width sg-opt sg-order-num', title: '「描く」「整える」を開いている間も、番号と矢印を出しておきます', onclick: () => { pref.order = !pref.order; savePref(); syncPad(); } }, '描くときも番号を出す');
+    return h('div', { class: 'sg-pane sg-order' },
+      h('div', { class: 'sg-row' }, V.playBtn, btn('順番を決め直す', { icon: 'pen', small: true, class: 'sg-order-set', onClick: pickStart })),
+      h('div', { class: 'sg-row' }, btn('書き順の図', { icon: 'image', small: true, class: 'sg-order-out', title: '1画ずつの図を、画像（PNG）で書き出します', onClick: exportOrder }), V.orderBtn));
   }
   function exportOrder() {
     if (noInk()) return;
@@ -706,9 +750,6 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     V.picks = [];
     redrawPad();
     syncPad();
-    // 道具をかくした分だけ短くなるので、枠のすぐ下に説明が見える所へ動かす
-    if (V.pickBox.getBoundingClientRect().top < V.pad.getBoundingClientRect().bottom) V.col.scrollIntoView({ block: 'start' });
-    else show(V.pickBox);
   }
   function pickEnd(save) {
     const g = curGlyph();
@@ -722,8 +763,6 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         g.strokes = next;
         if (V.snapshot() !== before) {
           pushUndo(before);
-          pref.order = true; // 決めた順番が、すぐ見えるように
-          savePref();
           touch();
           toast('書き順を決めました', null, { label: '元に戻す', onClick: undo });
         }
@@ -758,38 +797,51 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   function pickUp() { V.drag = null; }
   function drawPickBox() {
     const on = !!V.picks;
-    V.pickBox.hidden = !on;
+    V.pickBox.classList.toggle('off', !on);
     if (!on) return;
     clear(V.pickBox);
     const n = TD.kaku(curGlyph().strokes).length;
     const k = V.picks.length;
     V.pickBox.append(
-      h('p', { class: 'small sg-part-title', 'aria-live': 'polite' }, k < n ? `${k + 1}番目に書く線を押してください（${k}／${n}）` : `全部の順番が決まりました（${n}画）`),
-      h('p', { class: 'muted small' }, '線をなぞると、なぞった向きになります。選ばなかった線は、今の順のまま、後ろに続きます。'),
-      h('div', { class: 'row wrap sg-part-row' },
+      h('p', { class: 'sg-pick-title', 'aria-live': 'polite' }, k < n ? `${k + 1}番目に書く線を押してください（${k}／${n}）` : `全部の順番が決まりました（${n}画）`),
+      h('div', { class: 'sg-row' },
         btn('これで決める', { icon: 'check', small: true, primary: true, class: 'sg-pick-ok', disabled: !k, onClick: () => pickEnd(true) }),
         btn('1つ戻る', { icon: 'undo', small: true, class: 'sg-pick-back', disabled: !k, onClick: () => { V.picks.pop(); redrawPad(); syncPad(); } }),
-        btn('やめる', { small: true, ghost: true, class: 'sg-pick-no', onClick: () => pickEnd(false) })));
+        btn('やめる', { small: true, class: 'sg-pick-no', onClick: () => pickEnd(false) })),
+      h('p', { class: 'muted small' }, '線をなぞると、なぞった向きになります。選ばなかった線は、今の順のまま、後ろに続きます。'));
   }
 
   /** 道具・整える・書き順のボタンの見た目を、今の様子に合わせる */
   function syncPad() {
-    if (!V || !V.tools || mem.mode !== 'glyph') return;
+    if (!V || !V.kit || mem.mode !== 'glyph') return;
     const press = (b, on) => { b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); };
-    V.pad.classList.toggle('selecting', V.tool === 'select' || !!V.picks);
-    V.tools.hidden = V.tidyBox.hidden = V.orderBox.hidden = !!V.picks;
-    V.toolsMore.hidden = !!V.picks || V.tool === 'select';
+    const g = curGlyph();
+    const list = g ? TD.kaku(g.strokes) : [];
+    V.pad.classList.toggle('selecting', toolNow() === 'select' || !!V.picks);
+    V.main.classList.toggle('off', !!V.picks);
+    V.tabs.querySelectorAll('[role=tab]').forEach((b) => { const on = b.dataset.pane === mem.pane; b.classList.toggle('active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; });
+    for (const id in V.panes) V.panes[id].classList.toggle('off', id !== mem.pane);
+    // 描く
     V.tools.querySelectorAll('[data-tool]').forEach((b) => press(b, b.dataset.tool === V.tool));
-    const t = V.tidy;
-    V.levels.hidden = V.levelNote.hidden = !t;
-    if (t) V.levels.querySelectorAll('[data-level]').forEach((b) => press(b, +b.dataset.level === t.level));
+    const sel = V.tool === 'select';
+    V.drawOpts.classList.toggle('off', sel);
+    V.selBox.classList.toggle('off', !sel);
+    V.selBox.querySelectorAll('button').forEach((b) => { b.disabled = !V.sel; });
+    // 整える
+    const lv = V.tidy ? V.tidy.level : -1;
+    V.levels.querySelectorAll('[data-level]').forEach((b) => press(b, +b.dataset.level === lv));
+    // 書き順
     press(V.orderBtn, !!pref.order);
     clear(V.playBtn);
-    V.playBtn.append(icon(V.play ? 'stop' : 'play', 18), h('span', null, V.play ? '止める' : '動かして見る'));
-    const g = curGlyph();
-    const n = g ? TD.kaku(g.strokes).length : 0;
-    V.orderCount.textContent = n ? `（${n}画）` : '';
-    drawSelBox();
+    V.playBtn.append(icon(V.play ? 'stop' : 'play', 16), h('span', null, V.play ? '止める' : '動かして見る'));
+    // いちばん下の1行：今、何ができるか
+    const none = !list.length;
+    const nums = V.sel ? list.map((q, k) => (q.i === V.sel.i ? k + 1 : 0)).filter(Boolean) : [];
+    const say = mem.pane === 'tidy' ? (none ? '先に、枠の中に文字を描いてください。' : V.tidy ? 'いちばん合うものを選んでください。「元のまま」で、描いた線に戻ります。' : '手ぶれを取り、まっすぐな線・丸・角・つなぎ目を整えます。')
+      : mem.pane === 'order' ? (none ? '先に、枠の中に文字を描いてください。' : `${list.length}画です。描いた順が、そのまま書き順になります。`)
+        : sel ? (none ? 'まだ線がありません。「ペン」で描いてください。' : V.sel ? `選んだ線（${nums.join('・')}画目）を直せます。押したまま動かすと、場所を変えられます。` : '直したい線を押してください。押したまま動かすと、場所を変えられます。')
+          : V.tool === 'eraser' ? '消したい線を押すと、その線が消えます。' : none ? '枠の中をなぞると、線が描けます。' : '描いた線は、「整える」できれいにできます。';
+    if (V.help.textContent !== say) V.help.textContent = say;
     drawPickBox();
   }
 
@@ -811,7 +863,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (!g) return;
     strokesInto(V.padInk, g.strokes);
     if (!V.padOver) return;
-    const faint = !!(V.play || V.picks || pref.order);
+    const faint = !!(V.play || V.picks || orderOn());
     V.padInk.classList.toggle('faint', faint);
     if (V.play) return;
     if (V.picks) {
@@ -822,7 +874,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       return;
     }
     if (V.sel && g.strokes[V.sel.i]) SG.strokeCopies(g.strokes[V.sel.i]).forEach((d) => V.padOver.append(svg('path', { class: 'sg-sel-halo', d: SG.strokeD(d), 'stroke-width': g.strokes[V.sel.i].w + 34 }), svg('path', { class: 'sg-sel-ink', d: SG.strokeD(d), 'stroke-width': g.strokes[V.sel.i].w })));
-    if (pref.order) drawOrder(TD.kaku(g.strokes), V.padOver);
+    if (orderOn()) drawOrder(TD.kaku(g.strokes), V.padOver);
   }
 
   function glyphFields(g, focusReading) {

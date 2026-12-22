@@ -581,33 +581,58 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     // 画面の形と向き（スマートフォン・タブレットだけ）：js/shape.js
     const shapeSection = () => {
       const S = NS.Shape;
-      if (!S || (!S.canPc() && !S.canTurn())) return null;
+      if (!S || (!S.canPc() && !S.canKeep())) return null;
       const box = h('div', { class: 'stack-sm shape-settings' });
       const pick = (label, value, opts, hint, on) => h('div', { class: 'field' },
         h('span', { class: 'field-label' }, label),
         h('div', { class: 'chips', role: 'group', 'aria-label': label }, opts.map(([v, l]) => h('button', {
           type: 'button', class: 'chip' + (v === value ? ' active' : ''), 'aria-pressed': String(v === value), dataset: { v: String(v) },
-          onclick: () => { if (v !== value) { on(v); fill(); } },
+          onclick: () => on(v, v === value),
         }, l))),
         h('span', { class: 'field-hint' }, hint));
+      // 選んだものを、設定に残す（向きと形は、片方を選ぶと、もう片方が戻ることがある：js/shape.js）
+      const keepShape = () => { s.pcForm = S.pc; s.orient = S.keep; changed(); fill(); };
+      const setForm = async (v, same) => {
+        if (same) return;
+        const kept = S.keep;
+        const wait = S.setPc(v);
+        keepShape();
+        await wait;
+        App.navigate(App.route, App.params); // 後ろの画面も、新しい形に並べ直す
+        fill();
+        toast(!v ? 'スマホの形に戻しました' : 'パソコンの形にしました。戻すときは、「設定」の「画面の形」を「スマホの形」にします' + (kept ? '（画面の向きは「端末に合わせる」になりました）' : ''), 'success');
+      };
+      // もう選んであるものを押したときも、向きを当て直す（戻る操作などで全画面が解けて、向きが戻っていることがある）
+      const setTurn = async (v) => {
+        const wasPc = S.pc;
+        const okay = await S.setKeep(v);
+        keepShape();
+        if (wasPc !== S.pc) App.navigate(App.route, App.params);
+        if (!okay) toast(`この端末では、ここから${v === 'portrait' ? '縦' : '横'}にできませんでした。端末の「自動回転」を入れて、本体を${v === 'portrait' ? '縦' : '横'}にしてください`, 'error');
+        else if (wasPc && !S.pc) toast(`${v === 'portrait' ? '縦' : '横'}画面にしました。向きを決めている間は、スマホの形で表示します`, 'success');
+      };
+      const chips = () => [...box.querySelectorAll('.chip')];
       const fill = () => {
+        const had = chips().indexOf(document.activeElement); // 押したボタンを描き直しても、選んでいる所（フォーカス）はそのまま
         clear(box);
         UI.append(box, [
           h('h3', { class: 'form-section' }, '画面の形と向き'),
-          S.canPc() ? pick('画面の形', s.pcForm === true, [[false, 'スマホの形'], [true, 'パソコンの形']],
-            'パソコンの形では、一覧と中身が横に並びます。字は小さくなるので、2本の指で広げて見ます。横画面だと見やすくなります。',
-            async (v) => {
-              s.pcForm = v; changed();
-              await S.setPc(v);
-              App.navigate(App.route, App.params); // 後ろの画面も、新しい形に並べ直す
-              fill();
-              toast(v ? 'パソコンの形にしました。戻すときは、「設定」の「画面の形」を「スマホの形」にします' : 'スマホの形に戻しました', 'success');
-            }) : null,
-          S.canTurn() ? pick('画面の向き', s.orient || '', [['', '端末に合わせる'], ['portrait', '縦のまま'], ['landscape', '横のまま']],
-            '「横のまま」にすると、端末の自動回転を切っていても、横画面で使えます。' + (s.immersive === false ? '向きを決められるのは全画面の間だけなので、下の「全画面」を入れてください。' : '画面に触れて全画面になると、この向きになります。'),
-            (v) => { s.orient = v; changed(); S.setKeep(v); }) : null]);
+          S.canPc() ? pick('画面の形', S.pc, [[false, 'スマホの形'], [true, 'パソコンの形']],
+            'パソコンの形では、一覧と中身が横に並びます。字は小さくなるので、2本の指で広げて見ます。端末の「自動回転」を入れて、本体を横にすると、もっと見やすくなります。',
+            setForm) : null,
+          S.canKeep() ? pick('画面の向き', S.keep, [['', '端末に合わせる'], ['portrait', '縦のまま'], ['landscape', '横のまま']],
+            S.pc ? '「横のまま」「縦のまま」を選ぶと、スマホの形に戻して、その場で向きを変えます。'
+              : '「横のまま」を押すと、その場で横画面になります（端末の自動回転を切っていても、横になります）。次に開いたときは、はじめに画面に触れると、この向きになります。',
+            setTurn) : null]);
+        if (had >= 0 && chips()[had]) chips()[had].focus({ preventScroll: true });
       };
       fill();
+      // 画面が回ると、見えている高さが変わる。いま押した所が、画面の外へ行かないようにする
+      let shown = false;
+      const off = S.onChange(() => {
+        if (box.isConnected) shown = true; else if (shown) { off(); return; }
+        requestAnimationFrame(() => { if (box.isConnected && box.contains(document.activeElement)) box.lastElementChild.scrollIntoView({ block: 'nearest' }); });
+      });
       return box;
     };
     // 書く画面では、画面を暗くしない（js/keepawake.js）

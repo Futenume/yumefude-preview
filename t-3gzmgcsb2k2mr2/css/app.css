@@ -835,8 +835,9 @@ ruby rt { font-size: 0.5em; }
 .tl-actions { display: flex; flex-direction: column; }
 .tl-mates:empty { display: none; }
 
-/* 年表を段（世界・時代ごと）に分けた表。ふつうの列の幅は --u、列ごとの幅は --tracks（間の短い所は狭い）、全部の幅は --total。並べ方は js/timeline.js
-   --t … 段の色、--tile … 名前の札の色（段の色を薄くしたもの。左の端だけ、段の色のまま）、--axis … 段の上のふちから、時間の線までの高さ、--head … 列の見出しの高さ */
+/* 年表を段（世界・時代ごと）に分けた表。横の場所と長さは、js（js/views/lore.js の rowsView）が px で書く。並べ方と長さの決め方は js/timeline.js
+   --t … 段の色、--tile … 名前の札と、線（ものさし）の色（段の色を薄くしたもの）
+   たての寸法（段の、上の端から）：--axis … 線のまん中まで、--rule … 線の太さ、--tags … 札の高さ、--foot … 下の空き、--head … 「同じ時期」の見出しの高さ */
 [class*="tone-"] { --tile: color-mix(in srgb, var(--t) var(--tile-mix), var(--surface)); }
 .tone-ai { --t: var(--tone-ai); } .tone-kaki { --t: var(--tone-kaki); } .tone-asagi { --t: var(--tone-asagi); } .tone-beni { --t: var(--tone-beni); }
 .tone-matsu { --t: var(--tone-matsu); } .tone-fuji { --t: var(--tone-fuji); } .tone-yamabuki { --t: var(--tone-yamabuki); } .tone-sumi { --t: var(--tone-sumi); }
@@ -846,7 +847,7 @@ ruby rt { font-size: 0.5em; }
 .tl-headrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; }
 .tl-headbtns { display: flex; flex-wrap: wrap; gap: 4px; }
 .tl-tools .chip { display: inline-flex; align-items: center; gap: 6px; }
-.tlb-box { --u: 200px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.tlb-box { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); overflow: hidden; }
 /* 上の帯：全体の小さな図（左が古い、右が新しい。入りきるときは、矢印だけ）と、大きさを変えるボタン */
 .tlb-top { display: flex; align-items: center; gap: 14px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: var(--ink-2); border-bottom: 1px solid var(--line); }
 .tlb-nav { flex: 1 1 auto; min-width: 0; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
@@ -857,7 +858,7 @@ ruby rt { font-size: 0.5em; }
 .tlb-zooms { flex: none; display: flex; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; }
 .tlb-zoom { display: grid; place-items: center; min-width: 38px; height: 34px; padding: 0 8px; border: 0; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
 .tlb-zoom + .tlb-zoom { border-left: 1px solid var(--line-strong); }
-.tlb-box.none .tlb-zooms { display: none; }
+.tlb-box.none :is(.tlb-zooms, .tlb-legend) { display: none; }
 .tlb-zoom[aria-disabled=true] { color: var(--muted); cursor: default; }
 .tlb-zoom[aria-disabled=true] > .icon { opacity: 0.45; }
 .tlb-zoom[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
@@ -865,13 +866,14 @@ ruby rt { font-size: 0.5em; }
 .tlb-zoom[aria-pressed=true]:focus-visible { outline-color: var(--accent-ink); }
 @media (hover: hover) { .tlb-zoom:not([aria-disabled=true]):not([aria-pressed=true]):hover { background: var(--accent-soft); } }
 @media (pointer: coarse) { .tlb-zoom { min-width: 44px; height: 44px; } }
-.tlb-mini { position: relative; display: grid; height: max(34px, calc(var(--rows, 2) * 12px)); } /* 列の割合は js が書く。点と帯は、grid-column で、自分の列を基準に置く */
+.tlb-mini { position: relative; height: max(34px, calc(var(--rows, 2) * 12px)); } /* 横の場所は、js が % で書く */
 .tlb-mini > * { position: absolute; }
 .tlb-mini-line { left: 0; right: 0; top: calc(4.5px + var(--r) * (100% - 12px)); height: 3px; border-radius: 2px; background: var(--t); opacity: 0.55; }
-.tlb-mini-dot { left: var(--at, 3px); top: calc(1.5px + var(--r) * (100% - 12px)); width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--t); box-shadow: 0 0 0 1.5px var(--surface); }
+.tlb-mini-dot { top: calc(1.5px + var(--r) * (100% - 12px)); width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--t); box-shadow: 0 0 0 1.5px var(--surface); }
 .tlb-mini.dense .tlb-mini-dot { width: 5px; height: 5px; margin: 2px 0 0 -2.5px; box-shadow: none; }
 .tlb-mini-dot.now, .tlb-mini.dense .tlb-mini-dot.now { width: 9px; height: 9px; margin: 0 0 0 -4.5px; box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3.5px var(--t); z-index: 1; }
-.tlb-mini-band { left: 0; width: 100%; min-width: 3px; top: 0; bottom: 0; border-radius: 3px; background: var(--same-pill); opacity: 0.6; }
+.tlb-mini-band { top: 0; bottom: 0; box-sizing: content-box; padding: 0 5px; margin-left: -5px; border-radius: 3px; background: var(--same-pill); opacity: 0.6; }
+.tlb-mini.dense .tlb-mini-band { padding: 0 2px; margin-left: -2px; }
 .tlb-mini-view { left: 0; top: 0; bottom: 0; border: 2px solid var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 9%, transparent); cursor: grab; }
 .tlb-box.fits .tlb-mini { display: none; }
 
@@ -881,162 +883,161 @@ ruby rt { font-size: 0.5em; }
 .tlb-guide-item > p { flex: 1 1 240px; }
 
 .tlb {
-  /* --u … 列の幅（大きさを変えると、js が .tlb-box に書く。もとの幅は js の baseWidth と同じ）、--dot … 列の左の端から点のまん中まで、--axis … 段の上の端から線まで（--hop … 「16年後」の矢印を線の上に描く段）、--foot … 段の下の空き */
-  --name: 46px; --axis: 22px; --hop: 45px; --foot: 18px; --head: 32px; --dot: 26px; --pad: 8px;
+  --name: 46px; --head: 34px; --axis: 48px; --rule: 18px; --tags: 65px; --foot: 10px;
   position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; /* 端まで動かしても、ブラウザの「戻る」にしない */
   touch-action: pan-x pan-y; /* 指2本は、画面ではなく、表の大きさを変える */
 }
-.tlb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 0 0 11px 11px; }
-.tlb-in { position: relative; width: calc(var(--name) + var(--total, 0px) + 8px); min-width: 100%; padding-top: var(--head); }
+.tlb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tlb-in { position: relative; min-width: 100%; padding-top: var(--head); }
 .tlb-in.no-band { padding-top: 0; }
-.no-band > .tlb-row:first-child { border-top: 0; }
-/* 同じ時期の列：上の見出しから、全部の段を通る帯。札は、この帯の上に置く */
-.tlb-bands { position: absolute; z-index: 0; top: 4px; bottom: 4px; left: calc(var(--name) + 4px); display: grid; grid-template-columns: var(--tracks); }
-.tlb-band { position: relative; grid-row: 1; min-width: 0; background: var(--same-fill); border: 2px solid var(--same); border-radius: 12px; }
-.tlb-band > b { position: absolute; left: -2px; top: -2px; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 9px; font-size: 13px; line-height: 26px; white-space: nowrap; background: var(--same-pill); color: var(--same-ink); border: 2px solid var(--same); border-radius: 12px 0 12px 0; }
+.no-band > .tlb-row:first-of-type { border-top: 0; }
+/* 同じ時期：上の見出しから、全部の段を通る帯。線・丸・札は、この帯の上に置く */
+.tlb-bands { position: absolute; z-index: 0; top: 4px; bottom: 4px; left: var(--name); right: 0; }
+.tlb-band { position: absolute; left: 0; top: 0; bottom: 0; background: var(--same-fill); border: 2px solid var(--same); border-radius: 14px; }
+.tlb-band > b { position: absolute; left: 50%; top: -2px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 0 10px 0 8px; font-size: 12.5px; line-height: 23px; white-space: nowrap; background: var(--same-pill); color: var(--same-ink); border: 2px solid var(--same); border-radius: 14px; }
+.tlb-band.short > b { padding: 0 6px; min-height: 23px; }
+.tlb-band.short > b > span { display: none; }
+/* 中身を出している出来事の所の、たての点線（ほかの段では、いつか）。時間をくらべられない段には引かない */
+.tlb-then { position: absolute; z-index: 1; left: 0; top: 0; bottom: 0; border-left: 2px dashed var(--accent); pointer-events: none; }
 .tlb-row { position: relative; display: flex; background: color-mix(in srgb, var(--t) 9%, transparent); border-top: 1px solid var(--line-strong); }
-.tlb-lane { flex: 1 1 auto; min-width: 0; }
+.tlb-lane { position: relative; flex: 1 1 auto; min-width: 0; }
 .tlb-name {
-  position: sticky; left: 0; z-index: 3; flex: none; width: var(--name); min-height: 138px; padding: 12px 0 12px 5px;
+  position: sticky; left: 0; z-index: 5; flex: none; width: var(--name); padding: 8px 0 8px 5px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   border: 0; background: var(--tile); color: var(--tone-on); box-shadow: inset 5px 0 0 var(--t); font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer;
 }
 .tlb-name > .icon { flex: none; }
-.tlb-name > span { writing-mode: vertical-rl; line-height: 1.25; max-height: 9.5em; overflow: hidden; overflow-wrap: anywhere; letter-spacing: 0.12em; }
-.tlb-name.is-long > span { font-size: 12px; letter-spacing: 0.04em; max-height: 12.6em; }
+.tlb-name > span { writing-mode: vertical-rl; line-height: 1.25; max-height: 7.4em; overflow: hidden; overflow-wrap: anywhere; letter-spacing: 0.12em; }
+.tlb-name.is-long > span { font-size: 12px; letter-spacing: 0.04em; height: calc(var(--n) * 1.045em + 1px); max-height: none; } /* --n … 2列にしたときの、1列の字の数。長ければ、段の高さも伸びる */
 /* 時間の進み方が違う段：線の上に、いつも見えるように書く（横に動かしても、左の端に残る）。押すと変えられる */
-.tlb-pace { position: sticky; left: calc(var(--name) + 8px); display: flex; align-items: center; gap: 5px; width: max-content; max-width: calc(100vw - var(--name) - 24px); min-height: 28px; margin: 6px 0 -4px 8px; padding: 2px 11px 2px 9px; font: inherit; font-size: 12px; font-weight: 700; line-height: 1.5; text-align: left; color: var(--ink); background: color-mix(in srgb, var(--t) 17%, var(--surface)); border: 1px solid color-mix(in srgb, var(--t) 55%, var(--line-strong)); border-radius: 14px; cursor: pointer; z-index: 2; }
+.tlb-pace { position: sticky; left: calc(var(--name) + 8px); display: flex; align-items: center; gap: 5px; width: max-content; max-width: calc(100vw - var(--name) - 24px); min-height: 28px; margin: 6px 0 -2px 8px; padding: 2px 11px 2px 9px; font: inherit; font-size: 12px; font-weight: 700; line-height: 1.5; text-align: left; color: var(--ink); background: color-mix(in srgb, var(--t) 17%, var(--surface)); border: 1px solid color-mix(in srgb, var(--t) 55%, var(--line-strong)); border-radius: 14px; cursor: pointer; z-index: 4; }
 .tlb-pace .icon { flex: none; }
-.tlb-line { position: relative; isolation: isolate; list-style: none; margin: 0; padding: 0 4px var(--foot); display: grid; grid-template-columns: var(--tracks); }
-.tlb-line::before { content: ''; position: absolute; left: 0; right: 0; top: calc(var(--axis) - 1.5px); height: 3px; background: var(--t); }
-.tlb-line > li { position: relative; grid-row: 1; padding: calc(var(--axis) + 14px) var(--pad) 0; min-width: 0; }
-.tlb-row.has-hops { --axis: var(--hop); } /* 「16年後」の矢印を、線の上に描く段 */
-/* 列ごとの縦の点線：ほかの段と、同じ時の所だと分かるように */
-.tlb-line > .tlb-at::after { content: ''; position: absolute; z-index: -1; left: calc(var(--dot) - 1px); top: 0; bottom: calc(-1 * var(--foot)); border-left: 1.5px dashed var(--line-strong); }
-/* 出来事の点。同じ時期の点は、帯と同じ色のふち、「物語の今」は、塗った二重の丸。札のないマスは、小さな点 */
-.tlb-line > .tlb-at::before { content: ''; box-sizing: border-box; position: absolute; z-index: 2; left: calc(var(--dot) - 8px); top: calc(var(--axis) - 8px); width: 16px; height: 16px; border-radius: 50%; background: var(--surface); border: 3px solid var(--t); }
-.tlb-line > li.is-same::before { border-color: var(--same); }
-.tlb-line > li.is-same::after { display: none; }
-.tlb-line > li.tlb-here::before { left: calc(var(--dot) - 4px); top: calc(var(--axis) - 4px); width: 8px; height: 8px; border: 0; background: var(--t); }
-/* 札のないマス：この段では、いつにあたるか。書いた札と見分けられるように、枠は点線にする */
-.tlb-here > span { display: inline-block; max-width: 100%; padding: 3px 9px; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); background: var(--surface); border: 1.5px dashed color-mix(in srgb, var(--t) 50%, var(--line-strong)); border-radius: 9px; overflow-wrap: anywhere; }
-.tlb-line > li.has-now::before { background: var(--t); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--t); }
-/* 前の出来事から、どれだけたったか：前の点から次の点へ、山形の矢印。まん中に、枠で囲んで「16年後」 */
-.tlb-line > .tlb-hop { z-index: 1; align-self: start; display: flex; justify-content: center; height: calc(var(--axis) - 10px); margin: 0 calc(-1 * var(--dot)) 0 var(--dot); padding: 5px 9px 0; pointer-events: none; }
-.tlb-hop::before { content: ''; position: absolute; left: 3px; right: 4px; top: 15px; bottom: 5px; border: solid var(--t); border-width: 2px 2px 0; border-radius: 9px 9px 0 0; }
-.tlb-hop::after { content: ''; position: absolute; right: 0; bottom: 0; border: solid transparent; border-width: 7px 5px 0; border-top-color: var(--t); }
-.tlb-gap { position: relative; z-index: 1; height: 22px; padding: 0 8px; font-size: 12px; font-weight: 700; line-height: 19px; white-space: nowrap; color: var(--ink); background: var(--surface); border: 1.5px solid var(--t); border-radius: 7px; }
-.tlb-hop.short > .tlb-gap > span, .tlb-hop.bare > .tlb-gap { display: none; }
-.tlb-card {
-  position: relative; display: flex; flex-direction: column; gap: 4px; width: 100%; min-height: 72px; padding: 9px 10px 10px; text-align: left; font: inherit; color: var(--ink); cursor: pointer;
-  background: var(--surface); border: 1px solid color-mix(in srgb, var(--t) 45%, var(--line-strong)); border-radius: 10px; overflow-wrap: anywhere; box-shadow: var(--shadow);
+.tlb-track { position: relative; height: calc(var(--axis) + var(--rule) / 2 + 10px + var(--tags) + var(--foot)); }
+/* 線。長さの分かる所は、目もりの付いた、太いものさし。いつか分からない所は、細い線だけ */
+.tlb-track::before { content: ''; position: absolute; left: 0; right: 0; top: calc(var(--axis) - 1.5px); height: 3px; background: var(--t); }
+.tlb-rule { position: absolute; top: calc(var(--axis) - var(--rule) / 2); height: var(--rule); overflow: hidden; background: var(--tile); border-top: 1.5px solid var(--t); border-bottom: 1.5px solid var(--t); }
+.tlb-ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; }
+.tlb-tick { stroke: var(--t); stroke-width: 1; opacity: 0.75; }
+.tlb-tick.is-mid { opacity: 1; }
+.tlb-tick.is-big { stroke-width: 1.5; opacity: 1; }
+.tlb-cut { stroke: var(--t); stroke-width: 1.5; }
+.tlb-no { position: absolute; top: 0; padding-left: 3px; font-size: 10px; line-height: calc(var(--rule) - 5px); font-weight: 700; white-space: nowrap; color: var(--tone-on); }
+.tlb-stems { position: absolute; left: 0; top: var(--axis); width: 100%; height: 1px; overflow: visible; fill: none; pointer-events: none; }
+.tlb-stem { stroke: var(--t); stroke-width: 1.5; }
+.tlb-line { position: absolute; inset: 0; list-style: none; margin: 0; padding: 0; }
+.tlb-line > li { position: absolute; z-index: 2; left: 0; top: var(--axis); } /* li の左上が、丸のまん中 */
+/* 出来事の丸。同じ時期の丸は、帯と同じ色のふち、「物語の今」は、塗った丸 */
+.tlb-card { --l: 12px; position: absolute; left: calc(var(--l) * -1); top: -12px; width: calc(var(--l) + 12px); height: 24px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.is-first > .tlb-card { --l: 25px; } /* すぐ左が段の名前のボタンなので、左へずれて押しても、丸を押したことになるように */
+.tlb-card::before { content: ''; box-sizing: border-box; position: absolute; left: calc(var(--l) - 8px); top: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); border: 3px solid var(--t); }
+.is-same > .tlb-card::before { border-color: var(--same); }
+.tlb-card.is-now::before { background: var(--t); }
+.tlb-card[aria-expanded=true]::before { box-shadow: 0 0 0 2.5px var(--surface), 0 0 0 5px var(--accent); }
+.tlb-line > li:has(> .tlb-card:is([aria-expanded=true], :hover, :focus-visible)) { z-index: 3; }
+.tlb-card:focus-visible { outline: none; }
+.tlb-card:focus-visible::before { outline: 3px solid var(--accent); outline-offset: 3px; }
+.tlb-warn { position: absolute; z-index: 1; left: calc(var(--l) + 3px); top: -7px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; color: var(--ink); background: var(--mark-warning); }
+/* 札：時期と題だけ。横の場所と幅は js が書く（丸の真下から、少しずれることがある） */
+.tlb-tag {
+  position: absolute; left: var(--l); top: 12px; box-sizing: border-box; display: flex; flex-direction: column; max-height: var(--tags); padding: 3px 5px 3px; overflow: hidden;
+  background: var(--surface); border: 1px solid color-mix(in srgb, var(--t) 50%, var(--line-strong)); border-radius: 8px; box-shadow: var(--shadow); overflow-wrap: anywhere;
 }
-/* 札から点へのつなぎ（吹き出しの角） */
-.tlb-card::before { content: ''; box-sizing: border-box; position: absolute; left: calc(var(--dot) - var(--pad) - 6px); top: -6px; width: 10px; height: 10px; transform: rotate(45deg); border: inherit; border-width: 1px 0 0 1px; border-radius: 2px 0 0; background: var(--surface); }
-.tlb-flag { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: -9px -10px 2px; padding: 4px 10px; border-radius: 9px 9px 0 0; background: color-mix(in srgb, var(--t) 20%, var(--surface)); }
-.tlb-card.has-flag::before { background: color-mix(in srgb, var(--t) 20%, var(--surface)); }
-.tlb-when { font-size: 12.5px; line-height: 1.45; font-weight: 700; color: var(--ink); }
-.tlb-when, .tlb-here > span { word-break: keep-all; } /* 年・月・日の切れ目（wbr）で折り返す。それでも入らないときだけ、途中で */
-.tlb-now { padding: 0 7px; font-size: 11px; line-height: 16px; font-weight: 700; border: 1.5px solid var(--t); border-radius: 10px; background: var(--surface); color: var(--ink); }
-.tlb-card.is-now { border: 2px solid var(--t); padding: 8px 9px 9px; }
-.is-now > .tlb-flag { margin: -8px -9px 2px; padding: 4px 9px; border-radius: 8px 8px 0 0; }
-.tlb-card.is-now::before { left: calc(var(--dot) - var(--pad) - 7px); top: -7px; border-width: 2px 0 0 2px; }
-.tlb-card:focus-visible, .tlb-add:focus-visible, .tlb-name:focus-visible, .tlb-pace:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tlb-card[aria-expanded=true] > .tlb-tag { border-color: var(--accent); outline: 1px solid var(--accent); }
+/* 入りきらない札は隠す。マウスを乗せたときと、キーで選んだときは、ほかの札の上に出す */
+.tlb-card:not(:hover, :focus-visible) > .tlb-tag.off { visibility: hidden; }
+@media (hover: none) { .tlb-card:not(:focus-visible) > .tlb-tag.off { visibility: hidden; } }
+.tlb-when { font-size: 12.5px; line-height: 1.35; font-weight: 700; color: var(--ink-2); word-break: keep-all; } /* 年・月・日の切れ目（wbr）で折り返す */
+.tlb-title { font-size: 14px; line-height: 1.35; font-weight: 700; word-break: break-all; line-break: strict; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.tlb-tag.tall > .tlb-title { -webkit-line-clamp: 1; }
+.tlb-now { display: inline-block; padding: 0 5px; margin-right: 3px; font-size: 11px; line-height: 15px; font-weight: 700; border-radius: 8px; background: color-mix(in srgb, var(--t) 66%, var(--ink)); color: var(--surface); }
+/* 前の出来事から、どれだけたったか：前の丸から次の丸へ、山形の矢印。まん中に、枠で囲んで「16年後」 */
+.tlb-line > .tlb-hop { z-index: 2; top: 6px; height: calc(var(--axis) - 17px); pointer-events: none; }
+.tlb-hop::before { content: ''; position: absolute; left: 1px; right: 4px; top: 10px; bottom: 4px; border: solid var(--t); border-width: 2px 2px 0; border-radius: 8px 8px 0 0; }
+.tlb-hop::after { content: ''; position: absolute; right: 0; bottom: 0; border: solid transparent; border-width: 7px 5px 0; border-top-color: var(--t); }
+.tlb-gap { position: absolute; z-index: 1; top: 0; transform: translateX(-50%); padding: 0 5px; font-size: 12px; font-weight: 700; line-height: 18px; white-space: nowrap; color: var(--ink); background: var(--surface); border: 1.5px solid var(--t); border-radius: 7px; }
+.tlb-add { position: absolute; left: -15px; top: -15px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 30px; height: 30px; padding: 0 5px; font: inherit; font-size: 13px; white-space: nowrap; color: var(--ink-2); background: var(--surface); border: 1.5px dashed var(--t); border-radius: 15px; cursor: pointer; }
+.tlb-add > span { padding-right: 7px; }
+.tlb-add::after { content: ''; position: absolute; inset: -7px; } /* 押せる所は 44px */
+.tlb-add:has(> span) { left: 0; top: -19px; height: 38px; border-radius: 19px; padding: 0 8px; }
+:is(.tlb-add, .tlb-name, .tlb-pace):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .tlb-name:focus-visible { outline-color: var(--tone-on); outline-offset: -5px; }
-.tlb-title { font-size: 14px; line-height: 1.45; word-break: auto-phrase; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.tlb-desc { font-size: 12px; line-height: 1.5; color: var(--ink-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.tlb-place { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); }
-.tlb-place .icon, .tlb-warn .icon { flex: none; }
-.tlb-warn { display: flex; align-items: flex-start; gap: 4px; margin-top: 2px; padding: 2px 5px; font-size: 11.5px; line-height: 1.4; border-radius: 5px; background: var(--mark-warning); }
-.tlb-warn .icon { margin-top: 2px; }
-.tlb-add { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 48px; min-height: 72px; padding: 6px 10px; font: inherit; font-size: 13px; color: var(--ink-2); background: transparent; border: 1.5px dashed color-mix(in srgb, var(--t) 60%, var(--line-strong)); border-radius: 10px; cursor: pointer; }
-.tlb-here.has-add > .tlb-add { display: flex; margin-top: 8px; } /* 薄い年の下に */
-/* 大きさを変えたとき。小さくするほど、札の中身を減らす（出来事は減らさない）。いちばん小さいときは、題を縦書きに */
-.tlb[data-size=big] { --dot: 30px; }
-.tlb[data-size=big] .tlb-title { font-size: 16.5px; -webkit-line-clamp: 5; }
-.tlb[data-size=big] .tlb-when { font-size: 14.5px; }
-.tlb[data-size=big] .tlb-desc { font-size: 14px; line-height: 1.6; -webkit-line-clamp: 8; }
-.tlb[data-size=big] .tlb-gap { font-size: 13.5px; }
-.tlb[data-size=big] .tlb-here > span { font-size: 14px; }
-.tlb:is([data-size=mid], [data-size=slim]) :is(.tlb-desc, .tlb-place) { display: none; }
-.tlb[data-size=mid] { --dot: 22px; --pad: 4px; }
-.tlb[data-size=mid] .tlb-card { padding: 8px 8px 9px; }
-.tlb[data-size=mid] .tlb-flag { margin: -8px -8px 2px; padding: 3px 8px; }
-.tlb[data-size=mid] .tlb-when { font-size: 11.5px; }
-.tlb[data-size=mid] .tlb-title { font-size: 13px; -webkit-line-clamp: 4; }
-.tlb[data-size=mid] .tlb-gap { font-size: 11.5px; padding: 0 7px; }
-.tlb[data-size=mid] .tlb-here > span { padding: 3px 6px; font-size: 11.5px; }
-.tlb[data-size=mid] .tlb-band > b { padding: 0 9px; font-size: 12px; }
-.tlb:is([data-size=mid], [data-size=slim]) .tlb-band > b > .icon { display: none; }
-/* 間が短くて狭くした列（スマホの、ふつうの大きさのとき） */
-.tlb.tight .tlb-line > .is-close { --pad: 4px; }
-.tlb.tight .is-close > .tlb-card { padding: 9px 7px 10px; }
-.tlb.tight .is-close > .is-now { padding: 8px 6px 9px; }
-.tlb.tight .is-close .tlb-flag { margin: -9px -7px 2px; padding: 4px 7px; }
-.tlb.tight .is-close > .is-now > .tlb-flag { margin: -8px -6px 2px; padding: 4px 6px; }
-.tlb.tight .is-close .tlb-when { font-size: 11.5px; }
-.tlb.tight .is-close .tlb-title { font-size: 13px; -webkit-line-clamp: 4; }
-.tlb.tight .is-close .tlb-desc { font-size: 11.5px; }
-.tlb[data-size=slim] { --dot: calc(var(--u) / 2); --pad: 1.5px; }
-.tlb[data-size=slim] .tlb-card { align-items: center; gap: 5px; min-height: 104px; padding: 7px 2px 9px; }
-.tlb[data-size=slim] .tlb-flag { align-self: stretch; justify-content: center; margin: -7px -2px 1px; padding: 3px 1px; }
-.tlb[data-size=slim] .tlb-when { font-size: 10.5px; line-height: 1.3; text-align: center; }
-.tlb[data-size=slim] .tlb-now { padding: 1px 4px; font-size: 10px; line-height: 1.25; text-align: center; max-width: 3.2em; }
-.tlb[data-size=slim] .tlb-title { display: block; word-break: normal; writing-mode: vertical-rl; max-height: 8.45em; max-width: 2.85em; font-size: 13px; line-height: 1.4; letter-spacing: 0.04em; }
-.tlb[data-size=slim] .tlb-warn { padding: 2px; font-size: 0; }
-.tlb[data-size=slim] .tlb-gap { height: 19px; padding: 0 3px; font-size: 10.5px; line-height: 16px; border-radius: 6px; }
-.tlb[data-size=slim] .tlb-hop { padding-left: 4px; padding-right: 4px; }
-.tlb[data-size=slim] .tlb-here { text-align: center; }
-.tlb[data-size=slim] .tlb-here > span { padding: 2px 1px; border-width: 1px; font-size: 10px; line-height: 1.35; border-radius: 7px; }
-.tlb[data-size=slim] .tlb-band > b { width: 100%; box-sizing: content-box; justify-content: center; padding: 1px 0; font-size: 10.5px; line-height: 12px; text-align: center; white-space: normal; border-radius: 12px 12px 6px 6px; }
-.tlb[data-size=slim] .tlb-band > b > span { max-width: 2.1em; }
-.tlb[data-size=slim] .tlb-add { width: 100%; min-width: 0; padding: 0; }
-.tlb[data-size=slim] .tlb-add > span { display: none; }
-@media (hover: hover) { .tlb-card:hover, .tlb-add:hover { border-color: var(--t); } .tlb-name:hover { background: color-mix(in srgb, var(--t) calc(var(--tile-mix) + 10%), var(--surface)); } }
+.tlb-legend { margin: 0; padding: 5px 12px; font-size: 12px; line-height: 1.5; color: var(--ink-2); border-top: 1px solid var(--line); }
+.tlb-legend:empty { display: none; }
+/* 押した出来事の中身 */
+.tlb-panel { padding: 8px 12px 12px; border-top: 3px solid var(--t); background: color-mix(in srgb, var(--t) 7%, var(--surface)); scroll-margin: 8px 0; }
+.tlb-panel-top { display: flex; align-items: center; gap: 8px; }
+.tlb-panel-head { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; font-size: 13px; }
+.tlb-panel-row { display: inline-flex; align-items: center; gap: 5px; min-width: 0; padding: 1px 9px 1px 7px; font-weight: 700; line-height: 1.5; color: var(--tone-on); background: var(--tile); border-radius: 12px; }
+.tlb-panel-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12em; }
+.tlb-panel-row > .icon { flex: none; }
+.tlb-panel-btns { flex: none; display: flex; align-items: center; gap: 2px; }
+.tlb-panel-body { display: flex; flex-direction: column; gap: 5px; max-width: 760px; }
+.tlb-panel-body p { margin: 0; }
+.tlb-panel-when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: 13.5px; color: var(--ink-2); }
+.tlb-panel-when > .tlb-now { margin: 0; padding: 0 8px; font-size: 12px; line-height: 19px; border-radius: 10px; }
+.tlb-panel-when > strong { color: var(--ink); }
+.tlb-panel-title { font-size: 17px; line-height: 1.45; font-weight: 700; word-break: auto-phrase; overflow-wrap: anywhere; }
+.tlb-panel-desc { font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tlb-fact { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 0 6px; align-items: baseline; font-size: 13.5px; line-height: 1.6; }
+.tlb-fact-name { color: var(--ink-2); font-size: 12.5px; }
+.tlb-mate { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; margin: 1px 6px 1px 0; padding: 2px 10px 2px 8px; font: inherit; font-size: 13.5px; text-align: left; color: var(--same-ink); background: var(--same-pill); border: 1.5px solid var(--same); border-radius: 15px; cursor: pointer; }
+.tlb-mate > .icon { flex: none; }
+.tlb-bad { display: flex; align-items: center; gap: 6px; padding: 3px 8px; font-size: 13px; border-radius: 6px; background: var(--mark-warning); }
+@media (pointer: coarse) { .tlb-panel-btns > .btn { min-width: 44px; min-height: 44px; } .tlb-mate { min-height: 44px; border-radius: 22px; } }
+@media (hover: hover) { .tlb-card:hover > .tlb-tag, .tlb-add:hover { border-color: var(--t); background: var(--accent-soft); } .tlb-name:hover { background: color-mix(in srgb, var(--t) calc(var(--tile-mix) + 10%), var(--surface)); } }
 @media (max-width: 759px) {
   .tl-pane.tl-wide { gap: 8px; }
   .tl-wide > .tlb-box { margin-bottom: 4px; }
   .tlb-top { padding: 2px 12px; }
-  .tlb { --name: 44px; --pad: 6px; --hop: 41px; --foot: 11px; }
-  .tlb-line > li { padding-top: calc(var(--axis) + 12px); }
+  .tlb { --name: 44px; --head: 30px; --axis: 42px; --rule: 16px; --tags: 58px; --foot: 7px; }
   .tlb-mini { height: max(30px, calc(var(--rows, 2) * 12px)); }
-  /* 画面の端まで使って、札が2枚は見えるようにする（.lore-detail の左右の余白 16px の分） */
-  .tlb-box { --u: 138px; margin: 0 -16px; border-left: 0; border-right: 0; border-radius: 0; }
-  .tlb:focus-visible { border-radius: 0; }
+  .tlb-when { font-size: 11px; }
+  .tlb-when > .tlb-now { padding: 0 4px; font-size: 10px; line-height: 14px; }
+  .tlb-title { font-size: 12.5px; }
+  .tlb-gap { font-size: 11px; line-height: 17px; }
+  .tlb-panel { padding: 4px 12px 10px; }
+  /* 画面の端まで使う（.lore-detail の左右の余白 16px の分） */
+  .tlb-box { margin: 0 -16px; border-left: 0; border-right: 0; border-radius: 0; }
 }
 .tl-turn { margin-left: auto; }
 .tlb-back { flex: none; }
 /* 横向きのスマートフォン（js/shape.js の LOW と同じ条件）：高さがとても少ないので、
    ・見出しと道具は表の下に回し、分類のタブのすぐ下から、表を始める
-   ・矢印の段・札・段の間を詰めて、2つの段と「同じ時期」の帯が、いっしょに見えるようにする（札の詳細と場所は、押すと見られる） */
+   ・表は上いっぱいから始め、右の欄に、大きさのボタンと、押した出来事の中身を出す */
 @media (max-height: 500px) and (min-width: 560px) and (any-pointer: coarse) and (not (width: 980px)) {
   .tl-pane:is(.tl-wide, .in-rows) { flex-flow: row wrap; align-items: center; gap: 6px 12px; }
   .tl-pane:is(.tl-wide, .in-rows) > * { flex: 0 1 auto; }
-  .tl-wide > .tlb-box { order: -1; flex: none; width: calc(100% + 28px); --u: 138px; margin: 0 -14px; border-left: 0; border-right: 0; border-radius: 0; }
+  .tl-wide > .tlb-box { order: -1; flex: none; width: calc(100% + 28px); margin: 0 -14px; border-left: 0; border-right: 0; border-radius: 0; }
   .tl-pane:is(.tl-wide, .in-rows) > .tl-headrow > .pane-title { display: none; }
   .tl-wide > .tl-adds { order: -1; }
   .in-rows > .muted.small { display: none; }
   .tl-wide > .muted.small, .in-rows > .timeline { flex: 1 0 100%; }
   .tl-turn { display: none; }
-  .tlb-top { padding: 0 10px; }
+  .tlb-box { display: grid; grid-template-columns: minmax(0, 1fr) 264px; grid-template-rows: auto auto 1fr; }
+  .tlb-guide { grid-column: 1 / -1; }
+  .tlb-main { display: contents; }
+  .tlb-side { grid-column: 1; grid-row: 2 / span 2; min-width: 0; }
+  .tlb-top { grid-column: 2; grid-row: 2; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; padding: 0 10px 0 0; border-left: 1px solid var(--line-strong); }
+  .tlb-zooms { border-width: 0 1px 0 0; border-radius: 0; }
+  .tlb-back { padding: 0 8px; }
+  .tlb-nav { order: 1; flex: 1 0 100%; padding: 3px 0 3px 10px; }
+  .tlb-box.fits .tlb-nav { display: none; }
   .tlb-mini { height: max(20px, calc(var(--rows, 2) * 9px)); }
-  .tlb-here.has-add { display: flex; align-items: flex-start; gap: 6px; } /* 「足す」を、薄い年の右に */
-  .tlb-here.has-add > .tlb-add { flex: none; min-width: 44px; min-height: 44px; margin-top: 0; }
-  .tlb { --name: 42px; --pad: 6px; --axis: 16px; --hop: 32px; --foot: 6px; --head: 27px; }
-  .tlb:focus-visible { border-radius: 0; }
-  .tlb-line > li { padding-top: calc(var(--axis) + 10px); }
-  .tlb-line > .tlb-hop { padding-top: 1px; }
-  .tlb-hop::before { top: 11px; }
-  .tlb-name { min-height: 96px; padding-top: 6px; padding-bottom: 6px; gap: 5px; }
-  .tlb-name > span { max-height: 6.4em; }
-  .tlb-name.is-long > span { max-height: 8.6em; }
+  .tlb { --name: 44px; --head: 27px; --axis: 36px; --rule: 15px; --tags: 58px; --foot: 4px; }
+  .tlb-when { font-size: 11px; }
+  .tlb-when > .tlb-now { padding: 0 4px; font-size: 10px; line-height: 14px; }
+  .tlb-title { font-size: 12.5px; }
+  .tlb-gap { font-size: 11px; line-height: 16px; }
+  .tlb-line > .tlb-hop { top: 2px; height: calc(var(--axis) - 13px); }
+  .tlb-name { font-size: 13.5px; gap: 4px; }
   .tlb-pace { min-height: 24px; margin: 4px 0 -2px 8px; padding-top: 0; padding-bottom: 0; }
-  .tlb .tlb-card { gap: 2px; min-height: 58px; padding-bottom: 6px; }
-  .tlb .tlb-flag { padding-top: 2px; padding-bottom: 2px; }
-  .tlb:is([data-size=usual], [data-size=big]) .tlb-when + .tlb-now, .tlb:is([data-size=usual], [data-size=big]) .tlb-now:has(+ .tlb-when) { position: absolute; left: calc(var(--dot) - var(--pad) + 11px); top: -20px; } /* 「物語の今」は、点の右の、線の上に */
-  .tlb .tlb-card > :is(.tlb-desc, .tlb-place) { display: none; }
-  .tlb:not([data-size=slim]) .tlb-title { font-size: 13.5px; line-height: 1.4; -webkit-line-clamp: 2; }
-  .tlb-add { min-height: 58px; }
+  .tlb-panel { grid-column: 2; grid-row: 3; min-width: 0; padding: 0 10px 8px; border-top: 1px solid var(--line-strong); border-left: 3px solid var(--t); }
+  .tlb-panel-top { flex-wrap: wrap; gap: 0 4px; }
+  .tlb-panel-head { flex: 1 0 100%; order: 1; }
+  .tlb-panel-btns { flex: 1 0 100%; justify-content: flex-end; }
+  .tlb-panel-title { font-size: 15.5px; }
+  .tlb-panel-desc { line-height: 1.6; }
+  .tlb-legend { padding: 3px 10px; font-size: 11.5px; }
 }
 /* 一覧で書く：段の色の点と、左の線 */
 .tl-item.in-row .tl-dot { background: var(--t); }
@@ -1658,6 +1659,7 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 @media (pointer: coarse) {
   #toast.show.has-action { padding-top: 4px; padding-bottom: 4px; }
   .toast-action { min-height: 44px; min-width: 44px; padding: 0 8px; margin-right: -8px; }
+  .shape-settings .chip { min-height: 44px; padding: 0 16px; } /* 設定の「画面の形」「画面の向き」 */
 }
 .trash-list { display: flex; flex-direction: column; gap: 6px; }
 .trash-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
@@ -2509,9 +2511,10 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sg-card-label { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sg-card-blank { width: 52px; height: 52px; display: grid; place-items: center; color: var(--muted); }
 .sg-thumb { display: block; }
-.sg-pad-col { display: flex; flex-direction: column; gap: 10px; }
-.sg-pad-wrap { width: 100%; max-width: 460px; }
-.sg-pad { display: block; width: 100%; height: auto; aspect-ratio: 1; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 14px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; color: var(--ink); }
+/* 描く枠：描く所と道具を、1つの枠にまとめる。--pad は、枠がぜんぶ1つの画面に入る大きさ（js/views/sigil.js の stick） */
+.sg-pad-col { max-width: 460px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); overflow: hidden; }
+.sg-pad-wrap { display: grid; justify-items: center; background: var(--paper); border-bottom: 1px solid var(--line-strong); }
+.sg-pad { display: block; width: min(100%, var(--pad, 58svh)); height: auto; aspect-ratio: 1; background: var(--paper); outline: 1px solid var(--line); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; color: var(--ink); }
 .sg-guide-box { fill: none; stroke: var(--line); stroke-width: 3; }
 .sg-guide-line { stroke: var(--line); stroke-width: 3; stroke-dasharray: 14 12; }
 .sg-guide-mirror { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 10 10; opacity: 0.6; }
@@ -2525,21 +2528,31 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sg-num { fill: var(--accent); stroke: var(--paper); stroke-width: 13; paint-order: stroke; font: 700 66px/1 system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif; text-anchor: middle; dominant-baseline: central; }
 .sg-now { stroke: var(--accent); }
 .sg-tip { fill: var(--paper); stroke: none; }
-/* 整える・書き順・選んだ線の、ボタンのまとまり */
-.sg-part { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.sg-part[hidden] { display: none; }
-.sg-part p { margin: 0; }
-.sg-part-title { font-weight: 600; color: var(--ink); }
-.sg-part-title .muted { font-weight: 400; }
-.sg-part-row { gap: 6px; align-items: center; }
+/* 枠の中の道具：切り替え（描く・整える・書き順）と、2列のボタンと、1行の説明。どれを出しても高さが同じになるように、同じ所に重ねて置く */
+.sg-kit, .sg-panes, .sg-swap { display: grid; }
+.sg-kit > *, .sg-panes > *, .sg-swap > * { grid-area: 1 / 1; min-width: 0; }
+.sg-kit .off { visibility: hidden; } /* 高さは取ったまま、見えず・押せず・読み上げもされない */
+.sg-kit-main, .sg-pickbox { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; }
+.sg-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sg-tabs .sg-seg-btn { padding: 5px 13px; }
+.sg-pane { display: flex; flex-direction: column; gap: 6px; }
+.sg-row { display: flex; gap: 6px; }
+.sg-row > .btn, .sg-row > .sg-width { flex: 1 1 auto; justify-content: center; white-space: nowrap; padding-left: 6px; padding-right: 6px; min-height: 32px; }
+.sg-row.sg-tools { flex-wrap: nowrap; justify-content: space-between; align-items: stretch; }
+.sg-row > .sg-toolgroup { align-items: stretch; }
+.sg-row.sg-opts { flex-wrap: wrap; gap: 6px 5px; }
+.sg-kit .sg-up { flex-direction: column; justify-content: center; gap: 2px; min-width: 52px; padding: 4px; font-size: 11.5px; line-height: 1.25; white-space: nowrap; }
+.sg-kit .sg-width.sg-up { min-width: 44px; }
+.sg-dotbox { display: grid; place-items: center; width: 18px; height: 18px; }
+.sg-kit .sg-opt { font-size: 12px; }
+.sg-wipe, .sg-sel-del { color: var(--danger); }
 .sg-levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-.sg-levels[hidden] { display: none; }
-.sg-sel-row { display: grid; grid-template-columns: 1.15fr 1.15fr 1.15fr 0.75fr; gap: 6px; }
-.sg-sel-row .btn { justify-content: center; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
-.sg-sel-del { color: var(--danger); }
 .sg-levels .sg-width { justify-content: center; padding-left: 4px; padding-right: 4px; }
-.sg-pickbox { border-color: var(--accent); background: var(--accent-soft); }
+.sg-help { margin: 0; min-height: 3em; line-height: 1.5; }
+.sg-pickbox { background: var(--accent-soft); }
+.sg-pickbox p { margin: 0; }
 .sg-pickbox .muted { color: var(--ink-2); }
+.sg-pick-title { font-weight: 600; }
 .sg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sg-tools[hidden] { display: none; }
 .sg-toolgroup { display: inline-flex; gap: 4px; align-items: center; }
@@ -2651,32 +2664,30 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .sg-gallery { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 4px; scroll-snap-type: x proximity; }
   .sg-card { flex: 0 0 68px; scroll-snap-align: start; }
   .sg-fields { max-width: none; }
-  .sg-pad-wrap { max-width: none; }
-  .sg-pad { max-width: 58vh; max-width: 58svh; margin: 0 auto; }
-  .sg-pad, .sg-pad-col { scroll-margin-top: calc(var(--stick, 61px) + 8px); }
-  .sg-part, .sg-level-note { scroll-margin-bottom: 14px; }
+  .sg-pad-col { max-width: none; scroll-margin: calc(var(--stick, 61px) + 8px) 0 10px; }
+  /* 一覧の上の1行に、「文字表を書き出す」も並べる（描く枠が、すぐ見えるように） */
+  .sg-gallery-wrap { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 6px; align-items: center; }
+  .sg-gallery-wrap .sg-head { display: contents; }
+  .sg-gallery-wrap .sg-head h3 { grid-area: 1 / 1; }
+  .sg-gallery-wrap .sg-chart { grid-area: 1 / 2; padding-left: 6px; padding-right: 6px; }
+  .sg-gallery-wrap .sg-add { grid-area: 1 / 3; }
+  .sg-gallery-wrap .sg-gallery { grid-area: 2 / 1 / 3 / 4; margin: 0; min-width: 0; }
   .sc { grid-template-columns: minmax(0, 1fr); }
   .sc-main { position: static; }
   .sc-stage { width: 100%; min-width: 0; scroll-margin-top: 120px; }
   .sc-tools { justify-content: flex-start; }
 }
-@media (max-width: 420px) {
-  .sg-tools:not(.sc-tools) { gap: 8px 6px; }
-  .sg-tools:not(.sc-tools) .sg-tool { padding-left: 8px; padding-right: 8px; gap: 4px; }
-}
-/* 描く枠を上に留めておき、下のボタン（整える・書き順など）を押しながら、文字の変わり方を見られるようにする（高さが足りない画面では、しない） */
-@media (min-width: 900px) and (min-height: 700px) {
-  .sg-pad-wrap { position: sticky; top: 0; z-index: 3; margin: -8px 0; padding: 8px 0; background: var(--bg); }
-  .sg-pad { max-width: 58vh; margin: 0 auto; }
-}
-@media (max-width: 899px) and (min-height: 660px) and (orientation: portrait) {
-  .sg-pad-wrap { position: sticky; top: var(--stick, 61px); z-index: 3; margin: -8px 0; padding: 8px 0; background: var(--bg); }
+/* 横向きのスマートフォン：高さが少ないので、描く所の右に道具を置く（枠の中のまま） */
+@media (max-height: 500px) and (min-width: 560px) and (any-pointer: coarse) and (not (width: 980px)) {
+  .sg-pad-col { display: grid; grid-template-columns: auto minmax(316px, 1fr); align-items: start; }
+  .sg-pad-wrap { border-bottom: 0; border-right: 1px solid var(--line-strong); }
+  .sg-pad { width: var(--pad, 240px); }
 }
 /* 指で押すボタンは 44×44 以上（Apple HIG の 44pt・WCAG 2.5.5 の 44px） */
 @media (pointer: coarse) {
   .sg-seg-btn, .sg-tool, .sg-width, .sc-chip, .sg-card, .term-circle, .sc-choice { min-height: 44px; }
   .sg-tool, .sg-width { min-width: 44px; justify-content: center; }
-  .sg-tools .btn, .sg-part .btn, .sc-layer-tools .btn, .sc-export .btn, .sg-head .btn, .sc-circles .btn, .sg-fields .btn, .sg-word .btn, .sc-sec .btn, .term-circles .btn, .sc-layers > .btn { min-height: 44px; min-width: 44px; }
+  .sg-tools .btn, .sg-kit .btn, .sc-layer-tools .btn, .sc-export .btn, .sg-head .btn, .sc-circles .btn, .sg-fields .btn, .sg-word .btn, .sc-sec .btn, .term-circles .btn, .sc-layers > .btn { min-height: 44px; min-width: 44px; }
   .sc-sec > summary { min-height: 44px; padding: 12px 0; box-sizing: border-box; }
   .sc-layer-head { min-height: 44px; }
   .sc-rel, .sg-check { min-height: 44px; }
@@ -2908,17 +2919,11 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .plot-tools .chips { flex: none; }
   .plot-tools .chip { flex: none; white-space: nowrap; }
   .plot-search { flex: 1 1 110px; min-width: 96px; max-width: 200px; }
-  /* 文字を書く所：左に書く枠（画面の高さに収まる大きさ）、右に道具。下へ送っても、枠は見えたまま */
+  /* 造語の文字：一覧と「文字を足す」を1段に（描く枠と、右の道具の並べ方は、上の「文字・魔法陣」の所に書いてある） */
   .sg-top { padding: 4px 12px; }
   .sg-body { padding-top: 6px; }
   .sg-gallery-wrap { display: flex; align-items: center; gap: 12px; }
-  .sg-gallery-wrap .sg-head { flex: none; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; }
   .sg-gallery-wrap .sg-gallery { flex: 1; min-width: 0; margin: 0; }
-  .sg-pad-col { display: grid; grid-template: repeat(9, auto) 1fr / min(calc(100dvh - 60px), 46%) minmax(0, 1fr); gap: 0 14px; align-items: start; }
-  .sg-pad-col > * { grid-column: 2; margin-bottom: 8px; }
-  .sg-pad-col > .sg-pad-wrap { grid-column: 1; grid-row: 1 / span 10; position: sticky; top: 6px; z-index: 3; margin: 0; padding: 0; background: none; }
-  .sg-pad { max-width: none; }
-  .sg-pad, .sg-pad-col { scroll-margin-top: 6px; } /* 分類のタブは貼りつかない */
   .sg-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: start; }
   /* 魔法陣：左に魔法陣（画面の高さに収まる大きさ。下へ送っても見えたまま）、右に道具と設定 */
   .sc { grid-template-columns: min(calc(100dvh - 60px), 46%) minmax(0, 1fr); gap: 8px 14px; align-items: start; }

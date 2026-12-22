@@ -49,6 +49,7 @@
       [now, '2030年', '友人たちが墓参りをする'],
       [other, '王国暦327年 秋', '王都の写本工房に弟子入り', '', '', true],
       [other, '王国暦330年', '封印がゆるむ'],
+      [other, '3日後', '封印の間へ向かう'],
     ].map(([row, when, title, desc, sync, nowAt]) => Object.assign({ id: UI.uid('t'), when, title, desc: desc || '', row }, sync ? { sync } : {}, nowAt ? { now: true } : {}));
   }
   /** 時間の進み方が違う世界の、例の年表（現代の1日＝異世界の1年。図書室と王都で、2回つながる） */
@@ -116,9 +117,9 @@
       if (NS.Tips) NS.Tips.hide(); // 下に出るヒントが、ボタンに重ならないように
       a.scrollIntoView({ block: 'center' }); const b = a.querySelector('a'); if (b) b.focus({ preventScroll: true });
     }],
-    timeline: ['段に分けた年表を見る', 'rows', () => openExample('timeline', '練習帳：現代と異世界の年表', exampleTimeline, toTimeline, '例の年表を、別の練習帳に作りました。自由に書き直せます')],
+    timeline: ['段に分けた年表を見る', 'rows', () => openExample('timeline', '練習帳：現代と異世界の年表', exampleTimeline, toTimeline, '例の年表を、別の練習帳に作りました。丸を押すと、中身が出ます')],
     pace: ['時間の進み方が違う世界の例を見る', 'clock', () => openExample('pace', '練習帳：時間の進み方が違う世界', examplePace, toTimeline, '例の年表を、別の練習帳に作りました。自由に書き直せます')],
-    glyph: ['造語の文字を整えて、書き順を見る', 'feather', () => openExample('glyph', '練習帳：造語の文字', exampleGlyphs, toGlyphs, '手で描いた文字を4つ入れました。「きれいに整える」を押してみてください')],
+    glyph: ['造語の文字を整えて、書き順を見る', 'feather', () => openExample('glyph', '練習帳：造語の文字', exampleGlyphs, toGlyphs, '手で描いた文字を4つ入れました。「整える」→「きれいに整える」を押してみてください')],
     shape: ['画面の形と向きを選ぶ', 'turn', () => {
       App.openSettings('view');
       // ダイアログが、はじめの欄に目印（フォーカス）を移したあとで、その所まで送る

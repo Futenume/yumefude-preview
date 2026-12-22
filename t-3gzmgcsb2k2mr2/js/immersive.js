@@ -40,10 +40,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   function appFullscreen() { return mm('(display-mode: fullscreen)') && !fsElement(); }
   /** 今、全画面か（どちらのしくみでも） */
   function active() { return !!fsElement() || appFullscreen(); }
-  /** 設定で全画面を望んでいるか（スマホ・タブレットで、設定が切られていないとき。パソコンの形で見ている間は、幅が元に戻ってしまうので使わない） */
+  /** 設定で全画面を望んでいるか（スマホ・タブレットで、設定が切られていないとき。切ってあっても、画面の向きを決めているときは要る（js/shape.js）。
+   *  パソコンの形で見ている間は、幅が元に戻ってしまうので使わない） */
   function wanted() {
     const s = getSettings() || {};
-    return s.immersive !== false && touchDevice() && supported() && window.top === window.self && !NS.Shape.asPc();
+    return (s.immersive !== false || !!NS.Shape.keep) && touchDevice() && supported() && window.top === window.self && !NS.Shape.asPc();
   }
   const emit = () => listeners.forEach((fn) => { try { fn(); } catch (e) { /* 何もしない */ } });
 
@@ -136,6 +137,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (!supported()) return 'このブラウザ（または開き方）では、全画面にできません。';
     if (!touchDevice()) return 'パソコンでは、勝手に全画面にはしません。下のボタンで全画面にできます（Esc キーで戻ります）。執筆画面の集中モードでも全画面になります。';
     if (NS.Shape.asPc()) return 'パソコンの形で見ている間は、全画面にしません（全画面にすると、スマホの形に戻ってしまうため）。';
+    if (wanted() && (getSettings() || {}).immersive === false) return '画面の向きを決めている間は、全画面で使います（向きを決められるのは、全画面の間だけのため）。やめるときは、「画面の向き」を「端末に合わせる」にします。';
     if (fsElement()) return '全画面で使っています。隠れたボタンやバーは、画面の端から内側へスワイプすると出ます。';
     return wanted() ? '画面に触れると全画面になります。' : '全画面にはしていません（上の項目で切り替えられます）。';
   }
