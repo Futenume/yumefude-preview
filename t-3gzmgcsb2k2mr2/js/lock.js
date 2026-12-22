@@ -9,7 +9,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
  *  ・ほかのタブでロックしたら、こちらもロックする（BroadcastChannel）
  *  ・スマートフォンでは、裏に回したときに作品の上へ覆いをかける（アプリの切り替え画面の小さな絵に写らないように。戻ってきてロックしないときは、すぐ外す）
  *  ・パスワードを続けて間違えると、しばらく入れられない（js/secure.js の throttle）
- *  ・「メールアドレスとパスワードでログインする」にもできる。ロックの画面は、メールアドレスとパスワードの欄を並べたログインの画面になる
+ *  ・開き方は、「パスワードだけ」か「メールアドレスとパスワード」を選べる（あとから、もう一方に変えられる）。
+ *    「メールアドレスとパスワード」なら、ロックの画面は、2つの欄を並べたログインの画面になる
  *    （サーバーはないので、この端末の中だけのログイン。メールアドレスはどこにも送らず、鍵を作る材料にする：js/secure.js）
  */
 (function (NS) {
@@ -282,37 +283,58 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (takeReason() === 'reset') toast('この端末の作品をすべて消しました。バックアップのファイルがあれば「バックアップから読み込む」で戻せます', '', null);
   }
 
-  // ───── 設定から：かける・やめる・パスワードを変える・メールアドレスのログインにする ─────
+  // ───── 設定から：開き方を選んでかける・やめる・パスワードを変える・もう一方の開き方にする ─────
+  /**
+   * 開き方を選ぶ札（設定のセキュリティに置く）：パスワードだけ／メールアドレスとパスワード。
+   * 前はメールアドレスのほうだけが目立つボタンだったので、同じ大きさの札を並べ、どちらも選べることがひと目で分かるようにした（本人の希望）。
+   * メールアドレスを入れたくない人が迷わないよう、いらないほうを先に置く。何に使うか・どこにも送らないことも、選ぶ前に読めるように書く
+   * （GOV.UK Design System「Email addresses」：何に使うのかをはっきり書く。「Radios」：先に選んでおかない）
+   */
+  function picker(after) {
+    const wbr = () => h('wbr');
+    const card = (ic, title, hint, email) => h('button', { type: 'button', class: 'lock-pick-card', onclick: async () => { if (await enableFlow({ email }) && after) after(); } },
+      icon(ic, 22),
+      h('span', { class: 'lock-pick-text' }, h('strong', null, title), h('span', { class: 'small' }, hint)),
+      icon('right', 18));
+    return h('div', { class: 'lock-pick', role: 'group', 'aria-labelledby': 'lock-pick-title' },
+      h('p', { id: 'lock-pick-title', class: 'lock-pick-title' }, '開くときに入れるものを、選んでください'),
+      card('lock', 'パスワードだけ', 'メールアドレスは使いません', false),
+      card('user', ['メールアドレスと', wbr(), 'パスワード'], 'ほかのアプリのログインと同じ形です。メールアドレスは、どこにも送りません', true),
+      h('p', { class: 'lock-pick-note small' }, icon('shield', 16), h('span', null, '夢筆にはサーバーがありません。どちらを選んでも、入れたものは、作者にも、ほかの人にも届きません。あとから、もう一方に変えられます。')));
+  }
+
   /** ロックをかける前の説明（忘れたときのこと）。続けるなら true。email：メールアドレスとパスワードのログインの説明 */
   function explain(email) {
     return new Promise((resolve) => {
       let done = false;
       let close = () => {};
       const agree = h('input', { type: 'checkbox' });
-      const next = h('button', { type: 'button', class: 'btn btn-primary', disabled: true, onclick: () => { done = true; resolve(true); close(); } },
-        email ? '次へ（メールアドレスとパスワードを決める）' : '次へ（パスワードを決める）');
+      const next = h('button', { type: 'button', class: 'btn btn-primary', disabled: true, onclick: () => { done = true; resolve(true); close(); } }, '次へ');
       agree.addEventListener('change', () => { next.disabled = !agree.checked; });
       const App = NS.App;
       const items = email ? [
-        h('li', null, '夢筆を開くたびに、メールアドレスとパスワードを同じ画面で入れて、ログインします。しばらく使わないと、自動でログアウトします（時間は設定で変えられます）。'),
-        h('li', null, 'この端末に保存している作品（本文・設定資料・アイデア・プロット・地図・ごみ箱）を、メールアドレスとパスワードから作った鍵で暗号化します。ブラウザの保存領域を直接のぞかれても、中身は読めません。'),
-        h('li', null, '夢筆にはサーバーがないので、メールアドレスはどこにも送りません。確認のメールも届きません。会員登録や、ほかのサービスとの連携もいりません。この端末の中だけのログインです（別の端末に作品を移すときは、バックアップを使います）。'),
+        h('li', null, h('strong', null, 'メールアドレスは、どこにも送りません。'), '夢筆にはサーバーがないので、作者にも届きません。この端末の中だけのログインです。確認のメールや、パスワードを決め直すためのメールも届きません。'),
+        h('li', null, 'この端末の作品を、すべて暗号化して保存します。暗号化とは、鍵がないと読めない形にすることです。'),
+        h('li', null, 'しばらく使わないと、自動でログアウトします（時間は設定で変えられます）。'),
+        h('li', null, '端末に残すのは、思い出すためのメールアドレスの一部（t•••@g•••.com のような形）だけです。パスワードは、どこにも保存しません。'),
         h('li', null, 'パスワードは、夢筆のために新しく決めてください。メールのパスワード（Gmail などのパスワード）は入れないでください。'),
-        h('li', null, 'メールアドレスは、思い出すための一部（t•••@g•••.com のような形）だけを保存します。パスワードはどこにも保存しません。'),
-        h('li', { class: 'warn-text' }, h('strong', null, 'メールアドレスかパスワードのどちらかを忘れると、この端末の作品は誰にも（このアプリにも）開けなくなります。'), '念のため、先にバックアップを書き出しておいてください。'),
       ] : [
-        h('li', null, 'この端末に保存している作品（本文・設定資料・アイデア・プロット・地図・ごみ箱）を、パスワードから作った鍵で暗号化します。ブラウザの保存領域を直接のぞかれても、中身は読めません。'),
-        h('li', null, '夢筆を開くたびに、パスワードを聞きます。しばらく使わないと、自動でロックします（時間は設定で変えられます）。'),
-        h('li', null, 'パスワードはどこにも保存しません。'),
-        h('li', { class: 'warn-text' }, h('strong', null, 'パスワードを忘れると、この端末の作品は誰にも（このアプリにも）開けなくなります。'), '念のため、先にバックアップを書き出しておいてください。'),
+        h('li', null, h('strong', null, 'パスワードは、どこにも送らず、どこにも保存しません。'), '夢筆にはサーバーがないので、作者にも届きません。この端末の中だけで確かめます。'),
+        h('li', null, 'この端末の作品を、すべて暗号化して保存します。暗号化とは、鍵がないと読めない形にすることです。'),
+        h('li', null, 'しばらく使わないと、自動でロックします（時間は設定で変えられます）。'),
       ];
-      const body = h('div', { class: 'stack lock-explain' },
-        h('p', null, email ? 'メールアドレスとパスワードでログインするようにすると、次のようになります。' : 'パスワードでロックすると、次のようになります。'),
+      const body = h('div', { class: 'stack lock-explain', tabindex: '-1', dataset: { focus: 'top' } },
+        h('p', null, email
+          ? '夢筆を開くたびに、メールアドレスとパスワードを同じ画面で入れて、ログインします。'
+          : '夢筆を開くたびに、パスワードを入れます。メールアドレスは使いません。'),
         h('ul', { class: 'small' }, items),
+        h('p', { class: 'small warn-text' }, h('strong', null, email
+          ? 'メールアドレスかパスワードのどちらかを忘れると、この端末の作品は誰にも（このアプリにも）開けなくなります。'
+          : 'パスワードを忘れると、この端末の作品は誰にも（このアプリにも）開けなくなります。'), '念のため、先にバックアップを書き出しておいてください。'),
         App && App.exportAll ? h('div', { class: 'row' }, btn('先にバックアップを書き出す', { icon: 'save', small: true, onClick: () => App.exportAll() })) : null,
-        h('label', { class: 'check' }, agree, email ? 'メールアドレスかパスワードを忘れると作品を開けなくなることを、わかりました' : 'パスワードを忘れると作品を開けなくなることを、わかりました'),
+        h('label', { class: 'check' }, agree, email ? 'どちらかを忘れると作品を開けなくなることを、わかりました' : '忘れると作品を開けなくなることを、わかりました'),
         h('div', { class: 'row pw-actions' }, h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => close() }, 'やめる'), next));
-      close = UI.modal({ title: email ? 'メールアドレスとパスワードでログインする' : 'アプリをパスワードでロックする', body, onClose: () => { if (!done) resolve(false); } });
+      close = UI.modal({ title: email ? 'メールアドレスも使って開く' : 'パスワードだけで開く', body, onClose: () => { if (!done) resolve(false); } });
     });
   }
   const errText = (e) => (e && e.message ? e.message : String(e));
@@ -333,13 +355,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (!await explain(email)) return false;
     const pw = email
       ? await askLogin({
-        title: 'ログインのメールアドレスとパスワード',
+        title: 'メールアドレスとパスワード',
         message: 'ふだん使っているメールアドレスで構いません（どこにも送りません）。パスワードは、夢筆のために新しく決めてください（メールのパスワードは入れないでください）。',
         okLabel: 'ログインを設定する',
       })
       : await NS.Secure.askNewPassword({
         title: 'アプリのロックのパスワード',
-        message: '夢筆を開くときに入れるパスワードです。作品は、このパスワードから作った鍵で暗号化して保存します。',
+        message: '夢筆を開くときに入れるパスワードです。どこにも送りません。作品は、このパスワードから作った鍵で暗号化して保存します。',
         account: ACCOUNT,
         okLabel: 'ロックをかける',
         warn: 'パスワードはどこにも保存されません。忘れると、この端末の作品は誰にも（このアプリにも）開けなくなります。パスワードを覚えるアプリなどに控えてください。',
@@ -372,8 +394,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (v.login) return true;
     let oldPw = null;
     const ok = await NS.Secure.askPassword({
-      title: 'メールアドレスでログインする',
-      message: 'いまのパスワードを入れてください。次の画面で、ログインに使うメールアドレスとパスワードを決めます。',
+      title: 'メールアドレスありに変える',
+      message: 'いまのパスワードを入れてください。次の画面で、ログインに使うメールアドレスとパスワードを決めます。メールアドレスは、どこにも送りません。',
       account: ACCOUNT,
       okLabel: '次へ',
       throttle: 'app',
@@ -381,7 +403,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     });
     if (!ok) return false;
     const cred = await askLogin({
-      title: 'ログインのメールアドレスとパスワード',
+      title: 'メールアドレスとパスワード',
       message: 'これからは、夢筆を開くたびに、メールアドレスとパスワードを同じ画面で入れてログインします。メールアドレスはどこにも送りません（この端末の中だけのログインです）。パスワードは、いまのままでも、新しくしても構いません（メールのパスワードは入れないでください）。作品は暗号化し直さず、鍵を包み直すだけなので、すぐに終わります。',
       okLabel: 'ログインにする',
     });
@@ -396,6 +418,33 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     }
     broadcast({ type: 'changed' });
     toast('メールアドレスとパスワードでログインするようにしました', 'success');
+    return true;
+  }
+
+  /**
+   * メールアドレスとパスワードのログインを、パスワードだけのロックに変える。
+   * パスワードは、いまのものをそのまま使う（新しく決め直さなくてよいので、画面は1つで済み、打ち間違えて開けなくなることもない）。
+   * 思い出すために残していたメールアドレスの一部も、ロックの情報から消える（js/secure.js の rewrap が、新しい情報に入れない）
+   */
+  async function passwordOnlyFlow() {
+    const v = vault();
+    if (!v || !v.on) return enableFlow();
+    if (!v.login) return true;
+    const hint = v.login.hint;
+    const ok = await NS.Secure.askPassword({
+      title: 'メールアドレスなしに変える',
+      message: 'これからは、パスワードだけで開くようにします。パスワードは、いまと同じものを使います。' +
+        (hint ? `思い出すために残しているメールアドレスの一部（${hint}）は、消します。` : '') +
+        '続けるには、いまのメールアドレスとパスワードを入れてください。',
+      account: ACCOUNT,
+      email: true,
+      okLabel: 'パスワードだけにする',
+      throttle: 'app',
+      verify: async (cred) => { await v.changePassword(cred, cred.password); return true; },
+    });
+    if (!ok) return false;
+    broadcast({ type: 'changed' });
+    toast('これからは、パスワードだけで開きます（メールアドレスは使いません）', 'success');
     return true;
   }
 
@@ -510,7 +559,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   NS.Lock = {
-    init, gate, done, lockNow, check, enableFlow, emailFlow, disableFlow, changeFlow, IDLE_CHOICES, DEFAULT_IDLE,
+    init, gate, done, lockNow, check, picker, enableFlow, emailFlow, passwordOnlyFlow, disableFlow, changeFlow, IDLE_CHOICES, DEFAULT_IDLE,
     get showing() { return !!cur; },
     idleMinutes,
   };

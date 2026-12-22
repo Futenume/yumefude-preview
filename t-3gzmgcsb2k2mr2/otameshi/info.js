@@ -1,1 +1,1 @@
-window.OTAMESHI_INFO = Object.freeze({"label":"年表：どの段も同じ時間の軸にそろえ、「同じ時期」を帯で囲みました|年表：段ごとに、時間の進み方を決められます（現代の1日＝異世界の1年 など）|バックアップの説明（どこに入るか・どこにも送らないこと・見つけ方）|AI のキーの注意書き","date":"2026-12-22","tries":["timeline","pace","backup","aikey"],"version":"7dc9e030ed37"});
+window.OTAMESHI_INFO = Object.freeze({"label":"ログインを「パスワードだけ」と「メールアドレスとパスワード」から選べます|年表：時間の軸をそろえ、「同じ時期」を帯で囲みました（前回のつづき）","date":"2026-12-22","tries":["login","timeline","pace"],"version":"ad5546b15103"});

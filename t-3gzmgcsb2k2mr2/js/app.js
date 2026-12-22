@@ -645,27 +645,37 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
               : w === 'session' ? item('good', 'AIのAPIキー：このタブを閉じるまで', '端末には保存していません。')
                 : item('bad', 'AIのAPIキー：パスワードなしで保存しています', 'この端末を使える人なら、誰でもキーを使えます（利用料はキーの持ち主に請求されます）。' + (vaultReady ? 'アプリのロックで守ると、作品と同じ鍵で暗号化します。' : 'パスワードをかけるのがおすすめです。'),
                   vaultReady ? toVault(true) : btn('パスワードをかける', { small: true, primary: true, icon: 'lock', onClick: () => show('ai') }));
-        // メールアドレスとパスワードのログイン（この端末の中だけ。メールアドレスはどこにも送らない）
+        // 開き方は「パスワードだけ」と「メールアドレスとパスワード」から選べる（あとから、もう一方に変えられる）。
+        // どちらもこの端末の中だけで確かめ、メールアドレスはどこにも送らない
         const login = vaultOn && V.login;
-        const toEmail = (primary) => btn('メールアドレスでログインする', { small: true, primary, ghost: !primary, icon: primary ? 'lock' : undefined, onClick: async () => { if (await L.emailFlow()) show('security'); } });
+        // ロックの設定の行（押すと、その画面が開く）
+        const row = (label, flow) => h('button', { type: 'button', class: 'lock-row', onclick: async () => { if (await flow()) show('security'); } }, h('span', null, label), UI.icon('right', 16));
+        const idleField = vaultOn && L ? UI.field(login ? '自動でログアウトするまでの時間' : '自動でロックするまでの時間',
+          select(s.lockIdle != null ? s.lockIdle : L.DEFAULT_IDLE, L.IDLE_CHOICES, (v) => { s.lockIdle = Math.max(0, parseInt(v, 10) || 0); changed(); }),
+          '使わない時間がこれだけ続くと、自動で' + (login ? 'ログアウト' : 'ロック') + 'します。ほかのアプリに切り替えていた時間も数えます。AI の処理やスプリントの途中は、終わるまで待ちます。') : null;
         const lockItem = !L || !V ? null : !V.available
           ? item('info', 'アプリのロック：このブラウザでは使えません', '作品を保存できないブラウザか、暗号化に対応していないブラウザです。')
           : !vaultOn
-            ? item('warn', 'アプリのロック：かけていません', 'この端末を使える人なら、誰でも夢筆を開いて作品を読めます。メールアドレスとパスワードでログインするようにすると（パスワードだけのロックも選べます）、作品を暗号化して保存し、開くたびにログインを求めます。メールアドレスはどこにも送りません（この端末の中だけのログインです）。',
-              [toEmail(true), btn('パスワードでロックする', { small: true, ghost: true, onClick: async () => { if (await L.enableFlow()) show('security'); } })])
+            ? item('warn', 'アプリのロック：かけていません', 'いまは、この端末を使える人なら、誰でも作品を読めます。ロックをかけると、作品を暗号化して保存し、開くたびに確かめます。')
             : login
-              ? item('good', 'ログイン：メールアドレスとパスワード', `作品・設定資料・地図などは、メールアドレス（${login.hint}）とパスワードから作った鍵で暗号化して保存しています。開くときと、しばらく使わなかったときに、ログインを求めます。メールアドレスはどこにも送っていません（この端末の中だけのログインです）。`,
-                [btn('ログアウト', { small: true, icon: 'lock', onClick: () => L.lockNow('manual') }),
-                  btn('メールアドレス・パスワードを変える', { small: true, ghost: true, onClick: async () => { if (await L.changeFlow()) show('security'); } }),
-                  btn('ログインをやめる', { small: true, ghost: true, onClick: async () => { if (await L.disableFlow()) show('security'); } })])
-              : item('good', 'アプリのロック：かけています', '作品・設定資料・地図などは、パスワードから作った鍵で暗号化して保存しています。開くときと、しばらく使わなかったときに、パスワードを聞きます。メールアドレスとパスワードを同じ画面で入れるログインにも変えられます。',
-                [btn('今すぐロック', { small: true, icon: 'lock', onClick: () => L.lockNow('manual') }),
-                  btn('パスワードを変える', { small: true, ghost: true, onClick: () => L.changeFlow() }),
-                  toEmail(false),
-                  btn('ロックをやめる', { small: true, ghost: true, onClick: async () => { if (await L.disableFlow()) show('security'); } })]);
-        const idleField = vaultOn && L ? UI.field(login ? '使わない時間がこれだけ続いたら、自動でログアウトする' : '使わない時間がこれだけ続いたら、自動でロックする',
-          select(s.lockIdle != null ? s.lockIdle : L.DEFAULT_IDLE, L.IDLE_CHOICES, (v) => { s.lockIdle = Math.max(0, parseInt(v, 10) || 0); changed(); }),
-          'ほかのアプリに切り替えていた時間も数えます。AI の処理やスプリントの途中は、終わってからロックします。') : null;
+              ? item('good', 'ログイン：メールアドレスとパスワード', `作品・設定資料・地図などを、メールアドレス（${login.hint}）とパスワードから作った鍵で暗号化して保存しています。開くときと、しばらく使わなかったときに、ログインを求めます。メールアドレスは、どこにも送っていません。`,
+                btn('ログアウト', { small: true, icon: 'lock', onClick: () => L.lockNow('manual') }))
+              : item('good', 'アプリのロック：かけています', 'パスワードだけで開きます。メールアドレスは使っていません。作品・設定資料・地図などを、パスワードから作った鍵で暗号化して保存しています。開くときと、しばらく使わなかったときに、パスワードを聞きます。',
+                btn('今すぐロック', { small: true, icon: 'lock', onClick: () => L.lockNow('manual') }));
+        if (lockItem && V.available) {
+          UI.append(lockItem, vaultOn ? [
+            h('div', { class: 'lock-rows' }, login ? [
+              row('メールアドレス・パスワードを変える', L.changeFlow),
+              row('メールアドレスなしに変える', L.passwordOnlyFlow),
+              row('ログインをやめる', L.disableFlow),
+            ] : [
+              row('パスワードを変える', L.changeFlow),
+              row('メールアドレスありに変える', L.emailFlow),
+              row('ロックをやめる', L.disableFlow),
+            ]),
+            idleField,
+          ] : [L.picker(() => show('security'))]);
+        }
         const abItem = !AB || AB.state === 'off' ? null : AB.locked
           ? item('good', 'フォルダへの自動バックアップ：パスワード付き', '別の端末で読み込むときに、パスワードを聞きます。')
           : item(vaultOn ? 'bad' : 'warn', 'フォルダへの自動バックアップ：パスワードなし', vaultOn
@@ -674,9 +684,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         const bkItem = item('info', 'バックアップの書き出し', `書き出すたびに、パスワードをかけるか選べます（前回は「${s.backupLock !== false ? 'パスワードをかける' : 'かけない'}」）。` +
           (vaultOn ? 'アプリのロックをかけているときは、パスワードをかけるのがおすすめです。' : ''));
         const host = (name, what) => h('li', null, h('span', { class: 'sec-hosts' }, name), '：', what);
-        return h('div', { class: 'stack' },
+        // 開いたときに、ずっと下にある最初の入力欄（ネット辞書のチェック）まで画面が動かないように、焦点は上に置く
+        return h('div', { class: 'stack sec-pane', tabindex: '-1', dataset: { focus: 'top' } },
           h('ul', { class: 'sec-list' }, [lockItem, keyItem, abItem, bkItem].filter(Boolean)),
-          idleField,
           h('h3', { class: 'form-section' }, 'つながる先（連携）'),
           h('p', { class: 'small muted' }, '夢筆は、次のところとしか通信できないよう、ブラウザに制限（コンテンツ セキュリティ ポリシー）をかけています。作品は、AIや辞書を使ったときだけ、その分が送られます。'),
           h('ul', { class: 'small' },

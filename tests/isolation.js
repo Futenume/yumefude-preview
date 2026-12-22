@@ -113,6 +113,25 @@ async function main(browser, base, dev, name) {
     await pv.keyboard.press('Escape');
   }
 
+  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('login'))) {
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: 'ログインの選び方を見る' }).click();
+    await pv.waitForSelector('.modal .lock-pick-card');
+    const cards = await pv.locator('.modal .lock-pick-card strong').allTextContents();
+    await pv.locator('.modal .lock-pick-card').first().click();
+    await pv.locator('.lock-explain input[type=checkbox]').check(); await pv.locator('.lock-explain .btn-primary').click();
+    const box = pv.locator('form.pw-form input[autocomplete="new-password"]'); await box.first().waitFor();
+    for (const i of [0, 1]) await box.nth(i).fill('otameshi no aikotoba desu');
+    await pv.locator('form.pw-form button[type=submit]').click();
+    await pv.waitForFunction(() => Tsuzuri.Store.vault.on && document.querySelector('.modal .lock-rows'), null, { timeout: 20000 });
+    const on = await pv.evaluate(() => ({ login: Tsuzuri.Store.vault.login, text: document.querySelector('.modal .sec-pane').textContent }));
+    assert(cards.join() === 'パスワードだけ,メールアドレスとパスワード' && !on.login && /メールアドレスありに変える/.test(on.text), '「ログインの選び方を見る」で、2つから選べる。「パスワードだけ」でロックをかけられる');
+    await same('お試し版で、パスワードだけのログインを決めた');
+    await pv.evaluate(async () => { await Tsuzuri.Store.vault.disable('otameshi no aikotoba desu'); });
+    assert(await pv.evaluate(() => !Tsuzuri.Store.vault.on), '確かめのロックは、外しておく');
+    await pv.keyboard.press('Escape');
+    await same('お試し版のログインをやめた');
+  }
+
   // ── 作れるのは練習帳だけ
   const refused = await pv.evaluate(async () => {
     const T = Tsuzuri; const r = {}; const n0 = (await T.Store.listProjects()).length;

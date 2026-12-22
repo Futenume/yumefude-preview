@@ -104,6 +104,7 @@
       App.exportBackup(); // 書き出す前の画面 → ファイルができる → 入った所と見つけ方の画面
     }],
     aikey: ['AI のキーの注意書きを見る', 'alert', () => App.openSettings('ai')],
+    login: ['ログインの選び方を見る', 'lock', () => App.openSettings('security')],
   };
   function note() {
     const news = String(INFO.label || '').split('|').map((x) => x.trim()).filter(Boolean);

@@ -2248,6 +2248,34 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .lock-cover { position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: var(--bg); }
 .lock-cover-icon { width: 64px; height: 64px; opacity: 0.85; }
 .lock-explain ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; line-height: 1.7; }
+.lock-explain:focus, .sec-pane:focus { outline: none; } /* 開いたときに読み始める所（操作する部品ではない） */
+/* 開き方を選ぶ札：同じ大きさの札を並べる。アイコン・名前と短い説明・右向きの印 */
+.lock-pick { display: grid; gap: 8px; margin-top: 8px; max-width: 560px; }
+.lock-pick p { margin: 0; }
+.lock-pick-title { font-weight: 700; }
+.lock-pick-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; min-height: 60px; padding: 10px 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink);
+}
+.lock-pick-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.lock-pick-card > .icon:first-child { color: var(--accent); }
+.lock-pick-card > .icon:last-child { color: var(--muted); }
+.lock-pick-text { display: grid; gap: 2px; min-width: 0; }
+.lock-pick-text strong { word-break: keep-all; overflow-wrap: anywhere; }
+.lock-pick-text .small { color: var(--ink-2); line-height: 1.6; }
+.lock-pick-note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; line-height: 1.7; color: var(--ink-2); }
+.lock-pick-note .icon { margin-top: 3px; color: #3f9a5a; }
+/* ロックの設定の行：名前と右向きの印を、線で区切って並べる */
+.lock-rows { margin-top: 4px; max-width: 560px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); overflow: hidden; }
+.lock-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; background: none; font-size: 13.5px; text-align: left; word-break: auto-phrase; cursor: pointer; }
+.lock-row + .lock-row { border-top: 1px solid var(--line); }
+.lock-row:hover { background: var(--accent-soft); }
+.lock-row > .icon { flex: none; color: var(--muted); }
+.lock-row:focus-visible { outline-offset: -2px; }
+.sec-list li > .lock-pick, .sec-list li > .lock-rows, .sec-list li > .field { grid-column: 1 / -1; }
+.sec-list li > .field { max-width: 560px; margin-top: 6px; }
+@media (pointer: coarse) { .lock-row { min-height: 48px; } }
 /* スマートフォンの下の列には入れない（作品の一覧と設定から、ロックできる） */
 @media (max-width: 759px) { .nav-lock { display: none; } }
 @media print { .lock-cover { display: none !important; } }
