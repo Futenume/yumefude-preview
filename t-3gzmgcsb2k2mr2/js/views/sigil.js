@@ -2,6 +2,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
  * 夢筆 — 設定資料「文字・魔法陣」
  * ・文字：造語の文字を描く（ペン・線ごとに消す消しゴム・左右対称・元に戻す）。読みと意味を付けると、
  *   ふつうの字で打った言葉をその文字で書ける（言葉を書いてみる・文字表の書き出し）。
+ *   描いた線は「きれいに整える」で整えられる（強さを選べて、いつでも元の線に戻せる）。線を1本ずつ選んで直すこともできる。
+ *   描いた順がそのまま書き順になり、番号と矢印・動き・図で見せる（js/tidy.js）。
  * ・魔法陣：属性（元素）の並びと関係（巡る・抑える・対立）、詠唱・守りの名・中心の語から組み立て（js/sigil.js）、
  *   層ごとに直し、上から描き足す（まわして対称に描ける）。設定との食い違いを知らせ、PNG・SVG で書き出す。
  * 描く所は指・ペン・マウスのどれでも描ける（Pointer Events）。指で描いても画面が動かないように touch-action: none、
@@ -13,6 +15,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const UI = NS.UI;
   const { h, icon, btn, clear, toast } = UI;
   const SG = NS.Sigil;
+  const TD = NS.Tidy;
   const SVGNS = 'http://www.w3.org/2000/svg';
   const P = () => NS.App.project;
   const touch = () => NS.App.touch();
@@ -20,6 +23,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // 画面を出入りしても覚えておくもの
   const mem = { mode: 'glyph', glyph: null, circle: null, gw: 1, cw: 1, word: '', vertical: false, guide: true, mirror: false, open: { base: true, theory: true, layers: false } };
   let V = null;
+
+  // この端末で覚えておく好み：整える強さ・描くたびに整えるか・書き順の番号を出すか・言葉を書いてみる所の字の大きさ
+  const pref = Object.assign({ level: 1, auto: false, order: false, size: 1 }, UI.lsGet('tsuzuri.glyphPad', null));
+  const savePref = () => UI.lsSet('tsuzuri.glyphPad', pref);
+  const WORD_SIZE = [[22, '小'], [32, '中'], [56, '大']]; // 1文字の大きさ（画面の px）
+  const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const GLYPH_W = [[26, '細'], [46, '中'], [72, '太']];
   const INK_W = [[5, '細'], [9, '中'], [15, '太']];
@@ -99,6 +108,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   // ───── 元に戻す・やり直す ─────
   function pushUndo(snap) {
+    V.tidy = null; // 線が変わったら、整える前の線の控えは、もう使わない（元に戻すは効く）
     V.undo.push(snap);
     if (V.undo.length > 80) V.undo.shift();
     V.redo = [];
@@ -121,6 +131,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const live = () => !!(V && V.root && V.root.isConnected && V.project === P());
   function undo() {
     if (!live() || !V.undo.length) return;
+    V.tidy = null;
     V.redo.push(V.snapshot());
     V.restore(V.undo.pop());
     V.lastKey = null;
@@ -130,6 +141,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
   function redo() {
     if (!live() || !V.redo.length) return;
+    V.tidy = null;
     V.undo.push(V.snapshot());
     V.restore(V.redo.pop());
     V.lastKey = null;
@@ -142,6 +154,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     V.undo = [];
     V.redo = [];
     V.lastKey = null;
+    V.tidy = null;
+    V.sel = null;
   }
   function syncUndo() {
     if (!V) return;
@@ -151,7 +165,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   /**
    * 描く所に、ペン・消しゴムの操作を付ける。
-   * o: { el, live（描いている線を出す g）, get()（線の配列）, width(), tool(), rep(), mir(), before()（元に戻す用の写し）, done(before), redraw() }
+   * o: { el, live（描いている線を出す g）, get()（線の配列）, width(), tool(), rep(), mir(), before()（元に戻す用の写し）, done(before), redraw(),
+   *      hand（ペンと消しゴムのほかの道具：{ down(x, y, tol), move(x, y), up(x, y, 途中でやめたか) }） }
    */
   function bindDraw(o) {
     const el = o.el;
@@ -182,12 +197,15 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       e.preventDefault();
       try { el.setPointerCapture(e.pointerId); } catch (err) { /* 無視 */ }
       const [x, y] = toLocal(e);
+      if (o.start) o.start();
       cur = { id: e.pointerId, pts: [Math.round(x), Math.round(y)], tool: o.tool(), before: o.before(), erased: false };
       if (cur.tool === 'eraser') eraseAt(x, y);
-      else drawLive();
+      else if (cur.tool === 'pen') drawLive();
+      else if (o.hand) o.hand.down(x, y, (12 * 1000) / Math.max(60, el.getBoundingClientRect().width));
     });
     el.addEventListener('pointermove', (e) => {
       if (!cur || e.pointerId !== cur.id) return;
+      if (cur.tool !== 'pen' && cur.tool !== 'eraser') { if (o.hand) o.hand.move(...toLocal(e)); return; }
       const evs = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
       (evs && evs.length ? evs : [e]).forEach((ev) => {
         const [x, y] = toLocal(ev);
@@ -203,6 +221,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const c = cur;
       cur = null;
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (c.tool !== 'pen' && c.tool !== 'eraser') { if (o.hand) o.hand.up(...toLocal(e), e.type !== 'pointerup'); return; }
       drawLive();
       if (c.tool === 'eraser') { if (c.erased) o.done(c.before); return; }
       const st = { w: o.width(), d: SG.simplify(c.pts, 1.2) };
@@ -220,12 +239,22 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // Ctrl+Z・Ctrl+Y（この画面を開いているときだけ。字を打つ欄の中では、その欄の元に戻すにまかせる）
   document.addEventListener('keydown', (e) => {
     if (!V || !V.root || !V.root.isConnected) return;
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return;
-    if (e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable], .modal-overlay')) return;
+    if (e.altKey || e.isComposing) return;
+    if (e.target && e.target.closest && e.target.closest('input:not([type=checkbox]), textarea, select, [contenteditable], .modal-overlay')) return;
     if (document.querySelector('.modal-overlay')) return;
+    if (!(e.ctrlKey || e.metaKey)) { selKey(e); return; }
     const k = String(e.key || '').toLowerCase();
     if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); } else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
   });
+
+  // 画面の幅が変わったら、言葉の折り返しを合わせ直す
+  let fit = 0;
+  window.addEventListener('resize', () => { if (fit) cancelAnimationFrame(fit); fit = requestAnimationFrame(() => { fit = 0; if (V && V.root && V.root.isConnected) { stick(); if (mem.mode === 'glyph') renderWord(); } }); });
+  /** スマートフォン：描く枠を留める高さ（上に留まっている、設定資料のタブの下） */
+  function stick() {
+    const tabs = document.querySelector('.lore-tabs');
+    if (tabs && V && V.root) V.root.style.setProperty('--stick', tabs.offsetHeight + 'px');
+  }
 
   // ───── 画面 ─────
   function mount(container, opts) {
@@ -236,13 +265,15 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (opts.circle && p.circles.some((c) => c.id === opts.circle)) { mem.mode = 'circle'; mem.circle = opts.circle; }
     if (opts.mode === 'glyph' || opts.mode === 'circle') mem.mode = opts.mode;
     if (V && V.io) V.io.disconnect();
-    V = { container, project: p, undo: [], redo: [], tool: 'pen', ink: false, lastKey: null, lastAt: 0, snapshot: () => '', restore: () => {}, refresh: () => {} };
+    if (V) stopPlay();
+    V = { container, project: p, undo: [], redo: [], tool: 'pen', ink: false, tidy: null, sel: null, picks: null, play: null, lastKey: null, lastAt: 0, snapshot: () => '', restore: () => {}, refresh: () => {} };
     build();
   }
 
   function build() {
     if (V.io) { V.io.disconnect(); V.io = null; }
     V.miniShown = false;
+    stopPlay();
     clear(V.container);
     const tabs = h('div', { class: 'sg-seg', role: 'tablist', 'aria-label': '文字・魔法陣' });
     [['glyph', '造語の文字', 'feather'], ['circle', '魔法陣', 'compass']].forEach(([id, label, ic]) => {
@@ -258,6 +289,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const root = h('div', { class: 'sigil' }, h('div', { class: 'sg-top' }, tabs, hint), V.body);
     V.container.appendChild(root);
     V.root = root;
+    stick();
     resetUndo();
     if (mem.mode === 'glyph') glyphMode(); else circleMode();
   }
@@ -276,15 +308,23 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     touch();
     resetUndo();
     glyphMode(true);
+    bringUp('.sg-pad-col');
+  }
+  /** 横向きのスマートフォンでは、書く枠・魔法陣が画面の下に隠れるので、作った直後に、見える所まで動かす */
+  function bringUp(sel) {
+    if (NS.Shape && NS.Shape.low()) requestAnimationFrame(() => { const el = V && V.body && V.body.querySelector(sel); if (el) el.scrollIntoView({ block: 'start' }); });
   }
 
   function glyphMode(focusReading) {
+    stopPlay();
+    V.picks = null;
+    V.sel = null;
     clear(V.body);
     const g = curGlyph();
     if (g) mem.glyph = g.id;
     V.snapshot = () => JSON.stringify((curGlyph() || { strokes: [] }).strokes);
     V.restore = (s) => { const x = curGlyph(); if (x) x.strokes = JSON.parse(s); };
-    V.refresh = () => { redrawPad(); renderGallery(); renderWord(); };
+    V.refresh = () => { stopPlay(); V.sel = null; V.picks = null; redrawPad(); renderGallery(); renderWord(); syncPad(); };
 
     V.gallery = h('div', { class: 'sg-gallery', role: 'list' });
     const galleryWrap = h('section', { class: 'sg-gallery-wrap', 'aria-label': '文字の一覧' },
@@ -324,58 +364,433 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   function padView(g) {
-    V.tool = V.tool === 'eraser' ? 'eraser' : 'pen';
+    V.tool = V.tool === 'eraser' || V.tool === 'select' ? V.tool : 'pen';
     V.pad = svg('svg', { class: 'sg-pad', viewBox: '0 0 1000 1000', role: 'img', 'aria-label': '文字を描く所（指・ペン・マウスで描けます）' });
     V.padGuide = svg('g', { class: 'sg-guide' });
     V.padInk = lineGroup('currentColor', 'sg-pad-ink');
     V.padLive = lineGroup('currentColor', 'sg-pad-live');
-    V.pad.append(V.padGuide, V.padInk, V.padLive);
+    V.padOver = lineGroup('currentColor', 'sg-pad-over'); // 選んだ線・書き順の番号と矢印
+    V.padPlay = lineGroup('currentColor', 'sg-pad-play'); // 書き順を動かして見せる所
+    V.pad.append(V.padGuide, V.padInk, V.padOver, V.padPlay, V.padLive);
     drawGuide();
     redrawPad();
     bindDraw({
       el: V.pad, live: V.padLive,
       get: () => curGlyph().strokes,
       width: () => GLYPH_W[mem.gw][0],
-      tool: () => V.tool,
+      tool: () => (V.picks ? 'pick' : V.tool), // 書き順を決めている間は、ペンのままでも、線を選ぶ
       mir: () => mem.mirror,
       before: () => V.snapshot(),
+      start: stopPlay,
+      hand: { down: (x, y, tol) => (V.picks ? pickDown : selDown)(x, y, tol), move: (x, y) => (V.picks ? pickMove : selMove)(x, y), up: (x, y, off) => (V.picks ? pickUp : selUp)(x, y, off) },
       done: (before) => {
         const gg = curGlyph();
         if (gg.strokes.length > SG.LIMITS.strokes) { gg.strokes.splice(0, gg.strokes.length - SG.LIMITS.strokes); toast(`1つの文字の線は${SG.LIMITS.strokes}本までです`); }
         pushUndo(before);
+        // 描くたびに整える：描いた線だけを整えて、ほかの線に合わせる。「元に戻す」は、1回目で描いたままの線、2回目で描く前に戻る
+        if (pref.auto && V.tool === 'pen' && gg.strokes.length) {
+          const raw = V.snapshot();
+          const from = gg.strokes;
+          gg.strokes = TD.tidy(from, { level: pref.level, only: from.length - 1 });
+          if (V.snapshot() !== raw) { pushUndo(raw); morph(from, gg.strokes); }
+        }
         touch();
         redrawPad();
         renderGallery();
         renderWord();
+        syncPad();
       },
       redraw: redrawPad,
     });
-    const toolBtn = (id, label, ic) => h('button', {
-      type: 'button', class: 'sg-tool' + (V.tool === id ? ' active' : ''), 'aria-pressed': V.tool === id ? 'true' : 'false', title: label,
-      onclick: (ev) => { V.tool = id; ev.currentTarget.parentNode.querySelectorAll('.sg-tool').forEach((b) => { const on = b === ev.currentTarget; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); },
+    const toolBtn = (id, label, ic, title) => h('button', {
+      type: 'button', class: 'sg-tool', 'data-tool': id, title: title || label,
+      onclick: () => { V.tool = id; V.sel = null; stopPlay(); redrawPad(); syncPad(); },
     }, icon(ic, 18), h('span', null, label));
     const widths = h('div', { class: 'sg-widths', role: 'group', 'aria-label': '線の太さ' }, GLYPH_W.map(([w, label], i) => h('button', {
       type: 'button', class: 'sg-width' + (mem.gw === i ? ' active' : ''), 'aria-pressed': mem.gw === i ? 'true' : 'false', title: '線の太さ：' + label,
-      onclick: (ev) => { mem.gw = i; ev.currentTarget.parentNode.querySelectorAll('.sg-width').forEach((b, j) => { b.classList.toggle('active', j === i); b.setAttribute('aria-pressed', j === i ? 'true' : 'false'); }); },
+      onclick: (ev) => { mem.gw = i; if (V.sel) editSel((s) => Object.assign({}, s, { w })); ev.currentTarget.parentNode.querySelectorAll('.sg-width').forEach((b, j) => { b.classList.toggle('active', j === i); b.setAttribute('aria-pressed', j === i ? 'true' : 'false'); }); },
     }, h('span', { class: 'sg-dot', style: { width: Math.round(w / 6) + 'px', height: Math.round(w / 6) + 'px' } }), h('span', null, label))));
     const tools = h('div', { class: 'sg-tools' },
-      h('div', { class: 'sg-toolgroup', role: 'group', 'aria-label': '道具' }, toolBtn('pen', 'ペン', 'pen'), toolBtn('eraser', '消しゴム', 'eraser')),
-      widths,
-      h('label', { class: 'check small sg-check' }, h('input', { type: 'checkbox', checked: mem.mirror, onchange: (e) => { mem.mirror = e.target.checked; drawGuide(); } }), '左右対称に描く'),
-      h('label', { class: 'check small sg-check' }, h('input', { type: 'checkbox', checked: mem.guide, onchange: (e) => { mem.guide = e.target.checked; drawGuide(); } }), '補助線'),
-      h('div', { class: 'sg-toolgroup' },
+      h('div', { class: 'sg-toolgroup', role: 'group', 'aria-label': '道具' }, toolBtn('pen', 'ペン', 'pen'), toolBtn('eraser', '消しゴム', 'eraser'), toolBtn('select', '選ぶ', 'cursor', '線を選ぶ（押した線を、動かしたり直したりします）')),
+      h('div', { class: 'sg-toolgroup', role: 'group', 'aria-label': '元に戻す・やり直す' },
         btn('', { icon: 'undo', small: true, title: '元に戻す（Ctrl+Z）', class: 'sg-undo', onClick: undo }),
-        btn('', { icon: 'redo', small: true, title: 'やり直す（Ctrl+Y）', class: 'sg-redo', onClick: redo }),
-        btn('全部消す', { icon: 'trash', small: true, ghost: true, onClick: () => {
-          const gg = curGlyph();
-          if (!gg.strokes.length) return;
-          pushUndo(V.snapshot());
-          gg.strokes = [];
+        btn('', { icon: 'redo', small: true, title: 'やり直す（Ctrl+Y）', class: 'sg-redo', onClick: redo })),
+      widths);
+    V.toolsMore = h('div', { class: 'sg-tools sg-tools-more' },
+      btn('全部消す', { icon: 'trash', small: true, ghost: true, onClick: () => {
+        const gg = curGlyph();
+        if (!gg.strokes.length) return;
+        pushUndo(V.snapshot());
+        gg.strokes = [];
+        touch();
+        V.refresh();
+        toast('線を全部消しました', null, { label: '元に戻す', onClick: undo });
+      } }),
+      h('label', { class: 'check small sg-check' }, h('input', { type: 'checkbox', checked: mem.mirror, onchange: (e) => { mem.mirror = e.target.checked; drawGuide(); } }), '左右対称に描く'),
+      h('label', { class: 'check small sg-check' }, h('input', { type: 'checkbox', checked: mem.guide, onchange: (e) => { mem.guide = e.target.checked; drawGuide(); } }), '補助線'));
+    V.tools = tools;
+    V.selBox = h('div', { class: 'sg-part sg-selbox', role: 'group', 'aria-label': '選んだ線', hidden: true });
+    V.tidyBox = tidyPart();
+    V.orderBox = orderPart();
+    V.pickBox = h('div', { class: 'sg-part sg-pickbox', role: 'group', 'aria-label': '書く順番を決め直す', hidden: true });
+    V.col = h('div', { class: 'sg-pad-col' }, h('div', { class: 'sg-pad-wrap' }, V.pad), V.pickBox, tools, V.toolsMore, V.selBox, V.tidyBox, V.orderBox);
+    syncPad();
+    return V.col;
+  }
+
+  // ───── 整える ─────
+  function tidyPart() {
+    V.levels = h('div', { class: 'sg-levels', role: 'group', 'aria-label': '整える強さ', hidden: true });
+    V.levelNote = h('p', { class: 'muted small sg-level-note', hidden: true }, 'いちばん合うものを選んでください。「元のまま」で、描いた線に戻ります。');
+    [[-1, '元のまま'], ...TD.LEVELS.map((l, i) => [i, l.label])].forEach(([lv, label]) => V.levels.appendChild(h('button', { type: 'button', class: 'sg-width', 'data-level': String(lv), onclick: () => tidyTo(lv) }, label)));
+    return h('div', { class: 'sg-part sg-tidy', role: 'group', 'aria-label': '整える' },
+      h('div', { class: 'row wrap sg-part-row' },
+        btn('きれいに整える', { icon: 'sparkles', small: true, primary: true, class: 'sg-tidy-go', title: '手ぶれを取り、まっすぐな線・丸・角・つなぎ目を整えます', onClick: tidyGo }),
+        btn('まん中に置く', { icon: 'marker', small: true, ghost: true, class: 'sg-center', title: '大きさはそのままで、文字を枠のまん中に動かします', onClick: centerGo })),
+      V.levels, V.levelNote,
+      h('label', { class: 'check small sg-check' }, h('input', { type: 'checkbox', class: 'sg-auto', checked: !!pref.auto, onchange: (e) => { pref.auto = e.target.checked; savePref(); } }), '描くたびに整える'));
+  }
+  const noInk = () => { const g = curGlyph(); if (g && g.strokes.length) return false; toast('先に、上の枠に文字を描いてください'); return true; };
+  function tidyGo() {
+    if (noInk()) return;
+    stopPlay();
+    V.sel = null;
+    if (V.tidy && V.tidy.after === V.snapshot()) { toast(V.tidy.level < 0 ? '強さを選ぶと、整えます' : 'もう整っています。もっと整えるときは「強め」を選んでください'); return; }
+    const before = V.snapshot();
+    const lv = Math.max(0, pref.level);
+    if (JSON.stringify(TD.tidy(JSON.parse(before), { level: lv })) === before) { toast('もう整っています'); return; }
+    pushUndo(before);
+    V.tidy = { before, level: null, after: '' };
+    tidyTo(lv);
+    show(V.levelNote);
+  }
+  /** 今出したものが、画面の外や下の帯の裏にあるときだけ、見える所まで動かす */
+  function show(el) {
+    const go = (behavior) => { if (el && el.isConnected && !el.hidden) el.scrollIntoView({ block: 'nearest', behavior }); };
+    if (calm()) { go('auto'); return; }
+    // 指で押した直後は、なめらかな移動が途中で取り消されることがあるので、少しあとで、まだ見えていなければ、すぐに動かす
+    requestAnimationFrame(() => { go('smooth'); setTimeout(() => go('auto'), 420); });
+  }
+  /** 整える強さを選ぶ。いつも、整える前の線から作り直す（強さを変えても、少しずつくずれていかない）。-1 は、元の線に戻す */
+  function tidyTo(lv) {
+    const t = V.tidy;
+    if (!t || t.level === lv) return;
+    const g = curGlyph();
+    const from = g.strokes;
+    const src = JSON.parse(t.before);
+    g.strokes = lv < 0 ? src : TD.tidy(src, { level: lv });
+    t.level = lv;
+    t.after = V.snapshot();
+    if (lv >= 0) { pref.level = lv; savePref(); }
+    touch();
+    redrawPad();
+    morph(from, g.strokes);
+    renderGallery();
+    renderWord();
+    syncPad();
+  }
+  function centerGo() {
+    if (noInk()) return;
+    stopPlay();
+    const g = curGlyph();
+    const from = g.strokes;
+    const to = TD.center(from);
+    if (to === from) { toast('もう、まん中にあります'); return; }
+    pushUndo(V.snapshot());
+    g.strokes = to;
+    V.sel = null;
+    touch();
+    redrawPad();
+    morph(from, to);
+    renderGallery();
+    renderWord();
+    syncPad();
+  }
+  /** 線が、前の形から今の形へ、すっと動く（どこが変わったかが分かるように）。動きを減らす設定のときは、しない */
+  function morph(from, to) {
+    if (calm() || !V.pad || from.length !== to.length) return;
+    const at = (d, n) => { const p = []; for (let i = 0; i < d.length; i += 2) p.push([d[i], d[i + 1]]); if (p.length === 1) return Array.from({ length: n }, () => p[0]); let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); const q = TD.resample(p, Math.max(0.01, L / (n - 1))); while (q.length < n) q.push(q[q.length - 1]); return q.slice(0, n); };
+    const N = 48;
+    const pairs = to.map((s, i) => (JSON.stringify(s.d) === JSON.stringify(from[i].d) ? null : [at(from[i].d, N), at(s.d, N)]));
+    if (!pairs.some(Boolean)) return;
+    const token = (V.morph = {});
+    const t0 = performance.now();
+    const step = (now) => {
+      if (!V || V.morph !== token || !V.pad.isConnected) return;
+      const t = Math.min(1, (now - t0) / 240);
+      const e = 1 - (1 - t) ** 3;
+      if (t >= 1) { V.morph = null; redrawPad(); return; }
+      while (V.padInk.firstChild) V.padInk.removeChild(V.padInk.firstChild);
+      strokesInto(V.padInk, to.map((s, i) => (pairs[i] ? Object.assign({}, s, { d: [].concat(...pairs[i][0].map((p, k) => [p[0] + (pairs[i][1][k][0] - p[0]) * e, p[1] + (pairs[i][1][k][1] - p[1]) * e])) }) : s)));
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  // ───── 線を選ぶ（1本ずつ、動かす・直す） ─────
+  /** 押した所の線。重なっていれば、あとから描いた（上にある）線 */
+  function hitAt(x, y, tol) {
+    const list = TD.kaku(curGlyph().strokes);
+    for (let i = list.length - 1; i >= 0; i--) if (SG.hitStroke({ w: list[i].w, d: list[i].d }, x, y, tol)) return { k: i, i: list[i].i, c: list[i].c };
+    return null;
+  }
+  function selDown(x, y, tol) {
+    const g = curGlyph();
+    const now = V.sel && g.strokes[V.sel.i] && SG.hitStroke(g.strokes[V.sel.i], x, y, tol) ? hitAt(x, y, tol) : null;
+    const hit = now && now.i === V.sel.i ? now : hitAt(x, y, tol);
+    V.sel = hit ? { i: hit.i } : null;
+    V.drag = hit ? { x, y, c: hit.c, before: V.snapshot(), src: g.strokes[hit.i], moved: false } : null;
+    redrawPad();
+    syncPad();
+  }
+  function selMove(x, y) {
+    const m = V.drag;
+    if (!m) return;
+    let dx = (x - m.x) * (m.c && m.src.mir ? -1 : 1);
+    let dy = y - m.y;
+    if (!m.moved && Math.hypot(dx, dy) < 14) return;
+    m.moved = true;
+    // 枠の外へ出しきらない（まん中が、枠の中に残る）
+    const b = TD.bounds([{ w: 0, d: m.src.d }]);
+    const cx = (b.x0 + b.x1) / 2;
+    const cy = (b.y0 + b.y1) / 2;
+    dx = Math.max(-cx, Math.min(1000 - cx, dx));
+    dy = Math.max(-cy, Math.min(1000 - cy, dy));
+    curGlyph().strokes[V.sel.i] = TD.shift(m.src, dx, dy);
+    redrawPad();
+  }
+  function selUp(x, y, off) {
+    const m = V.drag;
+    V.drag = null;
+    if (!m || !m.moved) return;
+    if (off) { V.restore(m.before); redrawPad(); return; }
+    pushUndo(m.before);
+    touch();
+    renderGallery();
+    renderWord();
+    syncPad();
+  }
+  /** 選んだ線を直す（fn が新しい線を返す。null なら消す） */
+  function editSel(fn, done) {
+    const g = curGlyph();
+    if (!V.sel || !g.strokes[V.sel.i]) return;
+    const before = V.snapshot();
+    const from = g.strokes.slice();
+    const next = fn(g.strokes[V.sel.i]);
+    if (next === null) { g.strokes.splice(V.sel.i, 1); V.sel = null; } else g.strokes[V.sel.i] = next;
+    if (V.snapshot() === before) { if (done) toast('この線は、もう変わりません'); return; }
+    pushUndo(before);
+    touch();
+    redrawPad();
+    if (next) morph(from, g.strokes);
+    renderGallery();
+    renderWord();
+    syncPad();
+  }
+  function selKey(e) {
+    if (mem.mode !== 'glyph' || !V.sel || V.picks) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); editSel(() => null); return; }
+    if (e.key === 'Escape') { V.sel = null; redrawPad(); syncPad(); return; }
+    const to = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!to || (e.target && e.target.closest && e.target.closest('[role=tab], [role=tablist]'))) return;
+    e.preventDefault();
+    const n = e.shiftKey ? 25 : 5;
+    editSel((s) => TD.shift(s, to[0] * n, to[1] * n));
+  }
+  function drawSelBox() {
+    const on = V.tool === 'select' && !V.picks;
+    V.selBox.hidden = !on;
+    if (!on) return;
+    clear(V.selBox);
+    const g = curGlyph();
+    if (!V.sel) { V.selBox.appendChild(h('p', { class: 'muted small' }, g.strokes.length ? '直したい線を押してください。押したまま動かすと、線の場所を変えられます。' : 'まだ線がありません。「ペン」で描いてください。')); return; }
+    const nums = TD.kaku(g.strokes).map((q, k) => (q.i === V.sel.i ? k + 1 : 0)).filter(Boolean);
+    V.selBox.append(
+      h('p', { class: 'small sg-part-title' }, `選んだ線（${nums.join('・')}画目）`),
+      h('div', { class: 'sg-sel-row' },
+        btn('まっすぐに', { small: true, class: 'sg-sel-line', title: '角と角の間を、まっすぐな線にします', onClick: () => editSel((s) => TD.fix(s, 'line'), true) }),
+        btn('なめらかに', { small: true, class: 'sg-sel-curve', title: '曲がった線の、がたつきを取ります', onClick: () => editSel((s) => TD.fix(s, 'curve'), true) }),
+        btn('向きを逆に', { small: true, class: 'sg-sel-flip', title: '書き順の、始めと終わりを入れかえます', onClick: () => { editSel((s) => Object.assign({}, s, { d: TD.flip(s.d) })); if (!pref.order) toast('書く向きを逆にしました'); } }),
+        btn('消す', { small: true, class: 'sg-sel-del', title: 'この線だけを消します', onClick: () => editSel(() => null) })));
+  }
+
+  // ───── 書き順 ─────
+  function orderPart() {
+    V.orderBtn = h('button', { type: 'button', class: 'sg-tool sg-order-num', onclick: () => { pref.order = !pref.order; savePref(); stopPlay(); redrawPad(); syncPad(); } }, icon('list', 18), h('span', null, '番号を出す'));
+    V.playBtn = h('button', { type: 'button', class: 'sg-tool sg-order-play', onclick: () => { if (V.play) stopPlay(); else play(); } });
+    return h('div', { class: 'sg-part sg-order', role: 'group', 'aria-label': '書き順' },
+      h('p', { class: 'small sg-part-title' }, '書き順', V.orderCount = h('span', { class: 'muted' })),
+      h('div', { class: 'row wrap sg-part-row' }, V.orderBtn, V.playBtn,
+        btn('順番を決め直す', { icon: 'pen', small: true, ghost: true, class: 'sg-order-set', onClick: pickStart }),
+        btn('書き順の図', { icon: 'image', small: true, ghost: true, class: 'sg-order-out', title: '1画ずつの図を、画像（PNG）で書き出します', onClick: exportOrder })),
+      h('p', { class: 'muted small' }, '描いた順が、そのまま書き順になります。'));
+  }
+  function exportOrder() {
+    if (noInk()) return;
+    const g = curGlyph();
+    const svgText = TD.orderSvg(g);
+    const m = /width="([\d.]+)" height="([\d.]+)"/.exec(svgText);
+    // 小さな図でも字がくっきり読めるように、倍の大きさで書き出す（大きすぎる図は、そのままの大きさ）
+    const k = +m[1] * +m[2] > 6e6 ? 1 : 2;
+    svgToPng(svgText, Math.round(+m[1] * k), Math.round(+m[2] * k), `${fileBase()}_書き順_${UI.safeFilename(g.ch || '読みなし')}.png`);
+  }
+  /** 番号と矢印を、線に重ねる */
+  function drawOrder(list, target) {
+    list.forEach((q) => {
+      const a = TD.arrowOf(q);
+      if (!a) return;
+      target.append(svg('path', { class: 'sg-arrow', d: SG.strokeD(a.line) }), svg('path', { class: 'sg-arrow', d: `M${a.head.map((p) => p.join(' ')).join('L')}` }));
+    });
+    TD.numberAt(list, 66).forEach((m) => target.appendChild(svg('text', { class: 'sg-num', x: m.x, y: m.y, text: String(m.n) })));
+  }
+  /** 書き順を動かして見せる：全体をうすく出しておき、1画ずつ、書く向きに色の付いた線がのびる */
+  function play() {
+    if (noInk()) return;
+    stopPlay();
+    V.sel = null;
+    V.morph = null;
+    const g = curGlyph();
+    const list = TD.kaku(g.strokes);
+    const nums = TD.numberAt(list, 66);
+    const paths = list.map((q) => svg('path', { d: SG.strokeD(q.d), 'stroke-width': q.w, pathLength: 1, class: 'sg-now', visibility: 'hidden' }));
+    const labels = nums.map((m) => svg('text', { class: 'sg-num', x: m.x, y: m.y, text: String(m.n), visibility: 'hidden' }));
+    const tip = svg('circle', { class: 'sg-tip', r: 9, visibility: 'hidden' });
+    while (V.padPlay.firstChild) V.padPlay.removeChild(V.padPlay.firstChild);
+    paths.concat(labels, tip).forEach((x) => V.padPlay.appendChild(x));
+    V.pad.classList.add('playing');
+    const still = calm();
+    const p = (V.play = { k: -1, t0: 0, raf: 0 });
+    const begin = (k, now) => {
+      p.k = k;
+      p.t0 = now;
+      if (k > 0) { paths[k - 1].setAttribute('class', 'sg-done'); paths[k - 1].removeAttribute('stroke-dasharray'); }
+      if (k >= list.length) { tip.setAttribute('visibility', 'hidden'); return; }
+      paths[k].setAttribute('visibility', 'visible');
+      labels[k].setAttribute('visibility', 'visible');
+      p.len = paths[k].getTotalLength();
+      p.ms = TD.timeOf(list[k]);
+      tip.setAttribute('r', String(Math.max(7, list[k].w * 0.2)));
+    };
+    const frame = (now) => {
+      if (V.play !== p) return;
+      if (!V.pad.isConnected) { stopPlay(); return; }
+      if (p.k < 0) begin(0, now);
+      const t = now - p.t0;
+      if (p.k >= list.length) { if (t > 1100) stopPlay(); else p.raf = requestAnimationFrame(frame); return; }
+      const e = still ? 1 : Math.min(1, t / p.ms);
+      if (e < 1) paths[p.k].setAttribute('stroke-dasharray', `${e.toFixed(4)} 3`); else paths[p.k].removeAttribute('stroke-dasharray');
+      const at = paths[p.k].getPointAtLength(p.len * e);
+      tip.setAttribute('cx', at.x.toFixed(1));
+      tip.setAttribute('cy', at.y.toFixed(1));
+      tip.setAttribute('visibility', still ? 'hidden' : 'visible');
+      if (t > p.ms + TD.PAUSE) begin(p.k + 1, now);
+      p.raf = requestAnimationFrame(frame);
+    };
+    p.raf = requestAnimationFrame(frame);
+    redrawPad();
+    syncPad();
+  }
+  function stopPlay() {
+    if (!V || !V.play) return;
+    cancelAnimationFrame(V.play.raf);
+    V.play = null;
+    if (V.padPlay) while (V.padPlay.firstChild) V.padPlay.removeChild(V.padPlay.firstChild);
+    if (V.pad) { V.pad.classList.remove('playing'); if (V.pad.isConnected) { redrawPad(); syncPad(); } }
+  }
+
+  // 書く順番を決め直す：1番目から順に線を押す（なぞると、なぞった向きになる）
+  function pickStart() {
+    if (noInk()) return;
+    stopPlay();
+    V.sel = null;
+    V.picks = [];
+    redrawPad();
+    syncPad();
+    // 道具をかくした分だけ短くなるので、枠のすぐ下に説明が見える所へ動かす
+    if (V.pickBox.getBoundingClientRect().top < V.pad.getBoundingClientRect().bottom) V.col.scrollIntoView({ block: 'start' });
+    else show(V.pickBox);
+  }
+  function pickEnd(save) {
+    const g = curGlyph();
+    const picks = V.picks || [];
+    V.picks = null;
+    if (save && picks.length) {
+      const next = TD.reorder(g.strokes, picks);
+      if (next.length > SG.LIMITS.strokes) toast(`左右対称の線を1本ずつに分けると、${SG.LIMITS.strokes}本をこえるため、順番を変えられません`, 'error');
+      else {
+        const before = V.snapshot();
+        g.strokes = next;
+        if (V.snapshot() !== before) {
+          pushUndo(before);
+          pref.order = true; // 決めた順番が、すぐ見えるように
+          savePref();
           touch();
-          V.refresh();
-          toast('線を全部消しました', null, { label: '元に戻す', onClick: undo });
-        } })));
-    return h('div', { class: 'sg-pad-col' }, h('div', { class: 'sg-pad-wrap' }, V.pad), tools);
+          toast('書き順を決めました', null, { label: '元に戻す', onClick: undo });
+        }
+      }
+    }
+    redrawPad();
+    renderGallery();
+    renderWord();
+    syncPad();
+  }
+  function pickDown(x, y, tol) {
+    const list = TD.kaku(curGlyph().strokes);
+    // まだ選んでいない線を先に見る（重なっている所でも、次の線を選べる）
+    let k = -1;
+    for (let i = list.length - 1; i >= 0; i--) if (!V.picks.some((p) => p.k === i) && SG.hitStroke({ w: list[i].w, d: list[i].d }, x, y, tol)) { k = i; break; }
+    if (k < 0) return;
+    V.picks.push({ k, back: false });
+    V.drag = { x, y, k, d: list[k].d };
+    redrawPad();
+    syncPad();
+  }
+  function pickMove(x, y) {
+    const m = V.drag;
+    if (!m || Math.hypot(x - m.x, y - m.y) < 70) return;
+    // なぞった向き：押した所と今の所が、線の始めから数えてどのくらいの所かを比べる
+    const pos = (px, py) => { let best = Infinity; let at = 0; let run = 0; for (let i = 0; i + 3 < m.d.length; i += 2) { const dx = m.d[i + 2] - m.d[i]; const dy = m.d[i + 3] - m.d[i + 1]; const l = Math.hypot(dx, dy) || 1; const t = Math.max(0, Math.min(1, ((px - m.d[i]) * dx + (py - m.d[i + 1]) * dy) / (l * l))); const e = Math.hypot(px - m.d[i] - dx * t, py - m.d[i + 1] - dy * t); if (e < best) { best = e; at = run + l * t; } run += l; } return at; };
+    const go = pos(x, y) - pos(m.x, m.y);
+    if (Math.abs(go) < 30) return;
+    const last = V.picks[V.picks.length - 1];
+    if (last && last.k === m.k && last.back !== go < 0) { last.back = go < 0; redrawPad(); }
+  }
+  function pickUp() { V.drag = null; }
+  function drawPickBox() {
+    const on = !!V.picks;
+    V.pickBox.hidden = !on;
+    if (!on) return;
+    clear(V.pickBox);
+    const n = TD.kaku(curGlyph().strokes).length;
+    const k = V.picks.length;
+    V.pickBox.append(
+      h('p', { class: 'small sg-part-title', 'aria-live': 'polite' }, k < n ? `${k + 1}番目に書く線を押してください（${k}／${n}）` : `全部の順番が決まりました（${n}画）`),
+      h('p', { class: 'muted small' }, '線をなぞると、なぞった向きになります。選ばなかった線は、今の順のまま、後ろに続きます。'),
+      h('div', { class: 'row wrap sg-part-row' },
+        btn('これで決める', { icon: 'check', small: true, primary: true, class: 'sg-pick-ok', disabled: !k, onClick: () => pickEnd(true) }),
+        btn('1つ戻る', { icon: 'undo', small: true, class: 'sg-pick-back', disabled: !k, onClick: () => { V.picks.pop(); redrawPad(); syncPad(); } }),
+        btn('やめる', { small: true, ghost: true, class: 'sg-pick-no', onClick: () => pickEnd(false) })));
+  }
+
+  /** 道具・整える・書き順のボタンの見た目を、今の様子に合わせる */
+  function syncPad() {
+    if (!V || !V.tools || mem.mode !== 'glyph') return;
+    const press = (b, on) => { b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); };
+    V.pad.classList.toggle('selecting', V.tool === 'select' || !!V.picks);
+    V.tools.hidden = V.tidyBox.hidden = V.orderBox.hidden = !!V.picks;
+    V.toolsMore.hidden = !!V.picks || V.tool === 'select';
+    V.tools.querySelectorAll('[data-tool]').forEach((b) => press(b, b.dataset.tool === V.tool));
+    const t = V.tidy;
+    V.levels.hidden = V.levelNote.hidden = !t;
+    if (t) V.levels.querySelectorAll('[data-level]').forEach((b) => press(b, +b.dataset.level === t.level));
+    press(V.orderBtn, !!pref.order);
+    clear(V.playBtn);
+    V.playBtn.append(icon(V.play ? 'stop' : 'play', 18), h('span', null, V.play ? '止める' : '動かして見る'));
+    const g = curGlyph();
+    const n = g ? TD.kaku(g.strokes).length : 0;
+    V.orderCount.textContent = n ? `（${n}画）` : '';
+    drawSelBox();
+    drawPickBox();
   }
 
   function drawGuide() {
@@ -391,8 +806,23 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   function redrawPad() {
     if (!V.padInk) return;
     const g = curGlyph();
-    while (V.padInk.firstChild) V.padInk.removeChild(V.padInk.firstChild);
-    if (g) strokesInto(V.padInk, g.strokes);
+    V.morph = null;
+    [V.padInk, V.padOver].forEach((x) => { while (x && x.firstChild) x.removeChild(x.firstChild); });
+    if (!g) return;
+    strokesInto(V.padInk, g.strokes);
+    if (!V.padOver) return;
+    const faint = !!(V.play || V.picks || pref.order);
+    V.padInk.classList.toggle('faint', faint);
+    if (V.play) return;
+    if (V.picks) {
+      const all = TD.kaku(g.strokes);
+      const list = V.picks.map((p) => Object.assign({}, all[p.k], p.back ? { d: TD.flip(all[p.k].d) } : null));
+      list.forEach((q) => V.padOver.appendChild(svg('path', { class: 'sg-picked', d: SG.strokeD(q.d), 'stroke-width': q.w })));
+      drawOrder(list, V.padOver);
+      return;
+    }
+    if (V.sel && g.strokes[V.sel.i]) SG.strokeCopies(g.strokes[V.sel.i]).forEach((d) => V.padOver.append(svg('path', { class: 'sg-sel-halo', d: SG.strokeD(d), 'stroke-width': g.strokes[V.sel.i].w + 34 }), svg('path', { class: 'sg-sel-ink', d: SG.strokeD(d), 'stroke-width': g.strokes[V.sel.i].w })));
+    if (pref.order) drawOrder(TD.kaku(g.strokes), V.padOver);
   }
 
   function glyphFields(g, focusReading) {
@@ -451,12 +881,16 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       type: 'button', class: 'sg-tool' + (mem.vertical === v ? ' active' : ''), 'aria-pressed': mem.vertical === v ? 'true' : 'false',
       onclick: () => { mem.vertical = v; buildWord(); },
     }, label)));
+    const sizes = h('div', { class: 'sg-widths sg-word-size', role: 'group', 'aria-label': '文字の大きさ' }, h('span', { class: 'muted small' }, '大きさ'), WORD_SIZE.map(([, label], i) => h('button', {
+      type: 'button', class: 'sg-width' + (pref.size === i ? ' active' : ''), 'aria-pressed': pref.size === i ? 'true' : 'false', title: '文字の大きさ：' + label,
+      onclick: (ev) => { pref.size = i; savePref(); ev.currentTarget.parentNode.querySelectorAll('.sg-width').forEach((b, j) => { b.classList.toggle('active', j === i); b.setAttribute('aria-pressed', j === i ? 'true' : 'false'); }); renderWord(); },
+    }, label)));
     V.wordView = h('div', { class: 'sg-word-view' + (mem.vertical ? ' vertical' : '') });
     V.wordNote = h('p', { class: 'muted small' });
     V.wordBox.append(
       h('h3', null, '言葉を書いてみる'),
       h('p', { class: 'muted small' }, '読みを付けた文字で、言葉を書きます。まだ文字がない字は、うすいふつうの字で出します。'),
-      input, dir, V.wordView, V.wordNote,
+      input, h('div', { class: 'row wrap sg-word-opts' }, dir, sizes), V.wordView, V.wordNote,
       h('div', { class: 'row wrap' },
         btn('PNG', { icon: 'image', small: true, title: '画像として書き出す', onClick: () => exportWord('png') }),
         btn('SVG', { icon: 'download', small: true, ghost: true, title: '線の絵（拡大しても粗くならない）として書き出す', onClick: () => exportWord('svg') })));
@@ -467,11 +901,15 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     clear(V.wordView);
     const text = mem.word || '';
     if (!text.trim()) { V.wordNote.textContent = ''; V.wordView.appendChild(h('span', { class: 'muted small' }, '上の欄に言葉を打つと、ここに出ます。')); return; }
-    const L = SG.wordLayout(text, P().glyphs, { vertical: mem.vertical, cell: 100 });
-    const pad = 20;
+    const px = (WORD_SIZE[pref.size] || WORD_SIZE[1])[0];
+    const pad = 12;
+    // 横書きは枠の幅で、縦書きは10文字ほどの高さで折り返す（横にも縦にも、動かさずに全部見える）
+    const room = Math.max(120, (V.wordView.clientWidth || 300) - 22);
+    const max = mem.vertical ? Math.max(4, Math.floor(360 / (px * 1.08))) : Math.max(2, Math.floor((room / px - pad / 50 + 0.08) / 1.08));
+    const L = SG.wordLayout(text, P().glyphs, { vertical: mem.vertical, cell: 100, max });
     const s = svg('svg', { viewBox: `${-pad} ${-pad} ${L.width + pad * 2} ${L.height + pad * 2}`, class: 'sg-word-svg', role: 'img', 'aria-label': text });
-    if (mem.vertical) s.setAttribute('height', Math.min(560, (L.height + pad * 2) * 0.56));
-    else s.setAttribute('width', Math.min(2000, (L.width + pad * 2) * 0.56));
+    s.setAttribute('width', (((L.width + pad * 2) * px) / 100).toFixed(1));
+    s.setAttribute('height', (((L.height + pad * 2) * px) / 100).toFixed(1));
     s.appendChild(primsInto(lineGroup('currentColor'), L.prims, 'currentColor', '#a39a8e'));
     V.wordView.appendChild(s);
     const miss = SG.missingChars(text, P().glyphs);
@@ -508,7 +946,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     V.restore = (s) => { const x = curCircle(); if (!x) return; const o = JSON.parse(s); x.ink = o.ink; x.layers = o.layers; x.theory = o.theory; x.rot = o.rot; if (o.manual) x.manual = true; else delete x.manual; };
     V.refresh = () => circleMode();
 
-    const list = h('div', { class: 'sc-list', role: 'list', 'aria-label': '魔法陣の一覧' });
+    const list = h('div', { class: 'sc-circles', role: 'list', 'aria-label': '魔法陣の一覧' });
     p.circles.forEach((x) => list.appendChild(h('button', {
       type: 'button', role: 'listitem', class: 'sc-chip' + (c && x.id === c.id ? ' active' : ''), 'aria-current': c && x.id === c.id ? 'true' : null,
       onclick: () => { if (c && x.id === c.id) return; mem.circle = x.id; resetUndo(); circleMode(); },
@@ -564,7 +1002,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const io = new IntersectionObserver((ents) => {
         if (!V || V.io !== io) return; // 描き直したあとの、前の見張りの知らせは使わない
         const ent = ents[ents.length - 1];
-        V.miniShown = !ent.isIntersecting && ent.target.isConnected && window.matchMedia('(max-width: 899px)').matches && ent.boundingClientRect.bottom < 0;
+        V.miniShown = !ent.isIntersecting && ent.target.isConnected && NS.Shape.drawers() && ent.boundingClientRect.bottom < 0;
         mini.hidden = !V.miniShown;
         if (V.miniShown) renderMini();
       }, { threshold: 0 });
@@ -964,7 +1402,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           mem.mode = 'circle';
           touch();
           if (opts.onCreated) opts.onCreated(c);
-          else if (V && V.root && V.root.isConnected) build();
+          else if (V && V.root && V.root.isConnected) { build(); bringUp('.sc-stage'); }
         } },
       ],
     });

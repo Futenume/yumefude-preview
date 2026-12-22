@@ -481,7 +481,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     M.progress = h('div', { class: 'map-progress', hidden: true });
     M.stage = h('div', { class: 'map-stage' }, M.canvas, M.hint, M.draftBar, M.progress);
     M.inspector = h('aside', { class: 'map-inspector', 'aria-label': '地図の詳細' });
-    M.layout = h('div', { class: 'map-layout' + (window.innerWidth >= 900 ? ' sheet-open' : '') }, M.toolbar, M.stage, M.inspector);
+    M.layout = h('div', { class: 'map-layout' + (NS.Shape.drawers() ? '' : ' sheet-open') }, M.toolbar, M.stage, M.inspector);
     M.view.append(top, M.layout);
 
     bindEvents();
@@ -520,12 +520,18 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   function refitForSheet() {
     if (!M) return;
     resize();
-    if (window.innerWidth < 900 && !M.userMoved && M.zoom != null) fit(true);
+    if (NS.Shape.drawers() && !M.userMoved && M.zoom != null) fit(true);
   }
   /** スマートフォンで下の「詳細」を開いたとき、地図の座標 y の所が「詳細」に隠れるなら、地図を上へずらして見せる（地図アプリで、選んだ所が下のパネルに隠れないのと同じ） */
-  function keepAboveSheet(wy) {
+  function keepAboveSheet(wy, wx) {
     M.sheetY = wy;
-    if (window.innerWidth >= 900 || !M.inspector || !M.layout.classList.contains('sheet-open')) return;
+    if (!NS.Shape.drawers() || !M.inspector || !M.layout.classList.contains('sheet-open')) return;
+    if (NS.Shape.low()) { // 横向きのスマートフォン：「詳細」は右に開き、地図の幅が縮む。押した所が切れるなら、左へずらす
+      const limit = M.stage.clientWidth - 48; const sx = M.ox + wx * M.zoom;
+      if (wx == null || sx <= limit) return;
+      M.ox -= sx - limit; M.userMoved = true; draw(true);
+      return;
+    }
     const cr = M.canvas.getBoundingClientRect();
     const ir = M.inspector.getBoundingClientRect();
     if (!(ir.height > 0) || ir.top <= cr.top + 80 || ir.top >= cr.bottom) return;
@@ -548,7 +554,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     });
     M.canvas.dataset.tool = id;
     if (id !== 'select') { M.sel = []; M.vertex = null; }
-    if (fromUser && window.innerWidth < 900 && !['select', 'pan', 'erase', 'measure'].includes(id)) setSheet(true);
+    if (fromUser && NS.Shape.drawers() && !['select', 'pan', 'erase', 'measure'].includes(id)) setSheet(true);
     renderInspector();
     updateHint();
     draw(true);
@@ -650,7 +656,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** 地図のうち、見えている所の真ん中（スマートフォンで下の「詳細」が開いているときは、その上の所。真ん中に寄せた物が「詳細」に隠れないように） */
   function viewCenter() {
     let hh = M.ch;
-    if (M.layout && M.layout.classList.contains('sheet-open') && window.innerWidth < 900 && M.inspector) {
+    if (M.layout && M.layout.classList.contains('sheet-open') && NS.Shape.drawers() && M.inspector) {
       const cr = M.canvas.getBoundingClientRect();
       const ir = M.inspector.getBoundingClientRect();
       if (ir.height > 0 && ir.top > cr.top + 80 && ir.top < cr.bottom) hh = ir.top - cr.top;
@@ -1589,7 +1595,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         UI.lsSet('tsuzuri.map.underHint', true);
         toast('文字の下に素材があります。同じ所をもう一度押すと、下の素材を選べます', 'info');
       }
-      M.drag = { kind: 'pan', sx: w.sx, sy: w.sy, ox: M.ox, oy: M.oy, start: w, tapSel: { k: hit.k, id: hit.id, vertex: hit.vertex != null ? hit.vertex : null }, sheet: window.innerWidth < 900 };
+      M.drag = { kind: 'pan', sx: w.sx, sy: w.sy, ox: M.ox, oy: M.oy, start: w, tapSel: { k: hit.k, id: hit.id, vertex: hit.vertex != null ? hit.vertex : null }, sheet: NS.Shape.drawers() };
     } else if (hit) {
       const already = M.sel.some((s) => s.k === hit.k && s.id === hit.id);
       // はじめて文字の下の素材に出会ったとき、一度だけ知らせる（使い方の案内の間は、案内の吹き出しが知らせる）
@@ -1605,7 +1611,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       }
       M.vertex = hit.vertex != null ? hit.vertex : null;
       // スマホでは、詳細のパネルは指を離したときに開く（つかんで動かす間に、地図の下半分を覆わないように）
-      M.drag = { kind: 'move', start: w, moved: false, orig: selObjs().map((o) => ({ k: o.k, id: o.id, data: JSON.parse(JSON.stringify(o.obj)) })), base0: grabBase(), sheet: window.innerWidth < 900, cycle };
+      M.drag = { kind: 'move', start: w, moved: false, orig: selObjs().map((o) => ({ k: o.k, id: o.id, data: JSON.parse(JSON.stringify(o.obj)) })), base0: grabBase(), sheet: NS.Shape.drawers(), cycle };
     } else if (e.pointerType === 'touch') {
       M.drag = { kind: 'pan', sx: w.sx, sy: w.sy, ox: M.ox, oy: M.oy, clearSel: !e.shiftKey };
     } else {
@@ -1767,7 +1773,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         M.vertex = d.tapSel.vertex;
         renderInspector();
         draw(true);
-        if (d.sheet) { setSheet(true); keepAboveSheet(d.start.y); }
+        if (d.sheet) { setSheet(true); keepAboveSheet(d.start.y, d.start.x); }
       }
     } else if (d.kind === 'freehand') {
       const f = M.freehand;
@@ -1822,7 +1828,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       } else {
         // 選んでいた文字を、動かさずにもう一度押した：文字の下の素材を選ぶ
         if (d.cycle) { M.sel = [{ k: 'stamp', id: d.cycle.id }]; M.vertex = null; renderInspector(); draw(true); }
-        if (d.sheet) { setSheet(true); keepAboveSheet(d.start.y); } // タップで選んだとき。押した所が「詳細」に隠れないように
+        if (d.sheet) { setSheet(true); keepAboveSheet(d.start.y, d.start.x); } // タップで選んだとき。押した所が「詳細」に隠れないように
       }
     } else if (d.kind === 'box') {
       const x0 = Math.min(d.start.x, d.end.x);
@@ -6571,7 +6577,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     M.sel = [{ k: 'stamp', id: st.id }];
     M.vertex = null;
     renderInspector();
-    if (window.innerWidth < 900) { setSheet(true); keepAboveSheet(w.y); }
+    if (NS.Shape.drawers()) { setSheet(true); keepAboveSheet(w.y, w.x); }
   }
 
   /** 取っ手の上か（touch は少し広め） */
@@ -8193,7 +8199,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           M.sel = [];
           setTool('pan');
           M.regionPick = true;
-          if (window.innerWidth < 900) setSheet(false);
+          if (NS.Shape.drawers()) setSheet(false);
           updateHint();
           draw();
         } }),

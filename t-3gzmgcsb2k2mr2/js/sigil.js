@@ -733,18 +733,26 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const cell = opts.cell || 120;
     const gap = cell * 0.08;
     const items = segment(text, glyphs);
-    const prims = [];
+    // opts.max … 1行（縦書きでは1列）に入れる文字の数。こえたら折り返す（縦書きは、右の列から左へ）
+    const lim = opts.max > 0 ? Math.max(1, Math.floor(opts.max)) * (cell + gap) - gap : Infinity;
+    const pitch = cell * 1.3;
+    const spots = [];
     let at = 0;
+    let row = 0;
+    let len = cell;
     items.forEach((it) => {
       const adv = it.space ? cell * 0.5 : cell + gap;
-      const cx = vertical ? cell / 2 : at + cell / 2;
-      const cy = vertical ? at + cell / 2 : cell / 2;
-      if (it.glyph) prims.push({ k: 'glyph', x: cx, y: cy, size: cell, rot: 0, strokes: it.glyph.strokes });
-      else if (!it.space) prims.push({ k: 'text', x: cx, y: cy, size: cell * 0.62, rot: 0, s: it.ch, missing: true });
+      if (at > 0 && at + (it.space ? adv : cell) > lim + 0.01) { row++; at = 0; if (it.space) return; }
+      if (!it.space) { spots.push({ it, at, row }); len = Math.max(len, at + cell); }
       at += adv;
     });
-    const len = Math.max(cell, at - gap);
-    return { prims, width: vertical ? cell : len, height: vertical ? len : cell, missing: items.filter((x) => x.missing).length };
+    const prims = spots.map(({ it, at: a, row: r }) => {
+      const cx = vertical ? (row - r) * pitch + cell / 2 : a + cell / 2;
+      const cy = vertical ? a + cell / 2 : r * pitch + cell / 2;
+      return it.glyph ? { k: 'glyph', x: cx, y: cy, size: cell, rot: 0, strokes: it.glyph.strokes } : { k: 'text', x: cx, y: cy, size: cell * 0.62, rot: 0, s: it.ch, missing: true };
+    });
+    const wide = row * pitch + cell;
+    return { prims, width: vertical ? wide : len, height: vertical ? len : wide, rows: row + 1, missing: items.filter((x) => x.missing).length };
   }
   function wordSvg(text, glyphs, opts) {
     opts = opts || {};

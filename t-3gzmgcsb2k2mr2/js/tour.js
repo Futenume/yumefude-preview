@@ -104,8 +104,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   // ───── 機器と画面の幅（css の区切りと同じ）に合わせた言い方 ─────
   const mq = (s) => typeof window.matchMedia === 'function' && window.matchMedia(s).matches;
-  const navBottom = () => mq('(max-width: 759px)'); // 画面を切り替える列が、いちばん下にある
-  const drawers = () => mq('(max-width: 899px)'); // 話の一覧・パネルは引き出し。地図の道具は下の列
+  const navBottom = () => NS.Shape.navBottom(); // 画面を切り替える列が、いちばん下にある
+  const drawers = () => NS.Shape.drawers(); // 話の一覧・パネルは引き出し。地図の道具は下の列
   const touch = () => mq('(pointer: coarse)'); // 指で操作する
   const pick = (v, c) => (typeof v === 'function' ? v(c) : v);
   const navWhere = () => (navBottom() ? 'いちばん下の列' : '左の列');
@@ -2473,6 +2473,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       return best || { key: 'leftbottom', box: { left: x0, right: x0 + w, top: y1, bottom: y1 + hh } };
     };
     let best = choose(null);
+    // 横にしたスマートフォンでは、キーボードの上がとても狭く、行の上にも下にも入らないことがある。そのときは、欄を送って空きを作る（1つの欄で一度だけ）
+    if (kb && here && zone && hides(best.box, zone) && NS.Keyboard) {
+      const key = [hh, Math.round(band.bottom - band.top)].join();
+      if (c.roomFor !== fe || c.roomKey !== key) { c.roomFor = fe; c.roomKey = key; if (NS.Keyboard.makeRoom(hh + GAP + 6)) { c.spot = null; best = null; } }
+      if (!best) { requestAnimationFrame(() => { if (cur === c) placeCard(); }); return; }
+    }
 
     // 「ここを押す」「ここに書く」の札：輪のすぐ上か下の、字やボタンを隠さない方。大きな所では、上のふちの内側
     const label = showRing && (c.state === 'doing' || c.state === 'demo') ? pick(op.badge, c.ctx) || (op.look ? 'ここを見る' : op.type ? 'ここに書く' : 'ここを押す') : '';

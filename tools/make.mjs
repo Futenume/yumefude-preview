@@ -8,6 +8,7 @@
 //    検索に出さない印（noindex）を付け、本番を指す情報（canonical・共有用の情報・Search Console の確認）を外す
 //  ・どの js も、先頭で「保存場所が分かれているか」を確かめる。guard.js が読み込めなかったときは、アプリを動かさない
 //  ・js・css のアドレスに「?v=中身のハッシュ」を付ける（置き直したあとに、古いファイルが混ざらないように）
+//  ・otameshi/fresh.js が、開いたときに otameshi/info.js の印（build）を確かめて、いつも新しい版を出す
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, copyFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
@@ -49,8 +50,11 @@ for (const f of Object.keys(list)) {
   copyFileSync(join(src, f), join(out, f));
   v[f] = hash(readFileSync(join(src, f)));
 }
-for (const f of ['guard.js', 'ui.js', 'ui.css']) { const t = readFileSync(join(here, f)); put('otameshi/' + f, t); v['otameshi/' + f] = hash(t); }
-const info = `window.OTAMESHI_INFO = Object.freeze(${JSON.stringify({ label, date, tries, version: /id: '([0-9a-f]+)'/.exec(readFileSync(join(src, 'js/version.js'), 'utf8'))[1] })});\n`;
+for (const f of ['guard.js', 'fresh.js', 'ui.js', 'ui.css']) { const t = readFileSync(join(here, f)); put('otameshi/' + f, t); v['otameshi/' + f] = hash(t); }
+// build … 置いたもの全部の印。index.html の中（meta）と、info.js の両方に書く。開いているページの印と、置いてある info.js の印が
+// 違えば、新しい版がある（fresh.js）。印を index.html に書くのは、前の index.html だけがブラウザに残っていることがあるため
+const build = hash(JSON.stringify([v, html, label, date, tries]));
+const info = `window.OTAMESHI_INFO = Object.freeze(${JSON.stringify({ label, date, tries, build, version: /id: '([0-9a-f]+)'/.exec(readFileSync(join(src, 'js/version.js'), 'utf8'))[1] })});\n`;
 put('otameshi/info.js', info); v['otameshi/info.js'] = hash(info);
 
 // index.html
@@ -61,7 +65,7 @@ html = html.replace(/<meta property="og:[^>]*>\n?/g, '').replace(/<meta name="go
 html = once(html, /<link rel="manifest"[^>]*>\n?/, '', 'manifest');
 html = html.replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*"/, '$1夢筆 お試し"');
 html = once(html, /<title>[^<]*<\/title>/, '<title>お試し版｜夢筆（ゆめふで）</title>', 'title');
-html = once(html, /(<meta http-equiv="Content-Security-Policy"[^>]*>\n)/, (m) => m + `${NOINDEX}\n<script src="otameshi/guard.js?v=${v['otameshi/guard.js']}"></script>\n<script src="otameshi/info.js?v=${v['otameshi/info.js']}"></script>\n`, 'CSP');
+html = once(html, /(<meta http-equiv="Content-Security-Policy"[^>]*>\n)/, (m) => m + `${NOINDEX}\n<meta name="otameshi-build" content="${build}">\n<script src="otameshi/guard.js?v=${v['otameshi/guard.js']}"></script>\n<script src="otameshi/info.js?v=${v['otameshi/info.js']}"></script>\n<script src="otameshi/fresh.js?v=${v['otameshi/fresh.js']}"></script>\n`, 'CSP');
 html = html.replace(/<script src="(js\/[^"]+)"><\/script>/g, (m, f) => `<script src="${f}?v=${v[f]}"></script>`);
 html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (m, f) => `<link rel="stylesheet" href="${f}?v=${v[f]}">`);
 html = once(html, /<\/head>/, `<link rel="stylesheet" href="otameshi/ui.css?v=${v['otameshi/ui.css']}">\n</head>`, 'head の終わり');

@@ -110,8 +110,23 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const colWidth = (base, z) => Math.min(base * COL.max, Math.max(COL.min, base * (z > 0 ? z : 1)));
   /** その幅のときの、札の書き方 */
   const colSize = (base, u) => (u < COL.slim ? 'slim' : u < COL.mid ? 'mid' : u > base * COL.big ? 'big' : 'usual');
-  /** cols 本の列が、全部 room（px）に入る大きさ（何倍か）。ふつうより大きくはしない。多すぎて入らないときは、いちばん小さく */
-  const fitZoom = (base, cols, room) => colWidth(base, Math.min(1, Math.floor(room / Math.max(1, cols)) / base)) / base;
+  // 間の短い所（「3日後」「7日後」など）は、年の離れた所より、列を狭くする。長さにそのまま比例させると、短い間の札が読めなくなるので、
+  // 狭くするのは min 倍まで。from（3日）から to（1年）までは、長さのけたに合わせて、少しずつ1倍に近づける
+  const CLOSE = { min: 0.76, from: 3 / 365, to: 1 };
+  /** 次の列までの間（年。分からなければ null）から、列の幅の割合 */
+  const closeness = (y) => (y == null || !(y < CLOSE.to) ? 1 : CLOSE.min + ((1 - CLOSE.min) * Math.log(Math.max(y, CLOSE.from) / CLOSE.from)) / Math.log(CLOSE.to / CLOSE.from));
+  /** 列ごとの幅（px）。u … ふつうの列の幅、gaps … 次の列までの間（arrange の gaps）。字を横に書ける幅（slim）は残し、縦書きになるほど小さいときは、全部同じ幅 */
+  const colWidths = (u, gaps) => gaps.map((y) => Math.round(Math.max(Math.min(u, COL.slim), u * closeness(y)) * 100) / 100);
+  const sum = (list) => list.reduce((a, b) => a + b, 0);
+  /** 列が、全部 room（px）に入る大きさ（何倍か）。ふつうより大きくはしない。多すぎて入らないときは、いちばん小さく */
+  function fitZoom(base, gaps, room) {
+    const fits = (u) => sum(colWidths(u, gaps)) <= room;
+    if (fits(base)) return 1;
+    let lo = colWidth(base, Math.min(1, Math.floor(room / Math.max(1, gaps.length)) / base)); // 全部同じ幅なら入る大きさ
+    if (lo < COL.slim) return lo / base;
+    for (let hi = base, k = 0; k < 12; k++) { const u = (lo + hi) / 2; if (fits(u)) lo = u; else hi = u; }
+    return lo / base;
+  }
   /** 字の幅の見当（1 … 字の大きさ）。「16年後」→ 3.2 くらい */
   const textEms = (s) => Array.from(String(s)).reduce((n, c) => n + (/[ -~]/.test(c) ? 0.6 : 1), 0);
 
@@ -126,6 +141,16 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const rel = /[年月日](後|前)/.exec(s); // 「転生から3年後」は数えられる。「3年後」「10年前」は、いつからか分からない
     if (VAGUE_ERA.test(w.era) || (rel && !w.era)) return { w: null, key: '' };
     return { w: rel && rel[1] === '前' ? Object.assign({}, w, { y: -w.y }) : w, key: `${w.era}|${w.y}|${w.m}|${w.d}|${rel ? rel[1] : ''}` };
+  }
+
+  // 前の出来事から、どれだけあとか（年）。「その三日後」「翌日」のように、日付のない時期から読めるときだけ。分からなければ null
+  const LATER = /(数|半|[0-9０-９〇零一二三四五六七八九十百千]+)(分|時間|日|週間?|[かヶカヵケ箇]?月)(?:ほど|くらい|ぐらい)?(?:後|のち|あと)/;
+  const LATER_DAYS = { 分: 1 / 1440, 時間: 1 / 24, 日: 1, 週: 7, 週間: 7 };
+  function laterBy(when) {
+    const s = String(when || '').replace(/[\s　]+/g, '');
+    const m = LATER.exec(s);
+    if (m) { const n = m[1] === '数' ? 5 : m[1] === '半' ? 0.5 : NS.WorldRules.parseNum(m[1]); return n > 0 ? (n * (LATER_DAYS[m[2]] || 365 / 12)) / 365 : null; }
+    return /翌日|翌朝|次の日|あくる日|同じ日|同日|その(日|夜|晩|夕方)/.test(s) ? 1 / 365 : /翌週|次の週/.test(s) ? 7 / 365 : /翌月|次の月/.test(s) ? 1 / 12 : null;
   }
 
   // ───── 目盛り ─────
@@ -282,6 +307,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    *   order   … 並べた順の出来事（もとの出来事が全部、1回ずつ入る）
    *   ends    … 段ごとの、最後の札の右の列
    *   units   … 列の数
+   *   gaps    … 列ごとの、次の列までの間（年。もとになる段の時間で。分からない所と、最後の列は null）
    *   skipped … 「同じ時期」と決めてあるのに、順番が入れ違っていて、そろえられなかった出来事
    *   on(t)   … 目盛りの上の場所 { t, w, group } か null（w … 書いてある細かさ。group が同じ出来事どうしは、比べられる）
    *   here(r, q) … r 番目の段で、列 q の時期が、いつにあたるか { text: '王国暦296年ごろ', from } 。分からなければ null
@@ -381,8 +407,24 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       x += w;
     }
 
-    // ── 目盛りを読む ──
+    // 列ごとの、次の列までの間。矢印（同じ段の、続いた2つの出来事）の間が短ければ、その矢印がまたぐ列は、どれもそれより短い
     const index = new Map(events.map((t, i) => [t, i]));
+    const gaps = Array(x).fill(null);
+    const closer = (from, to, y) => { for (let k = from; k < to; k++) gaps[k] = gaps[k] == null ? y : Math.min(gaps[k], y); };
+    /** 2つの出来事の間（年）。書いてある細かさより細かくは分からないので、「2026年」と「2026年4月」の間は、1年とみなす。比べられなければ null */
+    const between = (i, j) => { const [a, b] = [S.on[i], S.on[j]]; return a && b && a.c.group === b.c.group ? Math.max(Math.abs(b.t - a.t), a.w, b.w) : null; };
+    const spots = periods.map((q) => q.items.map((m) => ({ i: index.get(m.t), r: m.r, x: m.x })));
+    const last = Array(R).fill(null);
+    spots.forEach((items, k) => {
+      if (k) items.forEach((b) => spots[k - 1].forEach((a) => { const y = between(a.i, b.i); if (y != null) closer(periods[k - 1].x + periods[k - 1].w - 1, periods[k].x, y); }));
+      items.forEach((b) => {
+        const a = last[b.r];
+        if (a && a.k < k) { const y = S.on[b.i] ? between(a.i, b.i) : laterBy(events[b.i].when); if (y != null) closer(a.x, b.x, y); }
+        last[b.r] = Object.assign({ k }, b);
+      });
+    });
+
+    // ── 目盛りを読む ──
     const own = lanes.map((lane) => lane.filter((i) => S.on[i]).sort((a, b) => S.on[a].t - S.on[b].t));
     const here = (r, q) => {
       const src = q.items.map((m) => index.get(m.t)).filter((i) => S.on[i]);
@@ -423,7 +465,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const apart = dated.filter((r) => top(r) !== top(dated[0])).map((r) => ({ r, to: dated[0] }));
 
     return {
-      periods, order: [].concat(...periods.map((q) => q.items.map((m) => m.t))), ends, units: x, skipped, here, apart,
+      periods, order: [].concat(...periods.map((q) => q.items.map((m) => m.t))), ends, units: x, gaps, skipped, here, apart,
       on: (t) => { const o = S.on[index.get(t)]; return o ? { t: o.t, w: o.w, group: o.c.group } : null; },
     };
   }
@@ -589,5 +631,5 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** 並べ替えを元に戻す。そのあとで足した出来事は残し、消した出来事は戻さない */
   const restoreOrder = (before, now) => before.filter((t) => now.includes(t)).concat(now.filter((t) => !before.includes(t)));
 
-  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, paceFromTies, amount, spanText, COL, colWidth, colSize, fitZoom, textEms, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
+  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, paceFromTies, amount, spanText, COL, CLOSE, colWidth, colWidths, colSize, closeness, fitZoom, laterBy, textEms, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

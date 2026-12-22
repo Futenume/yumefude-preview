@@ -111,6 +111,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     shrink: 'M9 4v5H4|M15 4v5h5|M9 20v-5H4|M15 20v-5h5',
     trophy: 'M8 21h8|M12 17v4|M7 4h10v5a5 5 0 0 1-10 0z|M17 5h3v2a3 3 0 0 1-3 3|M7 5H4v2a3 3 0 0 0 3 3',
     rows: 'M3 4h18v6H3z|M3 14h18v6H3z',
+    turn: 'M4 9h7v12H4z|M14 14h7v7h-7|M11 3h3a6 6 0 0 1 6 6v1|M17.5 7.8L20 10.3l2.5-2.5',
     message: 'M4 4h16v12H11l-5 4.5V16H4z|M8 8.5h8|M8 12h5',
     external: 'M14 4h6v6|M20 4l-9 9|M18 13.5V20H4V6h6.5',
     left: 'M15 18l-6-6 6-6',

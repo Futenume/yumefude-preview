@@ -43,7 +43,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   const mq = (s) => typeof window.matchMedia === 'function' && window.matchMedia(s).matches;
   const touch = () => mq('(pointer: coarse)');
-  const drawers = () => mq('(max-width: 899px)');
+  const drawers = () => NS.Shape.drawers();
   const vis = (el) => (el && el.isConnected && el.getClientRects().length ? el : null);
   const q = (sel, root) => vis((root || document).querySelector(sel));
   const qa = (sel, root) => Array.from((root || document).querySelectorAll(sel)).filter((el) => vis(el));
@@ -156,17 +156,19 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const enabled = () => !UI.lsGet(OFF, false);
 
   // ───── 見えている所 ─────
-  /** 画面の見えている帯（キーボードの分と、スマートフォンの下の列を除く） */
+  /** 画面の見えている帯（キーボードの分と、スマートフォンの切り替えの列〔縦では下・横では左〕を除く） */
   function band() {
     const vv = window.visualViewport;
     const top = vv ? vv.offsetTop : 0;
     let bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+    let left = 0;
     const bar = vis(document.getElementById('sidebar'));
     if (bar) {
       const br = bar.getBoundingClientRect();
       if (br.width >= window.innerWidth * 0.8 && br.top > top + (bottom - top) * 0.6 && br.top < bottom) bottom = br.top;
+      else if (NS.Shape && NS.Shape.low()) left = br.right;
     }
-    return { top, bottom };
+    return { top, bottom, left };
   }
   function onScreen(el) {
     const r = el.getBoundingClientRect();
@@ -322,7 +324,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         top = Math.max(b.top + EDGE, b.bottom - EDGE - ph);
       }
       const cx = (Math.max(r.left, 0) + Math.min(r.right, vw)) / 2;
-      left = Math.min(Math.max(EDGE, cx - pw / 2), vw - pw - EDGE);
+      left = Math.max(b.left + EDGE, Math.min(cx - pw / 2, vw - pw - EDGE));
       if (side) arrow.style.left = Math.round(Math.min(Math.max(14, cx - left - 7), pw - 28)) + 'px';
     }
     // 指す所を輪で囲む（大きな所は囲まない：地図の全体など）

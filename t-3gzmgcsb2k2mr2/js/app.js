@@ -20,6 +20,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     aiModel: 'claude-opus-5-5',
     aiEffort: 'medium',
     fullSpace: true,
+    pcForm: false, // スマートフォンでも、パソコンと同じ並べ方にする（js/shape.js）
+    orient: '', // 画面の向き：'' は端末に合わせる、'portrait' は縦のまま、'landscape' は横のまま（js/shape.js）
     keepAwake: true, // 書く画面では、画面を暗くしない（最後に触れてから 5 分まで。js/keepawake.js）
     backupLock: true,
     netDict: true,
@@ -576,6 +578,38 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       fill();
       return box;
     };
+    // 画面の形と向き（スマートフォン・タブレットだけ）：js/shape.js
+    const shapeSection = () => {
+      const S = NS.Shape;
+      if (!S || (!S.canPc() && !S.canTurn())) return null;
+      const box = h('div', { class: 'stack-sm shape-settings' });
+      const pick = (label, value, opts, hint, on) => h('div', { class: 'field' },
+        h('span', { class: 'field-label' }, label),
+        h('div', { class: 'chips', role: 'group', 'aria-label': label }, opts.map(([v, l]) => h('button', {
+          type: 'button', class: 'chip' + (v === value ? ' active' : ''), 'aria-pressed': String(v === value), dataset: { v: String(v) },
+          onclick: () => { if (v !== value) { on(v); fill(); } },
+        }, l))),
+        h('span', { class: 'field-hint' }, hint));
+      const fill = () => {
+        clear(box);
+        UI.append(box, [
+          h('h3', { class: 'form-section' }, '画面の形と向き'),
+          S.canPc() ? pick('画面の形', s.pcForm === true, [[false, 'スマホの形'], [true, 'パソコンの形']],
+            'パソコンの形では、一覧と中身が横に並びます。字は小さくなるので、2本の指で広げて見ます。横画面だと見やすくなります。',
+            async (v) => {
+              s.pcForm = v; changed();
+              await S.setPc(v);
+              App.navigate(App.route, App.params); // 後ろの画面も、新しい形に並べ直す
+              fill();
+              toast(v ? 'パソコンの形にしました。戻すときは、「設定」の「画面の形」を「スマホの形」にします' : 'スマホの形に戻しました', 'success');
+            }) : null,
+          S.canTurn() ? pick('画面の向き', s.orient || '', [['', '端末に合わせる'], ['portrait', '縦のまま'], ['landscape', '横のまま']],
+            '「横のまま」にすると、端末の自動回転を切っていても、横画面で使えます。' + (s.immersive === false ? '向きを決められるのは全画面の間だけなので、下の「全画面」を入れてください。' : '画面に触れて全画面になると、この向きになります。'),
+            (v) => { s.orient = v; changed(); S.setKeep(v); }) : null]);
+      };
+      fill();
+      return box;
+    };
     // 書く画面では、画面を暗くしない（js/keepawake.js）
     const keepAwakeRow = () => {
       const KA = NS.KeepAwake;
@@ -595,6 +629,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         UI.field('本文の書体', select(s.font, [['serif', '明朝体'], ['sans', 'ゴシック体']], (v) => { s.font = v; changed(); })),
         UI.field('本文の文字サイズ（px）', number(s.fontSize, 12, 32, 1, (v) => { s.fontSize = v; changed(); })),
         UI.field('行間', number(s.lineHeight, 1.3, 3, 0.1, (v) => { s.lineHeight = v; changed(); })),
+        shapeSection(),
         h('h3', { class: 'form-section' }, '入力'),
         h('label', { class: 'rule-row' },
           h('input', { type: 'checkbox', checked: s.fullSpace !== false, onchange: (e) => { s.fullSpace = e.target.checked; changed(); } }),

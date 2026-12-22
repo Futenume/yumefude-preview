@@ -66,38 +66,64 @@
       [other, '王国暦322年', '元の世界へ帰る', '10年がすぎていた。', back],
     ].map(([row, when, title, desc, sync, nowAt]) => Object.assign({ id: UI.uid('t'), when, title, desc: desc || '', row }, sync ? { sync } : {}, nowAt ? { now: true } : {}));
   }
-  /** 例を入れた、もう1冊の練習帳を開く（ふだんの練習帳には、手を付けない）。前に作っていれば、書き直したまま開く */
-  async function openPace() {
-    const KEY = 'tsuzuri.otameshiPace';
-    const id = UI.lsGet(KEY, null);
-    let p = id ? await Store.loadProject(id) : null;
-    const made = !p;
+  /** 造語の文字の例：手で描いた、少しゆがんだ文字（[読み, 意味, 線の点]）。読みをつなぐと「ほしぞら」と書ける */
+  const HAND = [
+    ['ほ', '星', ['335 155 332 267 309 380 298 513 300 611 289 682 283 811', '154 372 297 363 401 347 485 348 615 332 655 324', '596 483 651 481 676 485 697 494 716 507 740 530 759 555 771 581 774 611 770 632 752 672 718 711 665 742 639 750 613 753 587 751 552 740 520 724 491 702 476 683 465 662 460 639 460 617 468 586 483 559 496 542 522 518 566 495']],
+    ['し', '静けさ', ['295 251 257 297 239 328 227 364 224 400 240 515 247 541 315 666 329 684 345 701 426 765 469 786 519 792 578 792 618 780 693 745', '648 168 651 220 649 304 658 358 662 445']],
+    ['ぞ', '空・広がり', ['235 215 365 231 435 247 556 249 617 254 676 253 773 265 730 302 679 355 615 402 549 468 476 529 419 594 375 631 319 697 234 779 299 785 376 778 534 776 623 787 702 786 761 790', '567 477 681 488 776 490']],
+    ['ら', '家・囲い', ['256 369 292 367 356 354 491 337 596 337 692 326 708 509 724 598 725 699 732 774 659 780 594 781 532 788 426 780 259 784 261 734 256 664 256 594 245 496 252 386', '518 131 514 192 501 275 500 382 489 444 483 508 472 560']],
+  ];
+  function exampleGlyphs(p) {
+    p.glyphs = HAND.map(([ch, name, strokes]) => ({ id: UI.uid('gl'), ch, name, note: '', strokes: strokes.map((d) => ({ w: 46, d: d.split(' ').map(Number) })) }));
+  }
+
+  // ───── 例の入った練習帳（ふだんの練習帳には、手を付けない）─────
+  const contents = (p) => JSON.stringify([p.timelineRows || [], p.timeline || [], p.glyphs || []]);
+  /**
+   * 例を開く。例は、いつも「はじめの形」で出す。前に開いたときに書き直していたら、それは残したまま、新しい例をもう1冊作る
+   * （前に変えたものが最初に出て、直っていないように見えることがないように）。
+   * key … 覚えておく名前・title … 練習帳の題・fill … 例を入れる・go … 開く所・say … はじめて作ったときの知らせ
+   */
+  async function openExample(key, title, fill, go, say) {
+    const KEY = 'tsuzuri.otameshiExample.' + key;
+    if (App.project && App.saveState !== 'saved') await App.saveNow();
+    const rec = UI.lsGet(KEY, null) || {};
+    const sample = {}; fill(sample);
+    const sign = JSON.stringify(sample).replace(/"(id|row|sync)":"[^"]*"/g, '"$1"'); // 例そのものの印（番号は毎回変わるので除く）
+    let p = rec.id ? await Store.loadProject(rec.id).catch(() => null) : null;
+    const changed = !!p && contents(p) !== rec.body;
+    let made = !p;
+    if (changed) p = null;
     if (!p) {
-      p = Store.newProject('練習帳：時間の進み方が違う世界'); p.practice = true;
-      examplePace(p);
-      await Store.saveProject(p); UI.lsSet(KEY, p.id);
+      const n = (await Store.listProjects()).filter((m) => String(m.title || '').replace(/（\d+）$/, '') === title).length;
+      p = Store.newProject(title + (n ? `（${n + 1}）` : '')); p.practice = true; fill(p); await Store.saveProject(p);
+    } else if (rec.sign !== sign) { // 例を新しくした。前のものは、作ったときのまま（書き直していない）なので、入れ替える
+      fill(p); await Store.saveProject(p); made = true;
     }
     await App.openProject(p.id, 'lore');
-    App.navigate('lore', { tab: 'timeline' });
+    UI.lsSet(KEY, { id: p.id, sign, body: contents(await Store.loadProject(p.id)) });
+    go();
     if (NS.Tips) NS.Tips.hide();
-    if (made) toast('例の年表を、別の練習帳に作りました。自由に書き直せます', 'info');
+    if (changed) toast('例を、はじめの形で開きました。前に書き直したものは、作品の一覧に残っています', 'info');
+    else if (made) toast(say, 'info');
   }
-  // 今回の新しいところへ、すぐ行けるボタン（make.mjs の --try で選ぶ）
+  const toTimeline = () => App.navigate('lore', { tab: 'timeline' });
+  const toGlyphs = () => { const M = NS.SigilView && NS.SigilView._mem; if (M) { M.mode = 'glyph'; M.glyph = null; } App.navigate('lore', { tab: 'sigil' }); };
+  // 今回の新しいところへ、すぐ行けるボタン（make.mjs の --try で選ぶ）。4つめがあれば、それが true のときだけ出す
   const TRY = {
     feedback: ['「感想を送る」ボタンを見る', 'message', () => {
       const a = document.querySelector('.home-feedback'); if (!a) return;
       if (NS.Tips) NS.Tips.hide(); // 下に出るヒントが、ボタンに重ならないように
       a.scrollIntoView({ block: 'center' }); const b = a.querySelector('a'); if (b) b.focus({ preventScroll: true });
     }],
-    timeline: ['段に分けた年表を見る', 'rows', async () => {
-      const p = await Tour.openPractice('lore'); if (!p) return;
-      const empty = !p.timeline.length && !(p.timelineRows || []).length; // もう書いてあれば、そのまま開く
-      if (empty) { exampleTimeline(p); App.touch(); }
-      App.navigate('lore', { tab: 'timeline' });
-      if (NS.Tips) NS.Tips.hide();
-      if (empty) toast('練習帳に、例の年表を入れました。自由に書き直せます', 'info');
-    }],
-    pace: ['時間の進み方が違う世界の例を見る', 'clock', openPace],
+    timeline: ['段に分けた年表を見る', 'rows', () => openExample('timeline', '練習帳：現代と異世界の年表', exampleTimeline, toTimeline, '例の年表を、別の練習帳に作りました。自由に書き直せます')],
+    pace: ['時間の進み方が違う世界の例を見る', 'clock', () => openExample('pace', '練習帳：時間の進み方が違う世界', examplePace, toTimeline, '例の年表を、別の練習帳に作りました。自由に書き直せます')],
+    glyph: ['造語の文字を整えて、書き順を見る', 'feather', () => openExample('glyph', '練習帳：造語の文字', exampleGlyphs, toGlyphs, '手で描いた文字を4つ入れました。「きれいに整える」を押してみてください')],
+    shape: ['画面の形と向きを選ぶ', 'turn', () => {
+      App.openSettings('view');
+      // ダイアログが、はじめの欄に目印（フォーカス）を移したあとで、その所まで送る
+      setTimeout(() => { const box = document.querySelector('.modal .shape-settings'); if (!box) return; const b = box.querySelector('button'); if (b) b.focus({ preventScroll: true }); box.scrollIntoView({ block: 'start' }); }, 120);
+    }, () => !!(NS.Shape && NS.Shape.touchDevice())], // 指で使う端末にだけある設定
     backup: ['練習帳のバックアップを書き出してみる', 'download', async () => {
       const p = await Tour.openPractice('write'); if (!p) return;
       if (NS.Tips) NS.Tips.hide();
@@ -115,7 +141,7 @@
       h('p', { class: 'otameshi-warn' }, UI.icon('alert', 16), h('span', null, 'ただし、ブラウザの設定から「このサイトのデータ」を消すことだけは、しないでください。いつもの夢筆の作品も、一緒に消えます。')),
       news.length ? h('div', { class: 'otameshi-new' }, h('span', null, '今回の新しいところ' + (day ? `（${day}）` : '')), h('ul', null, news.map((t) => h('li', null, t)))) : null,
       h('div', { class: 'row wrap' },
-        (INFO.tries || []).filter((k) => TRY[k]).map((k) => btn(TRY[k][0], { icon: TRY[k][1], onClick: TRY[k][2] })),
+        (INFO.tries || []).filter((k) => TRY[k] && (!TRY[k][3] || TRY[k][3]())).map((k) => btn(TRY[k][0], { icon: TRY[k][1], onClick: TRY[k][2] })),
         btn('1分で試す', { icon: 'play', primary: true, onClick: () => Tour.start(Tour.FIRST || 'basics') }),
         btn('はじめて開いた画面から試す', { icon: 'rotate', onClick: fresh })));
   }

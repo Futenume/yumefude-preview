@@ -7,7 +7,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const FOLDER = fs.readdirSync(ROOT).find((d) => fs.existsSync(path.join(ROOT, d, 'otameshi', 'guard.js')));
 const PREFIX = '/yumefude-preview/' + FOLDER + '/';
 
-function serve(app, port) {
+/** opts.tweak(お試し版の中の名前, 中身) … 置いてあるものを、途中から別の版に見せる（「新しい版を置いた」の代わり） */
+function serve(app, port, opts) {
   const srv = http.createServer((q, r) => {
     let p = decodeURIComponent(q.url.split('?')[0]);
     let base = null; let rel = '';
@@ -16,6 +17,8 @@ function serve(app, port) {
     const f = base && path.join(base, rel);
     if (!f || !f.startsWith(base) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404, { 'content-type': 'text/plain' }); r.end('404'); return; }
     r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'cache-control': 'max-age=600' });
+    const t = opts && opts.tweak && base === ROOT ? opts.tweak(rel.slice(rel.indexOf('/') + 1), f) : null;
+    if (t !== null && t !== undefined) { r.end(t); return; }
     fs.createReadStream(f).pipe(r);
   });
   return new Promise((ok) => srv.listen(port || 0, '127.0.0.1', () => ok({ port: srv.address().port, close: () => new Promise((d) => { srv.closeAllConnections && srv.closeAllConnections(); srv.close(d); }) })));

@@ -65,33 +65,46 @@ async function main(browser, base, dev, name) {
   assert(now1.own.idb.length === 1 && now1.own.idb[0].startsWith('otameshi1:') && now1.own.local.length > 3 && now1.own.local.every((k) => /^otameshi(1:|\.n$)/.test(k)), 'お試し版の保存は、すべて「otameshi1:」の名前で別に入っている（' + now1.own.idb.join() + '・' + now1.own.local.length + '件）');
 
   // ── 新しいところへ行けるボタン（いまの版に付けているものだけ）
-  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('timeline'))) {
+  // 例は、いつもはじめの形で開く。書き直したものは消さずに残し、新しい例をもう1冊作る
+  const EXAMPLES = [
+    ['timeline', '段に分けた年表を見る', '年表', '.tlb-card', () => ({ n: document.querySelectorAll('.tlb-card').length, first: Tsuzuri.App.project.timeline[0].title, look: [...document.querySelectorAll('.tlb-name')].map((e) => e.textContent).join() + '・同じ時期' + document.querySelectorAll('.tlb-band').length }), 7, '現代,異世界・同じ時期1', () => { Tsuzuri.App.project.timeline[0].title = '書き直した出来事'; }],
+    ['pace', '時間の進み方が違う世界の例を見る', '時間の進み方の例', '.tlb-pace', () => ({ n: document.querySelectorAll('.tlb-card').length, first: Tsuzuri.App.project.timeline[0].title, look: [...document.querySelectorAll('.tlb-pace')].map((e) => e.textContent.trim()).join('／') + '・同じ時期' + document.querySelectorAll('.tlb-band').length }), 8, '「現代」の1日 ＝ この段の1年・同じ時期3', () => { delete Tsuzuri.App.project.timelineRows[1].pace; }],
+    ['glyph', '造語の文字を整えて、書き順を見る', '造語の文字の例', '.sg-pad', () => ({ n: document.querySelectorAll('.sg-gallery .sg-card').length, first: String(Tsuzuri.App.project.glyphs[0].strokes.length), look: Tsuzuri.App.project.glyphs.map((g) => g.ch).join('') }), 4, 'ほしぞら', () => { Tsuzuri.App.project.glyphs[0].strokes.pop(); }],
+  ];
+  for (const [key, label, what, wait, read, n, look, spoil] of EXAMPLES) {
+    if (!(await pv.evaluate((k) => (OTAMESHI_INFO.tries || []).includes(k), key))) continue;
+    const start = await pv.evaluate(async () => ({ list: (await Tsuzuri.Store.listProjects()).length, mine: Tsuzuri.Tour.practiceId() }));
     const open = async () => {
-      await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: '年表を見る' }).click(); await pv.waitForSelector('.tlb-card');
-      return pv.evaluate(() => ({ practice: Tsuzuri.Tour.isPractice(Tsuzuri.App.project), cards: [...document.querySelectorAll('.tlb-title')].map((e) => e.textContent), rows: [...document.querySelectorAll('.tlb-name')].map((e) => e.textContent).join(), same: document.querySelectorAll('.tlb-band').length }));
+      await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: label }).click();
+      await pv.waitForFunction(() => Tsuzuri.App.route === 'lore' && /^練習帳：/.test(Tsuzuri.App.project.title)); await pv.waitForSelector(wait); await pv.waitForTimeout(250);
+      const a = await pv.evaluate(read);
+      return Object.assign(a, await pv.evaluate(async () => ({ practice: Tsuzuri.Tour.isPractice(Tsuzuri.App.project), id: Tsuzuri.App.project.id, title: Tsuzuri.App.project.title, list: (await Tsuzuri.Store.listProjects()).length, mine: Tsuzuri.Tour.practiceId(), over: document.documentElement.scrollWidth - innerWidth })));
     };
     const a = await open();
-    assert(a.practice && a.cards.length === 7 && a.rows === '現代,異世界' && a.same === 1, '「段に分けた年表を見る」で、練習帳の年表（例の出来事7つ）が開く');
-    await pv.evaluate(async () => { Tsuzuri.App.project.timeline[0].title = '書き直した出来事'; Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
+    assert(a.practice && a.n === n && a.look === look && a.list === start.list + 1 && a.mine === start.mine && a.over <= 1, `「${label}」で、別の練習帳に例ができる（${a.title}・${a.look}・ふだんの練習帳はそのまま）`);
     const b = await open();
-    assert(b.cards.length === 7 && b.cards.includes('書き直した出来事'), 'もう一度押しても、書き直した年表のまま');
+    assert(b.id === a.id && b.list === a.list && b.first === a.first, `何も変えずにもう一度押すと、同じ${what}が開く（練習帳は増えない）`);
+    await pv.evaluate(spoil); await pv.evaluate(async () => { Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
+    const c = await open();
+    const old = await pv.evaluate(async (id) => { const p = await Tsuzuri.Store.loadProject(id); return p ? JSON.stringify([p.timelineRows, p.timeline, p.glyphs]) : ''; }, a.id);
+    assert(c.id !== a.id && c.n === n && c.look === look && c.first === a.first && c.list === a.list + 1 && /（2）$/.test(c.title) && old.length > 50, `書き直したあとに押しても、最初からはじめの形の${what}が出る。書き直したほうは、作品の一覧に残る`);
     await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); Tsuzuri.App.navigate('home'); });
-    await same('年表のボタンを押して、書き直した');
+    await same(what + 'を開いて、書き直した');
   }
-  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('pace'))) {
-    const n0 = await pv.evaluate(async () => ({ n: (await Tsuzuri.Store.listProjects()).length, id: Tsuzuri.Tour.practiceId() }));
-    const open = async () => {
-      await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: '時間の進み方が違う世界の例を見る' }).click();
-      await pv.waitForFunction(() => document.querySelectorAll('.tlb-card').length === 8, null, { timeout: 15000 });
-      return pv.evaluate(async () => ({ practice: Tsuzuri.Tour.isPractice(Tsuzuri.App.project), title: Tsuzuri.App.project.title, first: Tsuzuri.App.project.timeline[0].title, bands: document.querySelectorAll('.tlb-band').length, pace: [...document.querySelectorAll('.tlb-pace')].map((e) => e.textContent.trim()).join('／'), here: [...document.querySelectorAll('.tlb-here')].map((e) => e.textContent.trim()).filter(Boolean).length, n: (await Tsuzuri.Store.listProjects()).length, id: Tsuzuri.Tour.practiceId() }));
-    };
-    const a = await open();
-    assert(a.practice && a.bands === 3 && /「現代」の1日 ＝ この段の1年/.test(a.pace) && a.here > 0 && a.n === n0.n + 1 && a.id === n0.id, '「時間の進み方が違う世界の例を見る」で、別の練習帳に例の年表ができる（' + a.pace + '・ふだんの練習帳はそのまま）');
-    await pv.evaluate(async () => { Tsuzuri.App.project.timeline[0].title = '書き直した出来事'; Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
-    const b = await open();
-    assert(b.n === a.n && b.first === '書き直した出来事', 'もう一度押しても、同じ練習帳が、書き直したまま開く');
-    await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); Tsuzuri.App.navigate('home'); });
-    await same('時間の進み方の例を開いて、書き直した');
+  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('shape'))) {
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.waitForSelector('.otameshi-note');
+    const go = pv.locator('.otameshi-note .btn', { hasText: '画面の形と向きを選ぶ' });
+    if (dev.hasTouch) {
+      await go.click(); await pv.waitForSelector('.modal .shape-settings'); await pv.waitForTimeout(500);
+      const box = await pv.locator('.modal .shape-settings').boundingBox(); const vh = pv.viewportSize().height;
+      assert(box.y >= 0 && box.y + Math.min(box.height, 60) <= vh, '「画面の形と向きを選ぶ」で、設定のその所が見える位置で開く');
+      await pv.keyboard.press('Escape');
+      const size = pv.viewportSize(); await pv.setViewportSize({ width: size.height > 800 ? 780 : size.height, height: 340 }); await pv.waitForTimeout(300);
+      await go.click(); await pv.waitForSelector('.modal .shape-settings'); await pv.waitForTimeout(500);
+      const b2 = await pv.locator('.modal .shape-settings').boundingBox();
+      assert(b2.y >= 0 && b2.y + 60 <= 340, '横画面でも、その所が見える位置で開く');
+      await pv.keyboard.press('Escape'); await pv.setViewportSize(size); await pv.waitForTimeout(300);
+    } else assert(await go.count() === 0, 'パソコンでは、「画面の形と向きを選ぶ」のボタンを出さない（指で使う端末にだけある設定のため）');
   }
 
   if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('backup'))) {
@@ -218,6 +231,72 @@ async function lockCase(browser, base) {
   await ctx.close();
 }
 
+/** 新しい版を置いたら、前のページが残っていても、いつも新しい版が出る */
+async function freshCase() {
+  console.log('新しい版を置いたとき');
+  // page.route を使うと、ブラウザに残したページ（HTTP キャッシュ）が使われなくなるので、書体の通信は別のやり方で止める
+  const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP fonts.googleapis.com 127.0.0.1:9,MAP fonts.gstatic.com 127.0.0.1:9'] });
+  let on = null; const seen = { page: 0 };
+  // 「新しい版」：同じ中身で、印（build）と、見分けるための印（meta）だけを変えたもの
+  const tweak = (rel, f) => {
+    if (rel === 'index.html') seen.page++;
+    if (!on) return null;
+    if (rel === 'otameshi/info.js') return require('fs').readFileSync(f, 'utf8').replace(/"build":"[0-9a-f]+"/, `"build":"${on.build}"`);
+    if (rel === 'index.html' && on.page) return require('fs').readFileSync(f, 'utf8').replace(/info\.js\?v=[0-9a-f]+/, 'info.js?v=' + on.build).replace(/(name="otameshi-build" content=")[0-9a-f]+/, '$1' + on.build).replace('</title>', `</title>\n<meta name="otameshi-test" content="${on.build}">`);
+    return null;
+  };
+  const srv = await serve(app, 0, { tweak }); const base = `http://127.0.0.1:${srv.port}`;
+  const mark = (p) => p.evaluate(() => { const m = document.querySelector('meta[name="otameshi-test"]'); return m ? m.content : '前の版'; });
+  const ready = (p) => p.waitForFunction(() => window.Tsuzuri && Tsuzuri.App && Tsuzuri.App.route && !document.querySelector('#boot:not(.boot-out)'), null, { timeout: 30000 });
+  const calm = async (ctx) => { await ctx.addInitScript(() => { for (const k of ['tourAutoStarted', 'tourOffered', 'tipsOff', 'renameNoticed']) if (localStorage.getItem('otameshi1:tsuzuri.' + k) === null) localStorage.setItem('otameshi1:tsuzuri.' + k, 'true'); if (localStorage.getItem('otameshi1:tsuzuri.tutorialVer') === null) localStorage.setItem('otameshi1:tsuzuri.tutorialVer', '4'); }); };
+  try {
+    const ctx = await browser.newContext(Object.assign({}, devices['Pixel 7'])); await calm(ctx); const errs = [];
+    const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(base + PREFIX); await ready(p);
+    assert(await mark(p) === '前の版' && seen.page === 1 && !(await p.locator('.otameshi-fresh').count()), '新しい版がないときは、開き直さず、知らせも出さない');
+    // 前のページがブラウザに残っている（max-age=600）ところへ、新しい版を置く
+    on = { build: 'aaaa000001', page: true };
+    const q = await ctx.newPage(); q.on('pageerror', (e) => errs.push(e.message)); const views = []; q.on('framenavigated', (f) => { if (f === q.mainFrame()) views.push(f.url()); });
+    const shown = []; await q.exposeFunction('__shown', (m) => shown.push(m));
+    await q.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const m = document.querySelector('meta[name="otameshi-test"]'); const id = m ? m.content : '前の版'; const t = setInterval(() => { if (document.querySelector('.otameshi-note') && !document.querySelector('#boot:not(.boot-out)')) { clearInterval(t); window.__shown(id); } }, 20); }); });
+    await q.goto(base + PREFIX); await q.waitForFunction(() => document.querySelector('meta[name="otameshi-test"]'), null, { timeout: 15000 }); await ready(q); await q.waitForTimeout(600);
+    assert(await mark(q) === 'aaaa000001' && views.length === 2, `前のページが残っていても、開いたときに新しい版へ1回だけ開き直す（開いた回数 ${views.length}）`);
+    assert(shown.length === 1 && shown[0] === 'aaaa000001', '前の版の画面は、途中でも見せない（読み込み画面のまま入れ替わる）');
+    await q.close();
+    // 開いたままのタブ：書いている途中で戻ってきたとき
+    await p.evaluate(async () => { await Tsuzuri.Tour.openPractice('write'); Tsuzuri.Tour.stop(); });
+    await p.waitForSelector('.editor-main textarea, .editor-main [contenteditable]');
+    await p.evaluate(() => { const T = Tsuzuri; T.App.project.chapters[0].body = '書きかけの文。'; T.App.touch(); window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+    await p.locator('.otameshi-fresh').waitFor({ timeout: 8000 });
+    assert(await mark(p) === '前の版', '書いている画面では、勝手に開き直さず、下に「新しいお試し版があります」と出す');
+    const bar = await p.evaluate(() => { const b = document.querySelector('.otameshi-fresh').getBoundingClientRect(); return { in: b.left >= 0 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1, h: [...document.querySelectorAll('.otameshi-fresh button')].map((x) => Math.round(x.getBoundingClientRect().height)) }; });
+    assert(bar.in, '知らせは画面の中に収まる（ボタンの高さ ' + bar.h.join('・') + '）');
+    await p.locator('.otameshi-fresh .btn', { hasText: '新しい版で開く' }).click();
+    await p.waitForFunction(() => document.querySelector('meta[name="otameshi-test"]'), null, { timeout: 15000 }); await ready(p);
+    assert(await p.evaluate(async () => { const id = Tsuzuri.Tour.practiceId(); return (await Tsuzuri.Store.loadProject(id)).chapters[0].body === '書きかけの文。'; }), '押すと、書きかけを保存してから、新しい版で開く');
+    // 一覧を見ているだけのタブに戻ったとき
+    await p.evaluate(() => Tsuzuri.App.navigate('home')); on = { build: 'aaaa000002', page: true };
+    await p.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await p.waitForFunction(() => { const m = document.querySelector('meta[name="otameshi-test"]'); return m && m.content === 'aaaa000002'; }, null, { timeout: 15000 }); await ready(p);
+    assert(true, '作品の一覧を見ているだけのときは、戻ってきたら新しい版に開き直す');
+    // 置き直している途中：印だけ新しく、ページはまだ前のまま
+    on = { build: 'aaaa000003', page: false }; const n0 = seen.page;
+    const r = await ctx.newPage(); r.on('pageerror', (e) => errs.push(e.message)); const turns = []; r.on('framenavigated', (f) => { if (f === r.mainFrame()) turns.push(1); });
+    await r.goto(base + PREFIX); await r.locator('.otameshi-fresh').waitFor({ timeout: 20000 }); await r.waitForTimeout(2500);
+    assert(turns.length === 2 && seen.page - n0 <= 4, `開き直しても変わらないときは、くり返さず、知らせだけを出す（開いた回数 ${turns.length}）`);
+    // つながらないとき
+    on = { build: 'aaaa000004', page: true }; await r.evaluate(() => { document.querySelector('.otameshi-fresh').hidden = true; });
+    await ctx.setOffline(true); await r.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))); await r.waitForTimeout(1200);
+    assert(await r.evaluate(() => document.querySelector('.otameshi-fresh').hidden && Tsuzuri.App.route === 'home'), 'つながらないときは、いまの版のまま使える'); await ctx.setOffline(false);
+    // 返事がとても遅いとき：待たずに始める
+    await ctx.route(/otameshi\/info\.js$/, async (x) => { await new Promise((ok) => setTimeout(ok, 4000)); await x.continue().catch(() => {}); });
+    const s = await ctx.newPage(); const t0 = Date.now(); await s.goto(base + PREFIX); await ready(s); const took = Date.now() - t0;
+    assert(took < 4000, `返事が遅いときは、待ちつづけずに始める（${(took / 1000).toFixed(1)}秒で始まった。返事は4秒後）`);
+    assert(errs.length === 0, 'エラーなし ' + errs.join(' / '));
+    await ctx.close();
+  } finally { await browser.close(); await srv.close(); }
+}
+
 async function noGuard(browser, base) {
   console.log('保存場所を分ける部品が読み込めなかったとき');
   const ctx = await browser.newContext(); await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
@@ -240,6 +319,7 @@ async function noGuard(browser, base) {
   const browser = await chromium.launch(); let code = 0;
   try {
     await Promise.all([main(browser, base, Object.assign({}, devices['Pixel 7']), 'スマートフォン'), lockCase(browser, base), noGuard(browser, base)]);
+    await freshCase();
     await main(browser, base, { viewport: { width: 1280, height: 800 } }, 'パソコン');
   } catch (e) { console.log('  ✗ 途中で止まりました：' + e.stack); ng++; }
   await browser.close(); await srv.close();

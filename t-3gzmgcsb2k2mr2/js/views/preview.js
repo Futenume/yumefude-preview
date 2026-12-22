@@ -122,7 +122,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const size = PREF.size;
     const lh = size * 2;
     const r = V.main.getBoundingClientRect();
-    const availH = Math.max(200, r.height - 70);
+    const low = NS.Shape.low(); // 横向きのスマートフォン：高さが少ないので、紙の上下の余白を詰める（css/app.css の .pv-page も）
+    const availH = Math.max(low ? 150 : 200, r.height - (low ? 10 : 70));
     const availW = Math.max(200, r.width - 40);
     const pageH = Math.min(availH, size * 42 + 40);
     const linesFor = (w) => Math.max(5, Math.min(20, Math.floor((w - 56) / lh)));
@@ -135,7 +136,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     V.pageEls = [];
     const count = V.spread ? 2 : 1;
     for (let i = 0; i < count; i++) {
-      const content = h('div', { class: 'pv-content', html: V.html, style: { width: contentW + 'px', height: (pageH - 64) + 'px', lineHeight: lh + 'px', '--pv-lh': lh + 'px' } });
+      const content = h('div', { class: 'pv-content', html: V.html, style: { width: contentW + 'px', height: (pageH - (low ? 48 : 64)) + 'px', lineHeight: lh + 'px', '--pv-lh': lh + 'px' } });
       const page = h('div', { class: 'pv-page', style: { height: pageH + 'px' } },
         h('div', { class: 'pv-running' }, P().chapters[V.idx].title || ''),
         content,

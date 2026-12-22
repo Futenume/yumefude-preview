@@ -191,7 +191,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
     async function runQuick() {
       clear(quickBox);
-      quickBox.append(h('p', { class: 'muted small' }, '採点しています…'));
+      // 結果が出た瞬間に画面が大きくなって、右上の「閉じる」が動くと、押そうとした指が空振りする。待つ間から、結果が出たあとと同じ大きさにしておく
+      const some = (chapterOpt().chapterId ? [cur] : p.chapters).some((c) => (c.body || '').trim());
+      quickBox.append(h('p', { class: 'muted small' + (some ? ' sc-wait' : '') }, '採点しています…'));
       await UI.afterPaint();
       let r;
       try {
