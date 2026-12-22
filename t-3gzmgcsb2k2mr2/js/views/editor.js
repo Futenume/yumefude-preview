@@ -939,6 +939,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const r = caretRect(S.textarea.selectionEnd);
     return r && (r.width || r.height) ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
   };
+  /** 本文の start〜end の字がある所（画面の上での四角）。使い方の案内で、その字を輪で囲む。写しが追いついていないときは null */
+  V.rangeRect = function (start, end) {
+    if (!S || !S.textarea || !S.backdrop || S.bdText !== S.textarea.value) return null;
+    const a = bdPoint(start, true);
+    const b = bdPoint(end, false);
+    if (!a || !b) return null;
+    const r = document.createRange();
+    r.setStart(a.node, a.offset);
+    r.setEnd(b.node, b.offset);
+    const rs = Array.from(r.getClientRects()).filter((x) => x.width > 0 && x.height > 0);
+    if (!rs.length) return null;
+    const left = Math.min(...rs.map((x) => x.left)); const top = Math.min(...rs.map((x) => x.top));
+    const right = Math.max(...rs.map((x) => x.right)); const bottom = Math.max(...rs.map((x) => x.bottom));
+    return { left, top, right, bottom, width: right - left, height: bottom - top };
+  };
   V.focusRange = function (start, end) { focusRange(start, end); };
   V.replaceRange = function (start, end, text, opts) { replaceRange(start, end, text, opts); };
 
@@ -1240,14 +1255,14 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     clear(S.issueBar);
     if (!it) { S.issueBar.hidden = true; return; }
     S.issueBar.hidden = false;
-    // （DOM の append は null を「null」という文字にしてしまうので除く）
-    S.issueBar.append(...[
+    S.issueBar.append(
       h('span', { class: 'sev-dot sev-' + it.severity }),
       h('span', { class: 'issue-bar-msg' }, h('strong', null, it.rule), '　', it.message),
-      it.suggestion != null ? btn(it.suggestion === '' ? '削除する' : `「${trunc(it.suggestion, 10)}」にする`, { small: true, primary: true, onClick: () => applyIssue(it) }) : null,
-      actionButton(it),
-      btn('無視', { small: true, ghost: true, onClick: () => ignoreIssue(it) }),
-      btn('', { icon: 'x', small: true, ghost: true, title: '閉じる', onClick: () => setActive(-1) })].filter(Boolean));
+      h('span', { class: 'issue-bar-acts' }, // ひとまとまりにする（狭い画面では、まとめて下の行に回る）
+        it.suggestion != null ? btn(it.suggestion === '' ? '削除する' : `「${trunc(it.suggestion, 10)}」にする`, { small: true, primary: true, onClick: () => applyIssue(it) }) : null,
+        actionButton(it),
+        btn('無視', { small: true, ghost: true, onClick: () => ignoreIssue(it) }),
+        btn('', { icon: 'x', small: true, ghost: true, title: '閉じる', onClick: () => setActive(-1) })));
   }
 
   function trunc(s, n) {

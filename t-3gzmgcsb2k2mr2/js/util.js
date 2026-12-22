@@ -242,10 +242,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // 履歴は増やさないので、閉じたあとの戻るボタンは今までどおり前の画面に戻る。CloseWatcher の無いブラウザでは何もしない
   const watching = new Set();
   let watchObserver = null;
+  // 戻り値：見張りをやめる関数（el を画面に残したまま隠すとき用。外したときは、下の watchObserver が自動でやめる）
   function closeOnBack(el, onClose) {
-    if (typeof window.CloseWatcher !== 'function' || !document.body) return;
+    if (typeof window.CloseWatcher !== 'function' || !document.body) return () => {};
     let w;
-    try { w = new window.CloseWatcher(); } catch (e) { return; }
+    try { w = new window.CloseWatcher(); } catch (e) { return () => {}; }
     w.onclose = () => { watching.delete(el); if (el.isConnected) onClose(); };
     el._closeWatcher = w;
     watching.add(el);
@@ -260,6 +261,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       });
       watchObserver.observe(document.body, { childList: true });
     }
+    return () => { watching.delete(el); try { w.destroy(); } catch (e) { /* 済み */ } };
   }
   // 字を打つ欄（ここに打った字があるダイアログは、外側に触れただけでは閉じない）
   const TEXT_FIELD = 'textarea, [contenteditable=""], [contenteditable="true"], input:not([type]), input[type="text"], input[type="search"], ' +
@@ -557,7 +559,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   NS.UI = {
     h, append, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, pickFile, readFileText,
-    fmtDate, relTime, today, fmtNum, safeFilename, field, lsGet, lsSet, SWATCHES, afterPaint, hideToast,
+    fmtDate, relTime, today, fmtNum, safeFilename, field, lsGet, lsSet, SWATCHES, afterPaint, hideToast, closeOnBack,
     /** その名前の絵があるか（ない名前は icon() が「i」の絵で代わりに描く。説明の文のボタンの絵を確かめるのに使う） */
     hasIcon: (name) => Object.prototype.hasOwnProperty.call(ICONS, name),
   };

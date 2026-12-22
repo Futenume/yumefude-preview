@@ -201,7 +201,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   async function safeToApply() {
     const App = NS.App;
     if (composing) return false;
-    if (document.querySelector('.modal-overlay, .popover, .popmenu, .tour-pop')) return false;
+    if (document.querySelector('.modal-overlay, .popover, .popmenu, .tour-layer')) return false;
     if (NS.Tour && NS.Tour.isActive && NS.Tour.isActive()) return false;
     if (App && App.busy && App.busy()) return false;
     if (App && App.conflict) return false;
