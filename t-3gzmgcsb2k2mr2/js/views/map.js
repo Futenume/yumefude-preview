@@ -7660,12 +7660,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const p = P();
     const evs = historyEvents();
     const unplaced = (p.timeline || []).length - evs.length;
+    const rows = NS.Timeline.rowsOf(p); // 世界ごとの段に分けていれば、段の名前を添える
     if (!(p.timeline || []).length) return h('p', { class: 'small muted' }, '設定資料の「年表」に出来事を書くと、地図のその場所に年代つきの印を立てられます。');
     return h('div', { class: 'journey-list' },
       h('p', { class: 'small muted' }, '年表の出来事を、年表で選んだ場所（選んでいなければ、出来事の名前・詳細に出てくる地図の地名）に、年表の順の番号で示します。'),
       evs.map((ev) => h('div', { class: 'journey-row' },
         h('span', { class: 'journey-ch history-no' }, String(ev.n)),
-        h('span', null, h('strong', null, ev.t.when || ''), ' ', ev.t.title || '（名前なし）', '　',
+        h('span', null, rows.length ? h('span', { class: 'muted small' }, `${NS.Timeline.rowName(rows, NS.Timeline.rowIndex(rows, ev.t))}　`) : null, h('strong', null, ev.t.when || ''), ' ', ev.t.title || '（名前なし）', '　',
           h('button', { type: 'button', class: 'linkish', onclick: () => { M.sel = [{ k: 'stamp', id: ev.st.id }]; centerOn(ev.st.x, ev.st.y); renderInspector(); draw(true); } }, ev.place),
           ev.auto ? h('span', { class: 'muted small' }, '（文から）') : null,
           gridRef(ev.st.x, ev.st.y) ? h('span', { class: 'muted small' }, `［${gridRef(ev.st.x, ev.st.y)}］`) : null))),

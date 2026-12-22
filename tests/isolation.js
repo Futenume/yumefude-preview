@@ -64,6 +64,21 @@ async function main(browser, base, dev, name) {
   const now1 = await same('練習帳を作って書き、設定を変えた');
   assert(now1.own.idb.length === 1 && now1.own.idb[0].startsWith('otameshi1:') && now1.own.local.length > 3 && now1.own.local.every((k) => /^otameshi(1:|\.n$)/.test(k)), 'お試し版の保存は、すべて「otameshi1:」の名前で別に入っている（' + now1.own.idb.join() + '・' + now1.own.local.length + '件）');
 
+  // ── 新しいところへ行けるボタン（いまの版に付けているものだけ）
+  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('timeline'))) {
+    const open = async () => {
+      await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: '年表を見る' }).click(); await pv.waitForSelector('.tlb-card');
+      return pv.evaluate(() => ({ practice: Tsuzuri.Tour.isPractice(Tsuzuri.App.project), cards: [...document.querySelectorAll('.tlb-title')].map((e) => e.textContent), rows: [...document.querySelectorAll('.tlb-name')].map((e) => e.textContent).join(), same: document.querySelectorAll('.tlb-band').length }));
+    };
+    const a = await open();
+    assert(a.practice && a.cards.length === 7 && a.rows === '現代,異世界' && a.same === 1, '「段に分けた年表を見る」で、練習帳の年表（例の出来事7つ）が開く');
+    await pv.evaluate(async () => { Tsuzuri.App.project.timeline[0].title = '書き直した出来事'; Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
+    const b = await open();
+    assert(b.cards.length === 7 && b.cards.includes('書き直した出来事'), 'もう一度押しても、書き直した年表のまま');
+    await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); Tsuzuri.App.navigate('home'); });
+    await same('年表のボタンを押して、書き直した');
+  }
+
   // ── 作れるのは練習帳だけ
   const refused = await pv.evaluate(async () => {
     const T = Tsuzuri; const r = {}; const n0 = (await T.Store.listProjects()).length;

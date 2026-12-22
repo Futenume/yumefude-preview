@@ -324,7 +324,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (typeof v === 'function' || typeof v === 'symbol' || typeof v === 'bigint') return null;
     return v;
   }
-  const str = (v, d) => (v == null ? (d || '') : typeof v === 'string' ? v : String(v));
+  /** 文字にする。文字にできない形のデータでも、止まらない（1つのために作品全体が開けなくならないように） */
+  const str = (v, d) => {
+    if (typeof v === 'string') return v;
+    try { return v == null ? d || '' : String(v); } catch (e) { return d || ''; }
+  };
   const color = (c) => (typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c) ? c : '');
   const okId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id);
   const arr = (v) => (Array.isArray(v) ? v : []);
@@ -468,6 +472,18 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (t.place != null && !okId(t.place)) delete t.place;
       // 「物語の今」（年齢の基準）。印があるときだけ残す
       if (t.now === true) t.now = true; else delete t.now;
+      // 段（世界ごと）と、「同じ時期」の印
+      if (t.row != null && !okId(t.row)) delete t.row;
+      if (t.sync != null && !okId(t.sync)) delete t.sync;
+    });
+    // 年表の段（js/timeline.js）。timelineRows が空なら、段に分けていない。timelineRowsOld … 分けるのをやめたときの段（また分けるときに使う）
+    ['timelineRows', 'timelineRowsOld'].forEach((key) => {
+      const seen = new Set();
+      p[key] = arr(p[key]).filter((r) => r && typeof r === 'object').map((r) => {
+        const id = okId(r.id) && !seen.has(r.id) ? r.id : UI.uid('tr');
+        seen.add(id);
+        return { id, name: str(r.name) };
+      });
     });
     p.ideas = arr(p.ideas).filter((i) => i && typeof i === 'object');
     p.ideas.forEach((i) => {

@@ -37,12 +37,34 @@
     const ok = await UI.confirm('はじめて開いた人と同じ画面から始めます。いまの練習帳は、もう開けなくなります。いつもの夢筆の作品は変わりません。', { okLabel: 'はじめから試す' });
     if (ok) window.OTAMESHI.fresh();
   }
+  /** 練習帳に入れる、例の年表（上の段が現代、下の段が異世界） */
+  function exampleTimeline(p) {
+    const now = UI.uid('tr'); const other = UI.uid('tr'); const same = UI.uid('ts');
+    p.timelineRows = [{ id: now, name: '現代' }, { id: other, name: '異世界' }];
+    p.timeline = [
+      [other, '王国暦297年', '魔王が封じられる'],
+      [now, '2010年', '佐藤蓮、生まれる'],
+      [now, '2026年4月', '交通事故にあう', '高校の入学式の帰り道。', same],
+      [other, '王国暦312年 春', '写本師の家に生まれ変わる', '前世の記憶を持ったまま、リオとして生まれる。', same],
+      [now, '2030年', '友人たちが墓参りをする'],
+      [other, '王国暦327年 秋', '王都の写本工房に弟子入り'],
+      [other, '王国暦330年', '封印がゆるむ'],
+    ].map(([row, when, title, desc, sync]) => Object.assign({ id: UI.uid('t'), when, title, desc: desc || '', row }, sync ? { sync } : {}));
+  }
   // 今回の新しいところへ、すぐ行けるボタン（make.mjs の --try で選ぶ）
   const TRY = {
     feedback: ['「感想を送る」ボタンを見る', 'message', () => {
       const a = document.querySelector('.home-feedback'); if (!a) return;
       if (NS.Tips) NS.Tips.hide(); // 下に出るヒントが、ボタンに重ならないように
       a.scrollIntoView({ block: 'center' }); const b = a.querySelector('a'); if (b) b.focus({ preventScroll: true });
+    }],
+    timeline: ['段に分けた年表を見る', 'rows', async () => {
+      const p = await Tour.openPractice('lore'); if (!p) return;
+      const empty = !p.timeline.length && !(p.timelineRows || []).length; // もう書いてあれば、そのまま開く
+      if (empty) { exampleTimeline(p); App.touch(); }
+      App.navigate('lore', { tab: 'timeline' });
+      if (NS.Tips) NS.Tips.hide();
+      if (empty) toast('練習帳に、例の年表を入れました。自由に書き直せます', 'info');
     }],
   };
   function note() {

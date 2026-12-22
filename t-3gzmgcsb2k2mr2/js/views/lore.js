@@ -284,7 +284,16 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       }
       if (p.timeline.length) {
         out.push('## 年表', '');
-        p.timeline.forEach((t) => out.push(`- ${t.when || ''}　${t.title || ''}${t.place && entryName(p, t.place) ? '（' + entryName(p, t.place) + '）' : ''}${t.now ? '【物語の今】' : ''}${t.desc ? '：' + t.desc.replace(/\n/g, ' ') : ''}`));
+        const line = (t, mates) => out.push(`- ${t.when || ''}　${t.title || ''}${t.place && entryName(p, t.place) ? '（' + entryName(p, t.place) + '）' : ''}${t.now ? '【物語の今】' : ''}${mates ? `［同じ時期：${mates}］` : ''}${t.desc ? '：' + t.desc.replace(/\n/g, ' ') : ''}`);
+        const rows = NS.Timeline.rowsOf(p);
+        if (!rows.length) p.timeline.forEach((t) => line(t));
+        // 段に分けた年表は、段ごとに。ほかの段の同じ時期の出来事を添える
+        const { periods } = timelineLayout(p);
+        rows.forEach((r, k) => {
+          out.push(`### ${NS.Timeline.rowName(rows, k)}`, '');
+          periods.forEach((q) => q.items.filter((m) => m.r === k).forEach((m) => line(m.t, q.items.filter((o) => o.r !== k).map((o) => `${NS.Timeline.rowName(rows, o.r)}「${eventName(o.t)}」`).join('・'))));
+          if (k < rows.length - 1) out.push('');
+        });
         out.push('');
       }
       return out.join('\n');
@@ -1948,46 +1957,50 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   // ───── 年表 ─────
+  // 段に分けていない作品は、縦の一覧。段（世界・時代ごと）に分けた作品は、左から右へ時間が進む「段の表」。
+  // 並べ方は js/timeline.js が決める。参考にした考え方：
+  // ・並んだ世界は、1つずつの段（レーン）にし、名前を段の頭に書く（vis-timeline の groups）
+  // ・縦と横の両方で読む表は、表だけを横に動かせるようにし、まわりの文は画面の幅に収める（WCAG 2.2「1.4.10 リフロー」の解説）
+  const TL_VIEW = 'tsuzuri.timelineView'; // 段に分けた年表の見方（この端末だけの好み）：'rows' … 段で見る、'list' … 一覧で書く
+  // 段の名前の例（はじめて分けるとき）。home … いまある出来事を入れる段（書いていなければ、年の書き方から見当づける）
+  const ROW_EXAMPLES = [{ names: ['現代', '異世界'] }, { names: ['過去', '現在'], home: 1 }, { names: ['人間界', '魔界'], home: 0 }, { names: ['主人公', '敵'], home: 0 }];
+  const eventName = (t) => String(t.title || t.when || '').trim() || '名前なし';
+  const calendarMonths = (p) => ((p.rules.calendar || {}).months || []).filter(Boolean);
+  /** 段に分けた年表の並び（書き出し・印刷・画面で同じものを使う） */
+  const timelineLayout = (p) => NS.Timeline.arrange(p.timeline, NS.Timeline.rowsOf(p), calendarMonths(p));
+  let tlSeen = { id: '', left: 0 }; // 段の表で、横のどこを見ていたか（ほかの画面から戻っても、元に戻しても、同じ所から見られるように）
+
   function timelinePane() {
     const p = P();
-    const box = h('div', { class: 'entry-form' });
-    box.appendChild(h('h2', { class: 'pane-title' }, '年表'));
-    box.appendChild(h('p', { class: 'muted small' }, '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。「今」の印を付けた出来事を物語の今として、ほかの出来事のときの人物の年齢を出します。'));
-    const list = h('div', { class: 'timeline' });
-    const places = p.entries.filter((e) => e.type === 'place');
     const W = NS.WorldRules;
-    const months = () => ((p.rules.calendar || {}).months || []).filter(Boolean);
-    const parsed = () => p.timeline.map((t) => (W ? W.parseWhen(t.when, months()) : null));
-    // 前の出来事との間（「15年後」など）。時期の欄を書き換えたら、その下の間も書き直す
-    const gapEl = (i) => {
-      const el = h('div', { class: 'tl-gap small', 'data-gap': i });
-      fillGap(el, i);
-      return el;
-    };
-    const fillGap = (el, i) => {
-      clear(el);
-      if (!W || i === 0) return;
-      const pw = parsed();
-      // 時期の読めない出来事は飛ばして、その前の読める出来事と比べる
-      let j = i - 1;
-      while (j >= 0 && !pw[j]) j--;
-      const g = j >= 0 ? W.whenGap(pw[j], pw[i], months().length) : null;
-      if (!g) return;
-      el.classList.toggle('tl-gap-back', g.back);
-      el.append(h('span', { class: 'tl-gap-line', 'aria-hidden': 'true' }), g.back ? `${g.text}（前の出来事より前の時期です。順番を確かめてください）` : g.text);
-    };
-    const refreshGaps = () => { list.querySelectorAll('.tl-gap').forEach((el) => fillGap(el, +el.getAttribute('data-gap'))); list.querySelectorAll('.tl-ages').forEach((el) => fillAges(el, +el.getAttribute('data-i'))); };
-    // 「物語の今」の年齢から、その出来事のときの人物の年齢を出す（出来事に名前が出てくる人物を先に）
+    const TL = NS.Timeline;
+    const rows = TL.rowsOf(p);
+    const inRows = rows.length > 0;
+    const asList = !inRows || UI.lsGet(TL_VIEW, 'rows') === 'list';
+    const months = () => calendarMonths(p);
+    const places = p.entries.filter((e) => e.type === 'place');
+    const alive = () => !!S && S.tab === 'timeline' && P() === p;
+    const box = h('div', { class: 'entry-form tl-pane' + (asList ? '' : ' tl-wide') });
+    box.closeDialog = () => { if (closeDialog) closeDialog(); };
+    /** 段に分けた年表は、見えている順（左から右）を、そのまま年表の順にする（地図の番号や書き出しの順と合わせる） */
+    const setOrder = (list) => { if (list.length === p.timeline.length && list.every((t) => p.timeline.includes(t))) p.timeline = list; };
+    const tidy = () => { if (inRows) setOrder(TL.arrange(p.timeline, rows, months()).order); };
+    let show = () => {}; // いまの見方（一覧か段の表）を描き直す
+    let lastRow = null; // 続けて足すときの段（最後に書いた段）
+    let closeDialog = null; // 開いている、書く画面・段を決める画面を閉じる
+    /** 時期や段を書き直した出来事を、年の順の所や、同じ時期の出来事とそろう所へ動かす。動かしたら true */
+    const settle = (t, fresh) => { const list = inRows && TL.settle(p.timeline, t, rows, months(), fresh); if (list) setOrder(list); return !!list; };
+
+    // ── 人物の年齢：「物語の今」の年齢から、その出来事のときの年齢を出す（出来事に名前が出てくる人物を先に） ──
     const C = NS.Consistency;
     const people = () => p.entries.filter((e) => e.type === 'character').map((e) => ({ e, age: C && C.parseAgeSetting ? C.parseAgeSetting(e.fields.age) : null })).filter((x) => x.age);
     const fmtAge = (a) => (a.min === a.max ? `${a.min}歳` : `${a.min}〜${a.max}歳`);
-    const fillAges = (el, i) => {
+    const fillAges = (el, t) => {
       clear(el);
-      const t = p.timeline[i];
-      const nowI = p.timeline.findIndex((x) => x.now);
-      if (!W || !t || nowI < 0 || nowI === i) return;
-      const pw = parsed();
-      if (!pw[i] || !pw[nowI] || pw[i].era !== pw[nowI].era) return;
+      const now = p.timeline.find((x) => x.now);
+      if (!W || !t || !now || now === t) return;
+      const at = W.parseWhen(t.when, months()); const nowAt = W.parseWhen(now.when, months());
+      if (!at || !nowAt || at.era !== nowAt.era) return;
       const text = (t.title || '') + ' ' + (t.desc || '');
       const all = people();
       const named = all.filter((x) => [x.e.name].concat(x.e.aliases || []).some((n) => n && n.length >= 2 && text.includes(n)));
@@ -1995,7 +2008,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const list0 = (named.length ? named : main.length ? main : all).slice(0, 5);
       if (!list0.length) return;
       const items = list0.map((x) => {
-        const a = W.ageAt(x.age, pw[nowI], pw[i]);
+        const a = W.ageAt(x.age, nowAt, at);
         if (!a) return null;
         const short = x.e.name.split(/[・＝=\s]/)[0] || x.e.name;
         if (a.max < 0) return h('span', { class: 'tl-age unborn', title: x.e.name }, `${short}：まだ生まれていない（${-a.max}年後に生まれる）`);
@@ -2003,64 +2016,410 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       }).filter(Boolean);
       if (items.length) el.append(h('span', { class: 'muted' }, named.length ? 'このとき：' : 'このとき（主な人物）：'), ...items);
     };
-    const render = () => {
-      clear(list);
-      p.timeline.forEach((t, i) => {
-        if (i > 0) list.appendChild(gapEl(i));
-        list.appendChild(h('div', { class: 'tl-item' },
-          h('div', { class: 'tl-dot' }),
-          h('div', { class: 'tl-fields' },
-            h('div', { class: 'tl-row' },
-              textInput(t.when, (v) => { t.when = v; touch(); refreshGaps(); }, { placeholder: '時期', class: 'tl-when' }),
-              textInput(t.title, (v) => { t.title = v; touch(); }, { placeholder: '出来事', class: 'tl-title' })),
-            textInput(t.desc, (v) => { t.desc = v; touch(); }, { textarea: true, rows: 2, placeholder: '詳細・関係する人物など' }),
-            h('div', { class: 'tl-ages small', 'data-i': i }),
-            places.length ? h('label', { class: 'tl-place small' }, h('span', { class: 'muted' }, '場所'),
-              h('select', { class: 'input', 'aria-label': '出来事の場所', onchange: (ev) => { if (ev.target.value) t.place = ev.target.value; else delete t.place; touch(); } },
-                [h('option', { value: '' }, '（名前・詳細に出てくる地名）')].concat(places.map((e) => h('option', { value: e.id, selected: t.place === e.id }, e.name || '（名前なし）'))))) : null),
-          h('div', { class: 'tl-actions' },
-            h('button', { type: 'button', class: 'tl-now' + (t.now ? ' on' : ''), 'aria-pressed': String(!!t.now), title: t.now ? '物語の今（人物の年齢はこの時のもの）。もう一度押すと外します' : 'この出来事を「物語の今」にする（人物の設定の年齢を、この時の年齢として数えます）',
-              onclick: () => { const was = !!t.now; p.timeline.forEach((x) => { delete x.now; }); if (!was) t.now = true; touch(); render(); } }, '今'),
-            btn('', { icon: 'up', ghost: true, small: true, title: '上へ', onClick: () => { if (i > 0) { p.timeline.splice(i - 1, 0, p.timeline.splice(i, 1)[0]); touch(); render(); } } }),
-            btn('', { icon: 'down', ghost: true, small: true, title: '下へ', onClick: () => { if (i < p.timeline.length - 1) { p.timeline.splice(i + 1, 0, p.timeline.splice(i, 1)[0]); touch(); render(); } } }),
-            btn('', { icon: 'trash', ghost: true, small: true, title: 'この出来事を削除', onClick: () => {
-              const [old] = p.timeline.splice(i, 1);
-              touch(); render(); renderTabs();
-              if (old && (old.when || old.title || old.desc || old.place)) {
-                undoToast(`出来事「${old.title || old.when || '名前なし'}」を削除しました`, () => {
-                  // 戻すまでに、ほかの出来事を「今」にしていたら、そちらを残す
-                  if (old.now && p.timeline.some((x) => x.now)) delete old.now;
-                  p.timeline.splice(Math.min(i, p.timeline.length), 0, old);
-                  touch();
-                  if (list.isConnected) render();
-                  if (S) renderTabs();
-                });
-              }
-            } }))));
+    const setNow = (t, on) => { p.timeline.forEach((x) => { delete x.now; }); if (on) t.now = true; touch(); };
+    const placeSelect = (t) => h('select', { class: 'input', 'aria-label': '出来事の場所', onchange: (ev) => { if (ev.target.value) t.place = ev.target.value; else delete t.place; touch(); } },
+      [h('option', { value: '' }, '（名前・詳細に出てくる地名）')].concat(places.map((e) => h('option', { value: e.id, selected: t.place === e.id }, e.name || '（名前なし）'))));
+    /** そろっている（同じ時期の）、ほかの段の出来事 */
+    const matesOf = (a, t) => { const q = a.periods[TL.periodOf(a, t)]; const me = q && q.items.find((m) => m.t === t); return me && q.same ? q.items.filter((m) => m.r !== me.r) : []; };
+    const mateText = (m) => `${TL.rowName(rows, m.r)}「${eventName(m.t)}」`;
+
+    function remove(t) {
+      const i = p.timeline.indexOf(t);
+      if (i < 0) return;
+      p.timeline.splice(i, 1);
+      touch(); show(); renderTabs();
+      if (!(t.when || t.title || t.desc || t.place)) return;
+      undoToast(`出来事「${eventName(t)}」を削除しました`, () => {
+        // 戻すまでに、ほかの出来事を「今」にしていたら、そちらを残す
+        if (t.now && p.timeline.some((x) => x.now)) delete t.now;
+        p.timeline.splice(Math.min(i, p.timeline.length), 0, t);
+        touch();
+        if (box.isConnected) show();
+        if (S) renderTabs();
       });
-      if (!p.timeline.length) list.appendChild(h('p', { class: 'muted' }, 'まだ出来事がありません。'));
-      list.querySelectorAll('.tl-ages').forEach((el) => fillAges(el, +el.getAttribute('data-i')));
-    };
-    render();
+    }
+    /** 前へ（-1）・後ろへ（1）。動かせないときは、そのわけを返す */
+    function shift(t, dir) {
+      if (!inRows) {
+        const i = p.timeline.indexOf(t);
+        if (i + dir < 0 || i + dir >= p.timeline.length) return '';
+        p.timeline.splice(i, 1);
+        p.timeline.splice(i + dir, 0, t);
+        touch();
+        return '';
+      }
+      const r = TL.move(p.timeline, t, dir, rows, months());
+      if (r.stop === 'end') return dir < 0 ? 'いちばん前です' : 'いちばん後ろです';
+      if (r.stop) return `「${eventName(r.by)}」より${dir < 0 ? '前' : '後ろ'}へは動かせません。時期か「同じ時期」で、順番が決まっています`;
+      setOrder(r.list);
+      touch();
+      return '';
+    }
+
+    // ── 縦の一覧 ──
+    function listView() {
+      const list = h('div', { class: 'timeline' });
+      // 前の出来事との間（「15年後」など）。時期の欄を書き換えたら、その下の間も書き直す
+      const fillGap = (el, i) => {
+        clear(el);
+        const g = W && i > 0 ? TL.gapBefore(p.timeline, i, rows, months()) : null;
+        if (!g) return;
+        el.classList.toggle('tl-gap-back', g.back);
+        // 段に分けていると、すぐ上の出来事が別の段のことがある。そのときは、どの出来事から数えたかを書く
+        const text = !inRows || g.from === p.timeline[i - 1] ? g.text : `「${eventName(g.from)}」${/^同じ/.test(g.text) ? 'と' : 'から'}${g.text}`;
+        el.append(h('span', { class: 'tl-gap-line', 'aria-hidden': 'true' }), g.back ? `${text}（前の出来事より前の時期です。順番を確かめてください）` : text);
+      };
+      const fillMates = (el, a, t) => { const m = matesOf(a, t); clear(el); if (m.length) el.append(h('span', { class: 'muted' }, '同じ時期：'), m.map(mateText).join('・')); };
+      const refresh = () => {
+        list.querySelectorAll('.tl-gap').forEach((el) => fillGap(el, +el.getAttribute('data-gap')));
+        list.querySelectorAll('.tl-ages').forEach((el) => fillAges(el, p.timeline[+el.getAttribute('data-i')]));
+        if (inRows) { const a = TL.arrange(p.timeline, rows, months()); list.querySelectorAll('.tl-mates').forEach((el) => fillMates(el, a, p.timeline[+el.getAttribute('data-i')])); }
+      };
+      show = () => {
+        clear(list);
+        const step = (t, dir) => { const why = shift(t, dir); if (why) toast(why); show(); };
+        p.timeline.forEach((t, i) => {
+          if (i > 0) list.appendChild(h('div', { class: 'tl-gap small', 'data-gap': i }));
+          list.appendChild(h('div', { class: 'tl-item' },
+            h('div', { class: 'tl-dot' }),
+            h('div', { class: 'tl-fields' },
+              inRows ? h('label', { class: 'tl-place small' }, h('span', { class: 'muted' }, '段'),
+                h('select', { class: 'input tl-row-select', 'aria-label': '出来事の段', onchange: (ev) => { t.row = ev.target.value; settle(t); tidy(); touch(); show(); const el = list.querySelectorAll('.tl-row-select')[p.timeline.indexOf(t)]; if (el) el.focus(); } },
+                  rows.map((r, k) => h('option', { value: r.id, selected: TL.rowIndex(rows, t) === k }, TL.rowName(rows, k))))) : null,
+              h('div', { class: 'tl-row' },
+                textInput(t.when, (v) => { t.when = v; touch(); refresh(); }, { placeholder: '時期', class: 'tl-when' }),
+                textInput(t.title, (v) => { t.title = v; touch(); }, { placeholder: '出来事', class: 'tl-title' })),
+              textInput(t.desc, (v) => { t.desc = v; touch(); }, { textarea: true, rows: 2, placeholder: '詳細・関係する人物など' }),
+              h('div', { class: 'tl-ages small', 'data-i': i }),
+              inRows ? h('div', { class: 'tl-mates small', 'data-i': i }) : null,
+              places.length ? h('label', { class: 'tl-place small' }, h('span', { class: 'muted' }, '場所'), placeSelect(t)) : null),
+            h('div', { class: 'tl-actions' },
+              h('button', { type: 'button', class: 'tl-now' + (t.now ? ' on' : ''), 'aria-pressed': String(!!t.now), title: t.now ? '物語の今（人物の年齢はこの時のもの）。もう一度押すと外します' : 'この出来事を「物語の今」にする（人物の設定の年齢を、この時の年齢として数えます）',
+                onclick: () => { setNow(t, !t.now); show(); } }, '今'),
+              btn('', { icon: 'up', ghost: true, small: true, title: '上へ', onClick: () => step(t, -1) }),
+              btn('', { icon: 'down', ghost: true, small: true, title: '下へ', onClick: () => step(t, 1) }),
+              btn('', { icon: 'trash', ghost: true, small: true, title: 'この出来事を削除', onClick: () => remove(t) }))));
+        });
+        if (!p.timeline.length) list.appendChild(h('p', { class: 'muted' }, 'まだ出来事がありません。'));
+        refresh();
+      };
+      show();
+      return list;
+    }
+
+    // ── 段の表 ──
+    function rowsView() {
+      const wrap = h('div', { class: 'tlb', role: 'region', tabindex: '0', 'aria-label': '段に分けた年表。左から右へ、時間が進みます' });
+      const spots = new Map(); // 出来事 → 札
+      show = () => {
+        const left = wrap.scrollLeft;
+        clear(wrap); spots.clear();
+        const a = TL.arrange(p.timeline, rows, months());
+        const cols = a.units + TL.CARD;
+        const inner = h('div', { class: 'tlb-in', style: { '--cols': String(cols) } });
+        // そろっている時期の帯
+        a.periods.filter((q) => q.same).forEach((q) => inner.appendChild(h('div', { class: 'tlb-band', 'aria-hidden': 'true', style: { '--x': String(q.x), '--w': String(q.w) } }, h('span', null, '同じ時期'))));
+        inner.appendChild(h('div', { class: 'tlb-head', 'aria-hidden': 'true' }, h('div', { class: 'tlb-corner' })));
+        rows.forEach((r, k) => {
+          const name = TL.rowName(rows, k);
+          const line = h('ol', { class: 'tlb-line' });
+          a.periods.forEach((q) => q.items.filter((m) => m.r === k).forEach((m) => {
+            const { t } = m;
+            const g = TL.gapBefore(a.order, a.order.indexOf(t), rows, months());
+            const mates = q.same ? q.items.filter((o) => o.r !== k) : [];
+            const place = t.place && entryName(p, t.place);
+            const card = h('button', { type: 'button', class: 'tlb-card' + (t.now ? ' is-now' : ''), onclick: () => eventDialog(t) },
+              t.now ? h('span', { class: 'tlb-now' }, '物語の今') : null,
+              t.when ? h('span', { class: 'tlb-when' }, t.when) : null,
+              h('strong', { class: 'tlb-title' + (t.title ? '' : ' muted') }, t.title || '（名前なし）'),
+              place ? h('span', { class: 'tlb-place' }, icon('map', 12), place) : null,
+              t.desc ? h('span', { class: 'tlb-desc' }, t.desc) : null,
+              a.skipped.includes(t) ? h('span', { class: 'tlb-warn' }, icon('alert', 12), '「同じ時期」の順番が入れ違っています') : null,
+              g && g.back ? h('span', { class: 'tlb-warn' }, icon('alert', 12), `前の出来事より${g.text}です`) : null,
+              mates.length ? h('span', { class: 'visually-hidden' }, `（同じ時期：${mates.map(mateText).join('・')}）`) : null);
+            spots.set(t, card);
+            line.appendChild(h('li', { class: q.same ? 'is-same' : null, style: { gridColumn: `${m.x + 1} / span ${TL.CARD}` } }, g && !g.back ? h('span', { class: 'tlb-gap' }, g.text) : null, card));
+          }));
+          const first = !line.childElementCount;
+          line.appendChild(h('li', { class: 'tlb-more', style: { gridColumn: `${a.ends[k] + 1} / span ${TL.CARD}` } },
+            h('button', { type: 'button', class: 'tlb-add', title: `「${name}」に出来事を足す`, 'aria-label': `「${name}」に出来事を足す`, onclick: () => addEvent(r.id) }, icon('plus', 18), first ? '出来事を足す' : null)));
+          inner.appendChild(h('section', { class: 'tlb-row', 'aria-label': name },
+            h('button', { type: 'button', class: 'tlb-name', title: `段「${name}」の名前や順番を変える`, onclick: () => rowsDialog(k) }, h('span', null, name)), line));
+        });
+        wrap.appendChild(inner);
+        wrap.scrollLeft = left;
+      };
+      show();
+      // 表が画面に置かれてから、さっき見ていた所へ（置く前は動かせない）
+      requestAnimationFrame(() => {
+        if (tlSeen.id === p.id && !wrap.scrollLeft) wrap.scrollLeft = tlSeen.left;
+        wrap.addEventListener('scroll', () => { tlSeen = { id: p.id, left: wrap.scrollLeft }; }, { passive: true });
+      });
+      /** 札が見える所まで横に動かして、そこへ戻る（ダイアログを閉じたあとなど） */
+      const reveal = (t) => {
+        const card = spots.get(t); if (!card) { wrap.focus({ preventScroll: true }); return; }
+        const c = card.getBoundingClientRect(); const w = wrap.getBoundingClientRect(); const nameW = 48;
+        if (c.left < w.left + nameW || c.right > w.right) wrap.scrollLeft += c.left - w.left - nameW - Math.max(0, (w.width - nameW - c.width) / 2);
+        card.focus({ preventScroll: true });
+      };
+      return { el: wrap, reveal };
+    }
+    let board = null;
+
+    /** 出来事を足す。段の表では、書く画面を開く */
+    function addEvent(rowId, mate) {
+      const t = { id: UI.uid('t'), when: '', title: '', desc: '' };
+      if (!inRows) { p.timeline.push(t); touch(); show(); renderTabs(); return; }
+      t.row = rowId || (rows.find((r) => r.id === lastRow) || rows[0]).id;
+      lastRow = t.row;
+      p.timeline = TL.place(p.timeline.concat([t]), t, rows, months(), mate);
+      const linked = mate && TL.link(p.timeline, t, mate, rows, months(), UI.uid('ts'));
+      if (linked) setOrder(linked.list); else tidy();
+      touch(); show(); renderTabs();
+      if (board) eventDialog(t, true);
+      else { const at = box.querySelectorAll('.tl-when')[p.timeline.indexOf(t)]; if (at) at.focus(); }
+    }
+
+    /** 出来事を書く画面（書いたものは、そのまま保存される） */
+    function eventDialog(t, isNew) {
+      const body = h('div', { class: 'stack tl-dlg' });
+      const say = h('p', { class: 'small tl-say', role: 'status' });
+      const ages = h('div', { class: 'tl-ages small' });
+      const mateBox = h('div', { class: 'field tl-mates-box' });
+      const orderText = h('p', { class: 'small muted' });
+      let next = null; // 閉じたあとに続けて開く、足した出来事
+      const tell = (msg, bad) => { say.textContent = msg || ''; say.classList.toggle('error-text', !!bad); };
+      const chips = h('div', { class: 'chips', role: 'group', 'aria-label': '段' });
+      const drawChips = () => {
+        clear(chips);
+        rows.forEach((r, k) => {
+          const on = TL.rowIndex(rows, t) === k;
+          chips.appendChild(h('button', { type: 'button', class: 'chip' + (on ? ' active' : ''), 'aria-pressed': String(on), autofocus: on && !isNew, onclick: () => {
+            if (TL.rowIndex(rows, t) === k) return;
+            t.row = r.id; lastRow = r.id; settle(t); update(`「${TL.rowName(rows, k)}」の段へ移しました`); drawChips(); chips.children[k].focus();
+          } }, TL.rowName(rows, k)));
+        });
+      };
+      /** 書き換えたあと：並べ直して、後ろの表とこの画面の案内を描き直す */
+      const update = (msg, bad) => { tidy(); touch(); show(); renderTabs(); tell(msg, bad); drawInfo(); };
+      const drawInfo = () => {
+        fillAges(ages, t);
+        const a = TL.arrange(p.timeline, rows, months());
+        const at = TL.periodOf(a, t);
+        const mine = TL.rowIndex(rows, t);
+        // 順番
+        const near = (d) => { const q = a.periods[at + d]; return q ? '「' + eventName((q.items.find((m) => m.r === mine) || q.items[0]).t) + '」' : ''; };
+        const prev = near(-1); const nxt = near(1);
+        orderText.textContent = prev && nxt ? `いまは、${prev}のあと、${nxt}の前です。` : prev ? `いまは、${prev}のあと、いちばん後ろです。` : nxt ? `いまは、いちばん前です。次は${nxt}。` : 'ほかの出来事は、まだありません。';
+        // 同じ時期
+        clear(mateBox);
+        const mates = matesOf(a, t);
+        let crossed = null; // 「同じ時期」にしてあるのに、順番が入れ違っていて、そろっていない相手
+        mateBox.appendChild(h('span', { class: 'field-label' }, '同じ時期の出来事'));
+        rows.forEach((r, k) => {
+          if (k === mine) return;
+          const name = TL.rowName(rows, k);
+          const others = a.order.filter((x) => TL.rowIndex(rows, x) === k);
+          const linked = t.sync ? others.find((x) => x.sync === t.sync) : null;
+          const on = mates.some((m) => m.r === k);
+          if (linked && !on) crossed = linked;
+          const sel = others.length ? h('select', { class: 'input', 'data-row': k, 'aria-label': `「${name}」の、同じ時期の出来事`, onchange: (ev) => {
+            const mate = ev.target.value === '' ? null : others[+ev.target.value];
+            const res = TL.link(p.timeline, t, mate, rows, months(), UI.uid('ts'), k);
+            if (!res) update(`「${eventName(mate)}」とは、順番が入れ違うので、そろえられません。先に「前へ」「後ろへ」で順番を直してください`, true);
+            else {
+              setOrder(res.list);
+              const still = !mate && matesOf(TL.arrange(p.timeline, rows, months()), t).some((m) => m.r === k);
+              update(mate ? `「${eventName(mate)}」と同じ時期にしました${res.moved ? '（順番も合わせました）' : ''}` : `「同じ時期」を外しました${still ? '。時期の書き方が同じなので、そろったままです' : ''}`);
+            }
+            const again = mateBox.querySelector(`select[data-row="${k}"]`); if (again) again.focus();
+          } },
+          h('option', { value: '' }, linked ? '（同じ時期にしない）' : '（選んでいない）'),
+          others.map((x, i) => h('option', { value: String(i), selected: x === linked }, [x.when, eventName(x)].filter((v, n, all) => v && all.indexOf(v) === n).join('　')))) : null;
+          mateBox.appendChild(h('div', { class: 'tl-mate' }, h('span', { class: 'tl-mate-row' }, name), sel || h('span', { class: 'small muted' }, 'まだ出来事がありません')));
+          if (!on) mateBox.appendChild(h('div', null, btn(`「${name}」に、同じ時期の出来事を足す`, { icon: 'plus', small: true, onClick: () => { next = () => addEvent(r.id, t); close(); } })));
+        });
+        mateBox.appendChild(h('span', { class: 'field-hint' + (crossed ? ' error-text' : '') }, crossed
+          ? `「${eventName(crossed)}」とは、順番が入れ違っていて、そろっていません。「前へ」「後ろへ」で順番を直してください。`
+          : mates.length ? `いま、${mates.map(mateText).join('・')}と、縦にそろっています。`
+            : '選んだ出来事と、縦にそろえます。暦が違っていても、かまいません。時期の書き方が同じ（どちらも「王国暦312年 春」など）なら、選ばなくてもそろいます。'));
+      };
+      const when = textInput(t.when, (v) => { t.when = v; touch(); }, { placeholder: '例：王国暦312年 春／2026年4月／第3話の三日後' });
+      // 時期を書き終えたら、年の順の所へ動かす（年が読めないときは、動かさない）
+      // （すぐに描き直すと、欄の下の高さが変わり、続けて押したボタンからずれることがあるため、1つ後の処理にする）
+      when.addEventListener('change', () => setTimeout(() => {
+        if (!p.timeline.includes(t)) return;
+        const moved = settle(t, isNew);
+        update(moved && !isNew ? '時期の順の所へ動かしました' : '');
+      }, 0));
+      const title = textInput(t.title, (v) => { t.title = v; touch(); }, { placeholder: '例：星降りの夜' });
+      const desc = textInput(t.desc, (v) => { t.desc = v; touch(); }, { textarea: true, rows: 3, placeholder: '詳細・関係する人物など' });
+      const go = (dir) => { const why = shift(t, dir); update(why || (dir < 0 ? '1つ前へ動かしました' : '1つ後ろへ動かしました'), !!why); };
+      UI.append(body, [
+        h('div', { class: 'field' }, h('span', { class: 'field-label' }, '段'), chips),
+        UI.field('時期', when), UI.field('出来事', title), UI.field('詳細', desc),
+        places.length ? UI.field('場所', placeSelect(t)) : null,
+        ages,
+        mateBox,
+        h('div', { class: 'field' }, h('span', { class: 'field-label' }, '順番'),
+          h('div', { class: 'row wrap' }, btn('前へ', { icon: 'left', small: true, onClick: () => go(-1) }), btn('後ろへ', { icon: 'right', small: true, onClick: () => go(1) })), orderText),
+        h('div', { class: 'field' },
+          h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!t.now, onchange: (ev) => { setNow(t, ev.target.checked); show(); drawInfo(); } }), h('span', null, 'この出来事を「物語の今」にする')),
+          h('span', { class: 'field-hint' }, '人物の設定の年齢を、この時の年齢として数えます。')),
+        say,
+        h('p', { class: 'small muted' }, '書いたものは、そのまま保存されます。'),
+      ]);
+      lastRow = rows[TL.rowIndex(rows, t)].id;
+      drawChips(); drawInfo();
+      const close = closeDialog = UI.modal({
+        title: isNew ? '出来事を足す' : '出来事を書き直す', body,
+        onClose: () => {
+          closeDialog = null;
+          // 足したまま何も書かなかった出来事は、残さない
+          const empty = isNew && ![t.when, t.title, t.desc].some((v) => String(v || '').trim()) && !t.place;
+          if (empty) { const i = p.timeline.indexOf(t); if (i >= 0) p.timeline.splice(i, 1); touch(); renderTabs(); }
+          if (!alive() || !board) return;
+          show();
+          setTimeout(() => { if (next) next(); else if (board && !document.querySelector('.modal-overlay')) board.reveal(t); }, 0);
+        },
+        actions: [
+          isNew ? null : { label: 'この出来事を削除', danger: true, ghost: true, onClick: () => remove(t) },
+          { label: '閉じる', primary: true },
+        ].filter(Boolean),
+      });
+    }
+
+    /** 段を決める画面。はじめて分けるときと、あとで変えるときの両方で使う（「保存」を押すまでは変えない） */
+    function rowsDialog(focusAt) {
+      const old = inRows ? [] : p.timelineRowsOld || []; // 前に分けていた段（やめたときに残しておいたもの）
+      const start = inRows ? rows : old;
+      const draft = start.length ? start.map((r) => ({ id: r.id, name: r.name })) : ROW_EXAMPLES[0].names.map((name) => ({ id: UI.uid('tr'), name }));
+      const goesTo = new Map(); // 消した段の id → 出来事が移る段の id
+      const rowIdOf = (t) => (inRows ? rows[TL.rowIndex(rows, t)].id : t.row);
+      const count = (id) => p.timeline.filter((t) => rowIdOf(t) === id).length;
+      const loose = inRows ? 0 : p.timeline.filter((t) => !old.some((r) => r.id === t.row)).length; // 段の決まっていない出来事
+      const list = h('div', { class: 'stack tl-rows-list' });
+      const moved = h('div', { class: 'small tl-say', role: 'status' });
+      // はじめて分けるとき：いまある出来事を入れる段。年の書き方から、現代（西暦・元号）か、別の世界かを見当づける
+      const real = () => { const w = p.timeline.map((t) => W.parseWhen(t.when, months())).filter(Boolean); return !w.length || w.filter((x) => x.era ? /^(令和|平成|昭和|大正|明治|西暦)$/.test(x.era) : x.y >= 1800).length * 2 >= w.length; };
+      const guess = !old.length && loose && !real() ? 1 : 0;
+      let home = draft[guess].id;
+      const homeSel = h('select', { class: 'input', onchange: (ev) => { home = ev.target.value; } });
+      const nameOf = (r, k) => r.name.trim() || `段${k + 1}`;
+      const drawHome = () => { if (!loose) return; clear(homeSel); draft.forEach((r, k) => homeSel.appendChild(h('option', { value: r.id, selected: r.id === home }, nameOf(r, k)))); };
+      const drawMoved = () => {
+        clear(moved);
+        goesTo.forEach((to, from) => { const n = count(from); if (!n) return; const k = draft.findIndex((r) => r.id === to); moved.appendChild(h('p', null, `「${TL.rowName(start, start.findIndex((r) => r.id === from))}」の出来事${n}件は、「${nameOf(draft[k], k)}」の段に移ります（消えません）。`)); });
+      };
+      const draw = (at) => {
+        clear(list);
+        draft.forEach((r, k) => {
+          const input = textInput(r.name, (v) => { r.name = v; drawHome(); drawMoved(); }, { placeholder: '段の名前' });
+          input.setAttribute('aria-label', `上から${k + 1}つ目の段の名前`);
+          input.maxLength = 40;
+          const swap = (d) => { draft.splice(k + d, 0, draft.splice(k, 1)[0]); draw(k + d); };
+          const up = btn('', { icon: 'up', ghost: true, title: `「${nameOf(r, k)}」を上へ`, onClick: () => swap(-1) }); up.disabled = k === 0;
+          const down = btn('', { icon: 'down', ghost: true, title: `「${nameOf(r, k)}」を下へ`, onClick: () => swap(1) }); down.disabled = k === draft.length - 1;
+          const del = btn('', { icon: 'trash', ghost: true, title: `「${nameOf(r, k)}」の段をなくす`, onClick: () => {
+            draft.splice(k, 1);
+            const to = draft[Math.max(0, k - 1)].id;
+            goesTo.forEach((v, from) => { if (v === r.id) goesTo.set(from, to); });
+            if (start.some((x) => x.id === r.id)) goesTo.set(r.id, to);
+            if (home === r.id) home = to;
+            draw(Math.max(0, k - 1));
+          } });
+          del.disabled = draft.length < 2;
+          list.appendChild(h('div', { class: 'tl-rows-item' }, h('span', { class: 'tl-rows-no', 'aria-hidden': 'true' }, String(k + 1)), input, up, down, del));
+        });
+        drawHome(); drawMoved();
+        if (at != null && list.children[at]) { const i = list.children[at].querySelector('input'); if (!touchUI()) i.focus(); }
+      };
+      const examples = start.length ? null : h('div', { class: 'chips', role: 'group', 'aria-label': '段の名前の例' }, ROW_EXAMPLES.map((x) => h('button', { type: 'button', class: 'chip', onclick: () => { x.names.forEach((name, k) => { if (draft[k]) draft[k].name = name; else draft.push({ id: UI.uid('tr'), name }); }); home = draft[x.home == null ? guess : x.home].id; draw(); } }, x.names.join('・'))));
+      /** 段の変更を入れる（元に戻せる） */
+      const apply = (newRows, rowFor, msg) => {
+        const was = { rows: p.timelineRows, old: p.timelineRowsOld, order: p.timeline.slice(), row: new Map(p.timeline.map((t) => [t, t.row])) };
+        p.timeline.forEach((t) => { const id = rowFor(t); if (id) t.row = id; });
+        p.timelineRows = newRows;
+        p.timelineRowsOld = newRows.length ? [] : rows; // やめても、段の名前と、どの段の出来事だったかは残しておく
+        if (newRows.length) setOrder(TL.arrange(p.timeline, newRows, months()).order);
+        touch();
+        if (alive()) renderDetail();
+        undoToast(msg, () => {
+          const pane = document.querySelector('.tl-pane'); if (pane && pane.closeDialog) pane.closeDialog(); // 書く画面を開いたまま戻したら、先に閉じる
+          p.timelineRows = was.rows; p.timelineRowsOld = was.old;
+          was.row.forEach((id, t) => { if (id == null) delete t.row; else t.row = id; });
+          p.timeline = TL.restoreOrder(was.order, p.timeline);
+          touch();
+          if (alive()) renderDetail();
+        });
+      };
+      const save = () => {
+        const clean = draft.map((r, k) => ({ id: r.id, name: nameOf(r, k) }));
+        const rowFor = (t) => { const id = goesTo.get(rowIdOf(t)) || rowIdOf(t); return clean.some((r) => r.id === id) ? id : home; };
+        apply(clean, rowFor, inRows ? '段を変えました' : `年表を${clean.length}つの段に分けました`);
+      };
+      draw();
+      closeDialog = UI.modal({
+        title: inRows ? '段を編集' : '年表を段に分ける',
+        onClose: () => {
+          closeDialog = null;
+          // 押したボタンが画面ごと入れ替わったら、新しい画面の表（か、分けるボタン）へ
+          setTimeout(() => { if (!alive() || (document.activeElement && document.activeElement !== document.body)) return; const el = S.detail.querySelector('.tlb, .tl-tools .btn, .tl-split .btn'); if (el) el.focus({ preventScroll: true }); }, 0);
+        },
+        body: h('div', { class: 'stack tl-dlg' },
+          // 指で操作する端末では、名前の欄ではなく、この文から始める（開いただけでキーボードが出ないように）
+          h('p', { class: 'small tl-lead', tabindex: touchUI() ? '-1' : null, autofocus: touchUI() }, inRows ? '上から順に並びます。段をなくしても、出来事は消えません。'
+            : old.length ? '前に分けていた段です。出来事も、前の段に戻ります。' : '世界や時代ごとに、段を分けます。上から順に並びます。名前は、好きなものに変えられます。'),
+          examples ? h('div', { class: 'field' }, h('span', { class: 'field-label' }, '名前の例（押すと入ります）'), examples) : null,
+          list,
+          btn('段を足す', { icon: 'plus', small: true, onClick: () => { draft.push({ id: UI.uid('tr'), name: '' }); draw(); const i = list.lastElementChild.querySelector('input'); i.focus(); } }),
+          moved,
+          loose ? UI.field(`${old.length ? 'あとから足した' : 'いまある'}出来事（${loose}件）を入れる段`, homeSel, 'あとから、出来事ごとに変えられます。') : null),
+        actions: [
+          inRows ? { label: '段に分けるのをやめる', ghost: true, onClick: () => apply([], () => null, '段に分けるのをやめました。出来事は、1本の年表に並んでいます') } : { label: 'キャンセル', ghost: true },
+          { label: inRows ? '保存' : 'この段に分ける', primary: true, onClick: save },
+        ],
+      });
+      if (focusAt != null && !touchUI()) setTimeout(() => { const el = list.children[focusAt] && list.children[focusAt].querySelector('input'); if (el) { el.focus(); el.select(); } }, 40);
+    }
+
+    // ── 組み立て ──
+    tidy();
+    box.appendChild(h('h2', { class: 'pane-title' }, '年表'));
+    box.appendChild(h('p', { class: 'muted small' }, inRows
+      ? (asList ? '段に分けた年表を、縦の一覧で書きます。「段」で、どの世界の出来事かを選びます。' : `左から右へ、時間が進みます${touchUI() ? '（表は、指で横に動かせます）' : ''}。札を押すと、書き直せます。同じ時期の出来事は、段をまたいで縦にそろいます。`)
+      : '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。「今」の印を付けた出来事を物語の今として、ほかの出来事のときの人物の年齢を出します。'));
+    if (inRows) {
+      const view = (id, label, ic) => h('button', { type: 'button', class: 'chip' + ((id === 'list') === asList ? ' active' : ''), 'aria-pressed': String((id === 'list') === asList), onclick: () => { UI.lsSet(TL_VIEW, id); renderDetail(); } }, icon(ic, 14), label);
+      box.appendChild(h('div', { class: 'row wrap tl-tools' }, h('div', { class: 'chips', role: 'group', 'aria-label': '年表の見方' }, view('rows', '段で見る', 'rows'), view('list', '一覧で書く', 'list')),
+        btn('段を編集', { icon: 'pen', small: true, ghost: true, onClick: () => rowsDialog() })));
+    } else {
+      box.appendChild(h('div', { class: 'tl-split' }, btn('世界ごとの段に分ける', { icon: 'rows', small: true, onClick: () => rowsDialog() }),
+        h('span', { class: 'small muted' }, '例：異世界転生なら、上の段を現代、下の段を異世界にして、同じ時期の出来事を縦にそろえて見られます。')));
+    }
+    let body;
+    if (asList) body = listView(); else { board = rowsView(); body = board.el; }
     // 時期で並べ替え：「〇〇年」と読める出来事だけを、同じ暦どうしで年・月・日の順に。読めない出来事はその場所のまま
     const sortBtn = btn('時期の順に並べ替え', { icon: 'list', small: true, ghost: true, title: '「王国暦312年 春」のように年が書いてある出来事を、古い順に並べます（年の読めない出来事は動かしません）', onClick: () => {
-      const pw = parsed();
-      const idx = pw.map((w, i) => (w ? i : -1)).filter((i) => i >= 0);
-      if (idx.length < 2) { toast('年の書いてある出来事が2つ以上ないと並べ替えられません'); return; }
-      const eras = [];
-      idx.forEach((i) => { if (!eras.includes(pw[i].era)) eras.push(pw[i].era); });
-      const sorted = idx.slice().sort((a, b) => eras.indexOf(pw[a].era) - eras.indexOf(pw[b].era) || W.whenRank(pw[a]) - W.whenRank(pw[b]) || a - b);
-      if (sorted.every((v, k) => v === idx[k])) { toast('もう時期の順に並んでいます'); return; }
+      const { list, dated } = TL.sortByTime(p.timeline, rows, months());
+      if (!dated) { toast('年の書いてある出来事が2つ以上ないと並べ替えられません'); return; }
+      if (list.every((t, k) => t === p.timeline[k])) { toast('もう時期の順に並んでいます'); return; }
       const before = p.timeline.slice();
-      const items = sorted.map((i) => before[i]);
-      idx.forEach((pos, k) => { p.timeline[pos] = items[k]; });
+      setOrder(list);
+      tidy();
       touch();
-      render();
-      toast('時期の順に並べ替えました', 'success', { label: '元に戻す', onClick: () => { p.timeline = before; touch(); if (S && S.tab === 'timeline') { renderDetail(); } } });
+      show();
+      toast('時期の順に並べ替えました', 'success', { label: '元に戻す', onClick: () => { p.timeline = TL.restoreOrder(before, p.timeline); touch(); if (alive()) renderDetail(); } });
     } });
-    box.appendChild(h('div', { class: 'row wrap' }, sortBtn));
-    box.appendChild(list);
-    box.appendChild(btn('出来事を追加', { icon: 'plus', onClick: () => { p.timeline.push({ id: UI.uid('t'), when: '', title: '', desc: '' }); touch(); render(); renderTabs(); } }));
+    const addBtn = btn('出来事を追加', { icon: 'plus', onClick: () => addEvent() });
+    if (asList) {
+      box.appendChild(h('div', { class: 'row wrap' }, sortBtn));
+      box.appendChild(body);
+      box.appendChild(addBtn);
+    } else {
+      box.appendChild(body);
+      box.appendChild(h('div', { class: 'row wrap' }, addBtn, sortBtn));
+    }
     return box;
   }
 
@@ -2785,8 +3144,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         root.appendChild(sec);
       } else if (type === 'timeline') {
         if (!p.timeline.length) return;
-        root.appendChild(h('section', { class: 'book-section' }, h('h2', null, label),
-          h('table', { class: 'book-table' }, h('tbody', null, p.timeline.map((t) => h('tr', null, h('th', null, t.when || ''), h('td', null, h('strong', null, t.title || ''), t.place && entryName(p, t.place) ? h('span', { class: 'book-reading' }, '（' + entryName(p, t.place) + '）') : null, t.desc ? h('div', null, t.desc) : null)))))));
+        const rows = NS.Timeline.rowsOf(p);
+        const { periods } = timelineLayout(p);
+        const what = (t) => [h('strong', null, t.title || ''), t.place && entryName(p, t.place) ? h('span', { class: 'book-reading' }, '（' + entryName(p, t.place) + '）') : null, t.desc ? h('div', null, t.desc) : null];
+        const table = (list) => h('table', { class: 'book-table' }, h('tbody', null, list.map((t) => h('tr', null, h('th', null, t.when || ''), h('td', null, what(t))))));
+        const sec = h('section', { class: 'book-section' }, h('h2', null, label));
+        if (!rows.length) sec.appendChild(table(p.timeline));
+        else if (rows.length <= 4) {
+          // 段を横に並べた表：上から下へ時間が進み、同じ行が同じ時期
+          sec.appendChild(h('table', { class: 'book-table book-rows' },
+            h('thead', null, h('tr', null, rows.map((r, k) => h('th', { scope: 'col' }, NS.Timeline.rowName(rows, k))))),
+            h('tbody', null, periods.map((q) => h('tr', { class: q.same ? 'is-same' : null }, rows.map((r, k) => h('td', null, q.items.filter((m) => m.r === k).map((m) => h('div', { class: 'book-event' }, m.t.when ? h('div', { class: 'book-when' }, m.t.when) : null, what(m.t))))))))));
+        } else {
+          rows.forEach((r, k) => { const own = periods.reduce((all, q) => all.concat(q.items.filter((m) => m.r === k).map((m) => m.t)), []); if (own.length) sec.append(h('h3', null, NS.Timeline.rowName(rows, k)), table(own)); });
+        }
+        root.appendChild(sec);
       }
     });
     return root;

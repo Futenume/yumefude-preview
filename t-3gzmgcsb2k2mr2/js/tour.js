@@ -899,7 +899,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         { route: 'lore', params: () => ({}), prep: () => click(byText('.lore-tab', '出番表')), at: () => q('.cast-pane'), title: '出番表', text: 'だれが、どの話に何回出てくるかの表です。\n退場したあとに名前が出る話は、赤く示します。' },
         { route: 'lore', prep: () => click(byText('.lore-tab', '相関図')), at: () => q('.lore-detail'), title: '相関図', text: () => `人物どうしの関係を、図にします。\n人物を${touch() ? '指で動かして' : 'ドラッグして'}、配置を変えられます。PNG（画像）で保存もできます。` },
         { route: 'lore', prep: () => click(byText('.lore-tab', '世界観')), at: () => q('.lore-detail'), title: '世界観ルール', text: '舞台（日本・地球・別の惑星）・通貨・単位・暦・文明の水準・この世界にない言葉などを決める所です。\n決めておくと、次のような食い違いに気づけます。\n・本文の「円」「メートル」「月が二つ」など、舞台と合わない言葉\n・設定どうしの食い違い' },
-        { route: 'lore', prep: () => click(byText('.lore-tab', '年表')), at: () => q('.timeline') || q('.lore-detail'), title: '年表', text: '出来事を、時期の順に並べます。\n・「王国暦312年」のように年を書くと、出来事の間（「15年後」など）を自動で出します。\n・場所を選ぶと、地図にも印が立ちます。' },
+        { route: 'lore', prep: () => click(byText('.lore-tab', '年表')), at: () => q('.timeline') || q('.tlb') || q('.lore-detail'), title: '年表', text: '出来事を、時期の順に並べます。\n・「王国暦312年」のように年を書くと、出来事の間（「15年後」など）を自動で出します。\n・場所を選ぶと、地図にも印が立ちます。\n・「世界ごとの段に分ける」を押すと、上の段に現代、下の段に異世界、のように分けて見られます。' },
       ],
     },
     'tour-creature': {
@@ -2079,7 +2079,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     isActive: () => !!cur,
     /** テスト用：いまの手順（レッスン・番号・様子） */
     state: () => (cur ? { id: cur.id, i: cur.i, n: cur.L.steps.length, kind: cur.state, title: cur.step ? pick(cur.step.title, cur.ctx) : null } : null),
-    practiceId, isPractice,
+    practiceId, isPractice, openPractice,
     /** 説明の文：{{絵:名前}} をボタンの形に（js/tips.js でも使う）・印のない文・ことばの説明 */
     inline, plain, rich, WORDS, SCREENS,
   };
