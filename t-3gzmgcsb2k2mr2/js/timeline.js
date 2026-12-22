@@ -79,8 +79,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   // ───── 段の色と印（見た目だけ。並べ方には使わない） ─────
-  // 色の値は css/app.css の --tone-…。上から順に付けたとき、となりどうしの段が、色覚の違う人にも見分けやすい順にしてある（tests/timeline.test.js で確かめている）
-  const TONES = [['ai', '藍'], ['kaki', '柿'], ['asagi', '浅葱'], ['beni', '紅'], ['matsu', '松葉'], ['fuji', '藤'], ['yamabuki', '山吹'], ['sumi', '墨']];
+  // 色の値は css/app.css の --tone-…。長く見ても疲れにくいように、くすませた色だけ（鮮やかな赤と青を隣り合わせにしない）。上から順に付けたとき、となりどうしの段が、色覚の違う人にも見分けやすい順にしてある（tests/timeline.test.js で確かめている）
+  const TONES = [['ai', '藍鼠'], ['matsu', '抹茶'], ['fuji', '藤鼠'], ['kaki', '胡桃'], ['asagi', '青磁'], ['beni', '小豆'], ['yamabuki', 'からし'], ['sumi', '墨']];
   // [絵の名前, 呼び名, 段の名前にこの言葉があれば、はじめから付ける]。上にあるものほど先に見る
   const MARKS = [
     ['flame', '炎', /魔界|魔族|魔王|地獄|冥界|暗黒/], ['sun', '太陽', /天界|神界|天国|天上|神々|神話/], ['rocket', 'ロケット', /未来|宇宙|近未来/],
@@ -101,6 +101,19 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const hit = MARKS.find((m) => m[2].test(String(r.name || '')));
     return hit ? hit[0] : '';
   }
+
+  // ───── 段の表の大きさ（拡大・縮小） ─────
+  // 変えるのは、列の幅。小さくしても、出来事は1つも減らさない（同じ時期・同じ順番のまま、札の中身だけを減らす）。
+  // min … いちばん細い列（px。題は縦書き）、slim … これより細ければ縦書き、mid … これより細ければ、メモと場所は書かない、big … ふつうの何倍を超えたら字も大きくするか
+  const COL = { min: 40, slim: 84, mid: 112, big: 1.3, max: 2.2, step: 1.25 };
+  /** 列の幅（px）。base … ふつうの幅、z … 何倍か */
+  const colWidth = (base, z) => Math.min(base * COL.max, Math.max(COL.min, base * (z > 0 ? z : 1)));
+  /** その幅のときの、札の書き方 */
+  const colSize = (base, u) => (u < COL.slim ? 'slim' : u < COL.mid ? 'mid' : u > base * COL.big ? 'big' : 'usual');
+  /** cols 本の列が、全部 room（px）に入る大きさ（何倍か）。ふつうより大きくはしない。多すぎて入らないときは、いちばん小さく */
+  const fitZoom = (base, cols, room) => colWidth(base, Math.min(1, Math.floor(room / Math.max(1, cols)) / base)) / base;
+  /** 字の幅の見当（1 … 字の大きさ）。「16年後」→ 3.2 くらい */
+  const textEms = (s) => Array.from(String(s)).reduce((n, c) => n + (/[ -~]/.test(c) ? 0.6 : 1), 0);
 
   // ほかの出来事からの前後や、はっきりしない時期（「三日後」「翌年」「不明」など）。字が同じでも、同じ時期とは限らない
   const VAGUE = /後|前|翌|次の|その|あと|のち|やがて|しばらく|いつ|不明|未定|同じ|同日|当日|現在|今|昔|頃|ころ|ごろ|[?？]/;
@@ -576,5 +589,5 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** 並べ替えを元に戻す。そのあとで足した出来事は残し、消した出来事は戻さない */
   const restoreOrder = (before, now) => before.filter((t) => now.includes(t)).concat(now.filter((t) => !before.includes(t)));
 
-  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, paceFromTies, amount, spanText, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
+  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, paceFromTies, amount, spanText, COL, colWidth, colSize, fitZoom, textEms, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

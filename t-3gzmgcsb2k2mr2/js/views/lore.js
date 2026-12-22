@@ -1964,6 +1964,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // ・並んだ世界は、1つずつの段（レーン）にし、名前を段の頭に書く（vis-timeline の groups）
   // ・縦と横の両方で読む表は、表だけを横に動かせるようにし、まわりの文は画面の幅に収める（WCAG 2.2「1.4.10 リフロー」の解説）
   const TL_VIEW = 'tsuzuri.timelineView'; // 段に分けた年表の見方（この端末だけの好み）：'rows' … 段で見る、'list' … 一覧で書く
+  const TL_ZOOM = 'tsuzuri.timelineZoom'; // 段の表の大きさ（この端末だけの好み）：数 … ふつうの何倍か、'fit' … 全体が入る大きさ
   // 段の名前の例（はじめて分けるとき）。home … いまある出来事を入れる段（書いていなければ、年の書き方から見当づける）
   const ROW_EXAMPLES = [{ names: ['現代', '異世界'] }, { names: ['過去', '現在'], home: 1 }, { names: ['人間界', '魔界'], home: 0 }, { names: ['主人公', '敵'], home: 0 }];
   const eventName = (t) => String(t.title || t.when || '').trim() || '名前なし';
@@ -1974,6 +1975,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   };
   /** その段での時期（arrange の here）を、それだけで分かる言葉に：「王国暦296年ごろ」「「生まれ変わる」の約15日後」 */
   const thenOn = (o) => (!o ? '' : !o.from ? o.text : `「${eventName(o.from)}」${/^約/.test(o.text) ? 'の' : 'と'}${o.text}`);
+  /** 時期の字を、年・月・日の切れ目だけで折り返せるように分ける（「2026年4月」→ 2026年／4月、「王国暦312年 春」→ 王国暦／312年／春） */
+  const whenText = (s) => [].concat(...String(s).replace(/([0-9０-９][年月日])(?=.)/g, '$1\n').replace(/([^0-9０-９\n])(?=[0-9０-９])/g, '$1\n').split('\n').map((x, i) => (i ? [h('wbr'), x] : [x])));
   const calendarMonths = (p) => ((p.rules.calendar || {}).months || []).filter(Boolean);
   /** 段に分けた年表の並び（書き出し・印刷・画面で同じものを使う） */
   const timelineLayout = (p) => NS.Timeline.arrange(p.timeline, NS.Timeline.rowsOf(p), calendarMonths(p));
@@ -2133,17 +2136,29 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     // ・同じ時期の列は、上の見出しから全部の段を通る、色の付いた帯で囲む
     // ・段ごとに色を決め、名前の札・線・点・札の頭をその色にする。色だけに頼らず、名前は段の頭にいつも書く
     // ・印の意味は、別の凡例にまとめず、その場に書く（「古い」「新しい」「同じ時期」「16年後」）
-    // ・列の間は、時間の長さに合わせず、等しく空ける。前の出来事からどれだけたったかは、点の手前に「16年後 ▸」と書く
+    // ・列の間は、時間の長さに合わせず、等しく空ける。前の出来事からどれだけたったかは、前の点から次の点までの山形の矢印に、枠で囲んで書く
+    //   （点の手前に書くだけだと、上の段の「16年後」と下の段の「15年後」が、同じ列の時期のように見える）
     // ・画面に入りきらないときは、上に全体の小さな図を出し、いま見えている所を枠で示す
+    // ・大きさは、指2本でも、ボタンでも変えられる（WCAG 2.2「2.5.1 ポインタのジェスチャ」：2本指の操作には、1本でできる方法も用意する）。
+    //   小さくしても、見せる出来事は変えない（Microsoft の Semantic Zoom の指針：行き来しても、見せる範囲を変えない）
     function rowsView() {
       const wrap = h('div', { class: 'tlb', role: 'region', tabindex: '0', 'aria-label': '段に分けた年表。左から右へ、時間が進みます。縦にならぶ所は、どの段も同じころです' });
       const mini = h('div', { class: 'tlb-mini' }); // 全体の図。押した所・なぞった所へ、表を動かす（キーボードと読み上げでは、表そのものを使う）
       const guide = h('div', { class: 'tlb-guide' }); // 時間がまだそろっていない段があるときの案内
-      const el = h('div', { class: 'tlb-box' }, guide, h('div', { class: 'tlb-top', 'aria-hidden': 'true' }, h('span', null, '古い'), mini, h('span', null, '新しい')), wrap);
+      const zoomBtn = (label, body, onclick) => h('button', { type: 'button', class: 'tlb-zoom', title: label, 'aria-label': label, onclick }, body);
+      const outBtn = zoomBtn('年表を小さくする', icon('minus', 18), () => zoomBy(1 / TL.COL.step));
+      const allBtn = zoomBtn('全体が入る大きさにする', '全体', () => { if (allBtn.getAttribute('aria-disabled') === 'true') return; resize(allBtn.getAttribute('aria-pressed') === 'true' ? 1 : 'fit'); keepSize(); });
+      const inBtn = zoomBtn('年表を大きくする', icon('plus', 18), () => zoomBy(TL.COL.step));
+      const nav = h('div', { class: 'tlb-nav', 'aria-hidden': 'true' }, mini, h('div', { class: 'tlb-ends' }, h('span', null, '古い'), h('i'), h('span', null, '新しい')));
+      const el = h('div', { class: 'tlb-box' }, guide, h('div', { class: 'tlb-top' }, nav,
+        h('div', { class: 'tlb-zooms', role: 'group', 'aria-label': '年表の大きさ' }, outBtn, allBtn, inBtn)), wrap);
       const view = h('div', { class: 'tlb-mini-view' });
       const spots = new Map(); // 出来事 → 札
       let nameW = 44; // 段の名前の幅
       let span = 0; let max = 0; // 全体の図の枠が動ける幅と、表を横に動かせる幅（max が 0 … 入りきっている）
+      let size = UI.lsGet(TL_ZOOM, 1); // 'fit' か、ふつうの何倍か
+      let cols = 1; let u = 0; // 列の数と、いまの列の幅（px）
+      let hops = []; // 「16年後」の矢印 { el, n: またぐ列の数, text }
       /** 全体の図の枠を、いま見えている所に合わせる */
       const follow = () => { if (max) view.style.transform = `translateX(${((wrap.scrollLeft / max) * span).toFixed(1)}px)`; };
       const measure = () => {
@@ -2152,6 +2167,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         max = wrap.scrollWidth - wrap.clientWidth;
         if (max <= 4) max = 0;
         el.classList.toggle('fits', !max);
+        el.classList.toggle('none', !wrap.querySelector('.tlb-card')); // まだ出来事がないときは、大きさのボタンは出さない
         const w = Math.max(16, ((wrap.clientWidth - nameW) / all) * mini.clientWidth); // 出来事がとても多くても、つかめる幅を残す
         span = mini.clientWidth - w;
         view.style.width = w.toFixed(1) + 'px';
@@ -2164,14 +2180,16 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         clear(wrap); clear(mini); spots.clear();
         mini.style.setProperty('--rows', String(rows.length));
         const a = TL.arrange(p.timeline, rows, months());
-        const cols = a.units + TL.CARD;
+        cols = a.units + TL.CARD;
+        hops = [];
+        const xOf = new Map(); a.periods.forEach((q) => q.items.forEach((m) => xOf.set(m.t, m.x))); // 出来事 → 列
         const inner = h('div', { class: 'tlb-in' + (a.periods.some((q) => q.same) ? '' : ' no-band'), style: { '--cols': String(cols) } });
         const at = (x) => ({ '--x': String(x), '--cols': String(cols) });
         const lost = new Set(a.apart.map((o) => o.r)); // ほかの段と、時間がまだそろっていない段
         rows.forEach((r, k) => mini.appendChild(h('i', { class: 'tlb-mini-line tone-' + tones[k], style: { '--r': String((k + 0.5) / rows.length) } })));
         // 同じ時期の列：上の見出しから、全部の段を通る帯
         a.periods.filter((q) => q.same).forEach((q) => {
-          inner.appendChild(h('div', { class: 'tlb-band', 'aria-hidden': 'true', style: { '--x': String(q.x), '--w': String(q.w) } }, h('b', null, icon('link', 13), '同じ時期')));
+          inner.appendChild(h('div', { class: 'tlb-band', 'aria-hidden': 'true', style: { '--x': String(q.x), '--w': String(q.w) } }, h('b', null, icon('link', 13), h('span', null, '同じ時期'))));
           mini.appendChild(h('i', { class: 'tlb-mini-band', style: Object.assign(at(q.x), { '--w': String(q.w) }) }));
         });
         clear(guide);
@@ -2187,7 +2205,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
             const then = thenOf(a, t);
             const place = t.place && entryName(p, t.place);
             const card = h('button', { type: 'button', class: 'tlb-card' + (t.now ? ' is-now' : '') + (t.now || t.when ? ' has-flag' : ''), onclick: () => eventDialog(t) },
-              t.now || t.when ? h('span', { class: 'tlb-flag' }, t.now ? h('span', { class: 'tlb-now' }, '物語の今') : null, t.when ? h('span', { class: 'tlb-when' }, t.when) : null) : null,
+              t.now || t.when ? h('span', { class: 'tlb-flag' }, t.now ? h('span', { class: 'tlb-now' }, '物語の今') : null, t.when ? h('span', { class: 'tlb-when' }, whenText(t.when)) : null) : null,
               h('strong', { class: 'tlb-title' + (t.title ? '' : ' muted') }, t.title || '（名前なし）'),
               place ? h('span', { class: 'tlb-place' }, icon('map', 12), place) : null,
               t.desc ? h('span', { class: 'tlb-desc' }, t.desc) : null,
@@ -2195,44 +2213,129 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
               g && g.back ? h('span', { class: 'tlb-warn' }, icon('alert', 12), `前の出来事より${g.text}です`) : null,
               then.length ? h('span', { class: 'visually-hidden' }, `（${thenText(then)}）`) : null);
             spots.set(t, card);
-            line.appendChild(h('li', { class: (q.same ? 'is-same' : '') + (t.now ? ' has-now' : '') || null, style: { gridColumn: `${m.x + 1} / span ${TL.CARD}` } }, g && !g.back ? h('span', { class: 'tlb-gap' }, g.text) : null, card));
+            // 前の出来事の点から、この点までの矢印（読み上げでは、この出来事のはじめに読む）
+            const from = g && !g.back ? xOf.get(g.from) : null;
+            if (from != null && from < m.x) {
+              const [, much, after] = /^(.*?)(後?)$/.exec(g.text);
+              const hop = h('li', { class: 'tlb-hop', 'aria-hidden': 'true', style: { gridColumn: `${from + 1} / ${m.x + 1}` } }, h('b', { class: 'tlb-gap' }, much, after ? h('span', null, after) : null));
+              hops.push({ el: hop, n: m.x - from, much, after });
+              line.appendChild(hop);
+            }
+            line.appendChild(h('li', { class: 'tlb-at' + (q.same ? ' is-same' : '') + (t.now ? ' has-now' : ''), style: { gridColumn: `${m.x + 1} / span ${TL.CARD}` } }, g && !g.back ? h('span', { class: 'visually-hidden' }, g.text) : null, card));
             mini.appendChild(h('i', { class: 'tlb-mini-dot tone-' + tones[k] + (t.now ? ' now' : ''), style: Object.assign(at(m.x), { '--r': String((k + 0.5) / rows.length) }) }));
           }));
           const first = !line.childElementCount;
           // 札のないマス：ほかの段の出来事のとき、この段ではいつか
           const free = a.periods.filter((q) => q.items.every((m) => m.r !== k)).map((q) => ({ q, text: (a.here(k, q) || {}).text || '' }));
-          free.forEach(({ q, text }) => { if (text || !(lost.has(k) || q.items.every((m) => lost.has(m.r)))) line.appendChild(h('li', { class: 'tlb-here', 'aria-hidden': 'true', style: { gridColumn: `${q.x + 1} / span ${q.w}` } }, text ? h('span', null, text) : null)); });
-          line.appendChild(h('li', { class: 'tlb-more' + (free.some((o) => o.text && o.q.x === a.ends[k]) ? ' under' : ''), style: { gridColumn: `${a.ends[k] + 1} / span ${TL.CARD}` } },
-            h('button', { type: 'button', class: 'tlb-add', title: `「${name}」に出来事を足す`, 'aria-label': `「${name}」に出来事を足す`, onclick: () => addEvent(r.id) }, icon('plus', 18), first ? '出来事を足す' : null)));
+          const addBtn = h('button', { type: 'button', class: 'tlb-add', title: `「${name}」に出来事を足す`, 'aria-label': `「${name}」に出来事を足す`, onclick: () => addEvent(r.id) }, icon('plus', 18), first ? h('span', null, '出来事を足す') : null);
+          let put = false; // 「足す」の列に、薄い年もあるときは、同じマスの中で、年の下に置く（年が何行になっても、重ならない）
+          free.forEach(({ q, text }) => {
+            if (!text && (lost.has(k) || q.items.every((m) => lost.has(m.r)))) return;
+            const with1 = !!text && q.x === a.ends[k]; put = put || with1;
+            line.appendChild(h('li', { class: 'tlb-at tlb-here' + (with1 ? ' has-add' : ''), 'aria-hidden': with1 ? null : 'true', style: { gridColumn: `${q.x + 1} / span ${q.w}` } }, text ? h('span', { 'aria-hidden': with1 ? 'true' : null }, whenText(text)) : null, with1 ? addBtn : null));
+          });
+          if (!put) line.appendChild(h('li', { class: 'tlb-more', style: { gridColumn: `${a.ends[k] + 1} / span ${TL.CARD}` } }, addBtn));
           const mark = TL.markOf(r);
           const chars = Array.from(name); // 長い名前は、小さくして2列に。それでも入らなければ「…」（読み上げと吹き出しには、全部出す）
-          inner.appendChild(h('section', { class: 'tlb-row tone-' + tones[k], 'aria-label': name },
+          inner.appendChild(h('section', { class: 'tlb-row tone-' + tones[k] + (line.querySelector('.tlb-hop') ? ' has-hops' : ''), 'aria-label': name },
             h('button', { type: 'button', class: 'tlb-name' + (chars.length > 9 ? ' is-long' : ''), title: `段「${name}」の名前・色・順番を変える`, 'aria-label': chars.length > 24 ? name : null, onclick: () => rowsDialog(k) }, mark ? icon(mark, 18) : null, h('span', null, chars.length > 24 ? chars.slice(0, 23).join('') + '…' : name)),
             h('div', { class: 'tlb-lane' }, TL.paceOf(r) ? h('button', { type: 'button', class: 'tlb-pace', title: `「${name}」の時間の進み方を変える`, onclick: () => paceDialog(k) }, icon('hourglass', 13), h('span', null, paceText(rows, k))) : null, line)));
         });
         mini.appendChild(view);
         wrap.appendChild(inner);
+        u = 0; resize(size); // 列の数が変わったかもしれないので、幅を決め直す
         wrap.scrollLeft = left;
-        measure();
+        follow();
       };
+
+      // ── 大きさ ──
+      const baseWidth = () => (window.matchMedia && window.matchMedia('(max-width: 759px)').matches ? 138 : 200); // css の .tlb と同じ
+      const timeAt = (x) => (u ? (wrap.scrollLeft + x - nameW) / u : 0); // 表の左の端から x px の所にある、列の場所
+      /**
+       * 列の幅を決める。next … 'fit' か、ふつうの何倍か。
+       * hold … 画面の上で動かさない所 { x: 表の左の端から何 px か, time: そこに置いておく列の場所 }（無ければ、まん中）
+       */
+      const resize = (next, hold) => {
+        const base = baseWidth(); const was = u;
+        const x = hold ? hold.x : (wrap.clientWidth + nameW) / 2;
+        const time = hold && hold.time != null ? hold.time : timeAt(x);
+        const room = wrap.clientWidth - nameW - 8;
+        size = next === 'fit' ? 'fit' : TL.colWidth(base, next) / base;
+        const all = room > 0 ? TL.fitZoom(base, cols, room) : 1; // 全体が入る大きさ
+        u = base * (size !== 'fit' ? size : all);
+        if (Math.abs(u - was) > 0.01) {
+          const kind = TL.colSize(base, u);
+          el.style.setProperty('--u', u.toFixed(2) + 'px');
+          el.style.setProperty('--at', (kind === 'slim' ? 0.5 : 26 / u).toFixed(3)); // 点が、列のどこにあるか（全体の図で使う）
+          wrap.dataset.size = kind;
+          // 矢印の上に入りきらない「16年後」は「16年」に縮め、それでも入らなければ書かない（年は、札に書いてある）
+          const [font, pad] = { slim: [10.5, 10], mid: [11.5, 20], usual: [12, 22], big: [13.5, 22] }[kind];
+          hops.forEach((o) => {
+            const wide = (s) => TL.textEms(s) * font + pad > o.n * u - 6;
+            o.el.classList.toggle('short', wide(o.much + o.after));
+            o.el.classList.toggle('bare', wide(o.much));
+          });
+        }
+        if (was || hold) wrap.scrollLeft = time * u - (x - nameW);
+        measure();
+        const dim = (b, on) => b.setAttribute('aria-disabled', String(on));
+        dim(outBtn, u <= TL.COL.min + 0.01); dim(inBtn, u >= base * TL.COL.max - 0.01);
+        const whole = Math.abs(base * all - u) < 0.5; const usual = Math.abs(base - u) < 0.5; // 「全体」：いま、ちょうど全体が入る大きさなら、押した形。もう一度押すと、ふつうの大きさへ。ふつうの大きさで全部入るなら、することがない
+        dim(allBtn, whole && usual);
+        allBtn.setAttribute('aria-pressed', String(whole && !usual));
+      };
+      const keepSize = () => UI.lsSet(TL_ZOOM, size === 'fit' ? size : Math.round(size * 1000) / 1000);
+      const zoomBy = (k, hold) => { resize((u * k) / baseWidth(), hold); keepSize(); };
       show();
-      // 全体の図：枠の外を押すと、そこが真ん中に来る。枠をつかんだら、つかんだ所のまま動かす
+      // 指2本で、広げたり縮めたり（1本の指は、これまでどおり、横に動かす）。指と指のまん中にある時期が、指について動く
+      let pinch = null;
+      const spread = (ev) => { const [a, b] = ev.touches; return { d: Math.max(30, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)), x: (a.clientX + b.clientX) / 2 - wrap.getBoundingClientRect().left }; };
+      wrap.addEventListener('touchstart', (ev) => {
+        if (ev.touches.length !== 2) return;
+        ev.preventDefault(); // 画面そのものを拡大しない
+        const s = spread(ev);
+        pinch = { d: s.d, u, time: timeAt(s.x), now: s, frame: 0 };
+      }, { passive: false });
+      wrap.addEventListener('touchmove', (ev) => {
+        if (!pinch || ev.touches.length !== 2) return;
+        if (ev.cancelable) ev.preventDefault();
+        const q = pinch; q.now = spread(ev);
+        if (!q.frame) q.frame = requestAnimationFrame(() => { q.frame = 0; resize((q.u * q.now.d) / q.d / baseWidth(), { x: q.now.x, time: q.time }); });
+      }, { passive: false });
+      ['touchend', 'touchcancel'].forEach((n) => wrap.addEventListener(n, (ev) => { if (pinch && ev.touches.length < 2) { pinch = null; setTimeout(keepSize, 50); } }));
+      // パソコンでは、Ctrl（⌘）を押しながらホイール（タッチパッドの指2本も、これで届く）。表を選んでいるときは、＋ − 0 のキーでも
+      let keepLater = 0;
+      wrap.addEventListener('wheel', (ev) => {
+        if (!(ev.ctrlKey || ev.metaKey)) return;
+        ev.preventDefault();
+        const d = Math.max(-25, Math.min(25, ev.deltaY * (ev.deltaMode ? 20 : 1)));
+        resize((u * Math.exp(-d * 0.009)) / baseWidth(), { x: ev.clientX - wrap.getBoundingClientRect().left });
+        clearTimeout(keepLater); keepLater = setTimeout(keepSize, 300);
+      }, { passive: false });
+      wrap.addEventListener('keydown', (ev) => {
+        if (ev.target !== wrap || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        if (ev.key === '+' || ev.key === '=') zoomBy(TL.COL.step); else if (ev.key === '-') zoomBy(1 / TL.COL.step); else if (ev.key === '0') { resize(1); keepSize(); } else return;
+        ev.preventDefault();
+      });
+      // 全体の図：枠の外を押すと、そこが真ん中に来る。枠をつかんだら、つかんだ所のまま動かす（指でも押しやすいように、下の「古い → 新しい」の所も、図と同じに使える）
       let grab = null;
       const drag = (ev) => { wrap.scrollLeft = ((ev.clientX - grab - mini.getBoundingClientRect().left) / span) * max; };
-      mini.addEventListener('pointerdown', (ev) => {
+      nav.addEventListener('pointerdown', (ev) => {
         if (ev.button || !max) return;
         const v = view.getBoundingClientRect();
         grab = ev.clientX >= v.left && ev.clientX <= v.right ? ev.clientX - v.left : v.width / 2;
-        try { mini.setPointerCapture(ev.pointerId); } catch (e) { /* なし */ }
+        try { nav.setPointerCapture(ev.pointerId); } catch (e) { /* なし */ }
         ev.preventDefault(); drag(ev);
       });
-      mini.addEventListener('pointermove', (ev) => { if (grab != null) drag(ev); });
-      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((n) => mini.addEventListener(n, () => { grab = null; }));
-      if (window.ResizeObserver) new ResizeObserver(measure).observe(wrap);
+      nav.addEventListener('pointermove', (ev) => { if (grab != null) drag(ev); });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((n) => nav.addEventListener(n, () => { grab = null; }));
+      let seenW = 0; // 幅が変わったとき（向きを変えた・窓を広げた）は、大きさも決め直す
+      if (window.ResizeObserver) new ResizeObserver(() => { const w = wrap.clientWidth; if (w && w !== seenW) { const first = !seenW; seenW = w; if (!first) { requestAnimationFrame(() => resize(size)); return; } } measure(); }).observe(wrap);
       wrap.addEventListener('scroll', follow, { passive: true });
       // 表が画面に置かれてから、さっき見ていた所へ（置く前は動かせない）
       requestAnimationFrame(() => {
         measure();
+        resize(size);
         if (tlSeen.id === p.id && !wrap.scrollLeft) wrap.scrollLeft = tlSeen.left;
         else if (tlSeen.id !== p.id && max) {
           // はじめて開いたとき：最初の「同じ時期」の帯が、右の端で切れていたら、全部見える所まで動かす
@@ -2606,7 +2709,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       btn('段を編集', { icon: 'pen', small: true, ghost: true, title: '段の名前・色・順番を変える、段を足す・なくす', onClick: () => rowsDialog() }))));
     // 段の表は、スマホでは、最初の画面に2段とも入るように、上の説明を1行にして、使い方は表の下に書く
     const narrow = !!(window.matchMedia && window.matchMedia('(max-width: 759px)').matches);
-    const howTo = touchUI() ? '表は、指で横に動かせます。出来事を押すと、書き直せます。' : '出来事を押すと、書き直せます。';
+    const howTo = touchUI() ? '表は、指で横に動かせます。指2本で広げたり縮めたりすると、大きさが変わります。出来事を押すと、書き直せます。' : '出来事を押すと、書き直せます。';
     box.appendChild(h('p', { class: 'muted small' }, inRows
       ? (asList ? '段に分けた年表を、縦の一覧で書きます。「段」で、どの世界の出来事かを選びます。' : narrow ? '縦にならぶ所は、どの段も同じころです。' : `左から右へ、時間が進みます。縦にならぶ所は、どの段も同じころです。${howTo}`)
       : '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。「今」の印を付けた出来事を物語の今として、ほかの出来事のときの人物の年齢を出します。'));
