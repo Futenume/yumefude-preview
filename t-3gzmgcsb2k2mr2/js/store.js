@@ -485,6 +485,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         const row = { id, name: str(r.name) };
         if (typeof r.tone === 'string' && /^[a-z]{1,16}$/.test(r.tone)) row.tone = r.tone; // 色
         if (typeof r.mark === 'string' && /^[a-z]{0,16}$/.test(r.mark)) row.mark = r.mark; // 印（'' … 付けない）
+        if (r.pace && NS.Timeline.paceOf(r)) row.pace = { base: r.pace.base, baseUnit: r.pace.baseUnit, own: r.pace.own, ownUnit: r.pace.ownUnit }; // 時間の進み方（無ければ、ほかの段と同じ）
         return row;
       });
     });

@@ -51,6 +51,37 @@
       [other, '王国暦330年', '封印がゆるむ'],
     ].map(([row, when, title, desc, sync, nowAt]) => Object.assign({ id: UI.uid('t'), when, title, desc: desc || '', row }, sync ? { sync } : {}, nowAt ? { now: true } : {}));
   }
+  /** 時間の進み方が違う世界の、例の年表（現代の1日＝異世界の1年。図書室と王都で、2回つながる） */
+  function examplePace(p) {
+    const now = UI.uid('tr'); const other = UI.uid('tr'); const go = UI.uid('ts'); const back = UI.uid('ts');
+    p.timelineRows = [{ id: now, name: '現代' }, { id: other, name: '異世界', pace: { base: 1, baseUnit: 'd', own: 1, ownUnit: 'y' } }];
+    p.timeline = [
+      [other, '王国暦305年', '王女が生まれる'],
+      [now, '2026年7月20日', '図書室で光に包まれる', '夏休みの初日。', go],
+      [other, '王国暦312年', '王都の広場で目をさます', '言葉が、なぜか分かる。', go],
+      [now, '2026年7月23日', '家族が捜しはじめる'],
+      [other, '王国暦315年', '騎士見習いになる'],
+      [other, '王国暦319年', '王女の近衛騎士になる', '', '', true],
+      [now, '2026年7月30日', '図書室で見つかる', '10日しかたっていない。', back],
+      [other, '王国暦322年', '元の世界へ帰る', '10年がすぎていた。', back],
+    ].map(([row, when, title, desc, sync, nowAt]) => Object.assign({ id: UI.uid('t'), when, title, desc: desc || '', row }, sync ? { sync } : {}, nowAt ? { now: true } : {}));
+  }
+  /** 例を入れた、もう1冊の練習帳を開く（ふだんの練習帳には、手を付けない）。前に作っていれば、書き直したまま開く */
+  async function openPace() {
+    const KEY = 'tsuzuri.otameshiPace';
+    const id = UI.lsGet(KEY, null);
+    let p = id ? await Store.loadProject(id) : null;
+    const made = !p;
+    if (!p) {
+      p = Store.newProject('練習帳：時間の進み方が違う世界'); p.practice = true;
+      examplePace(p);
+      await Store.saveProject(p); UI.lsSet(KEY, p.id);
+    }
+    await App.openProject(p.id, 'lore');
+    App.navigate('lore', { tab: 'timeline' });
+    if (NS.Tips) NS.Tips.hide();
+    if (made) toast('例の年表を、別の練習帳に作りました。自由に書き直せます', 'info');
+  }
   // 今回の新しいところへ、すぐ行けるボタン（make.mjs の --try で選ぶ）
   const TRY = {
     feedback: ['「感想を送る」ボタンを見る', 'message', () => {
@@ -66,6 +97,7 @@
       if (NS.Tips) NS.Tips.hide();
       if (empty) toast('練習帳に、例の年表を入れました。自由に書き直せます', 'info');
     }],
+    pace: ['時間の進み方が違う世界の例を見る', 'clock', openPace],
     backup: ['練習帳のバックアップを書き出してみる', 'download', async () => {
       const p = await Tour.openPractice('write'); if (!p) return;
       if (NS.Tips) NS.Tips.hide();

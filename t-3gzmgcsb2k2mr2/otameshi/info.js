@@ -1,1 +1,1 @@
-window.OTAMESHI_INFO = Object.freeze({"label":"バックアップの説明（どこに入るか・どこにも送らないこと・見つけ方）|AI のキーの注意書き|年表の段の、色と印・時間の流れ・同じ時期の線","date":"2026-12-22","tries":["backup","aikey","timeline"],"version":"52ad0fdb65e5"});
+window.OTAMESHI_INFO = Object.freeze({"label":"年表：どの段も同じ時間の軸にそろえ、「同じ時期」を帯で囲みました|年表：段ごとに、時間の進み方を決められます（現代の1日＝異世界の1年 など）|バックアップの説明（どこに入るか・どこにも送らないこと・見つけ方）|AI のキーの注意書き","date":"2026-12-22","tries":["timeline","pace","backup","aikey"],"version":"7dc9e030ed37"});

@@ -78,6 +78,21 @@ async function main(browser, base, dev, name) {
     await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); Tsuzuri.App.navigate('home'); });
     await same('年表のボタンを押して、書き直した');
   }
+  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('pace'))) {
+    const n0 = await pv.evaluate(async () => ({ n: (await Tsuzuri.Store.listProjects()).length, id: Tsuzuri.Tour.practiceId() }));
+    const open = async () => {
+      await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: '時間の進み方が違う世界の例を見る' }).click();
+      await pv.waitForFunction(() => document.querySelectorAll('.tlb-card').length === 8, null, { timeout: 15000 });
+      return pv.evaluate(async () => ({ practice: Tsuzuri.Tour.isPractice(Tsuzuri.App.project), title: Tsuzuri.App.project.title, first: Tsuzuri.App.project.timeline[0].title, bands: document.querySelectorAll('.tlb-band').length, pace: [...document.querySelectorAll('.tlb-pace')].map((e) => e.textContent.trim()).join('／'), here: [...document.querySelectorAll('.tlb-here')].map((e) => e.textContent.trim()).filter(Boolean).length, n: (await Tsuzuri.Store.listProjects()).length, id: Tsuzuri.Tour.practiceId() }));
+    };
+    const a = await open();
+    assert(a.practice && a.bands === 3 && /「現代」の1日 ＝ この段の1年/.test(a.pace) && a.here > 0 && a.n === n0.n + 1 && a.id === n0.id, '「時間の進み方が違う世界の例を見る」で、別の練習帳に例の年表ができる（' + a.pace + '・ふだんの練習帳はそのまま）');
+    await pv.evaluate(async () => { Tsuzuri.App.project.timeline[0].title = '書き直した出来事'; Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
+    const b = await open();
+    assert(b.n === a.n && b.first === '書き直した出来事', 'もう一度押しても、同じ練習帳が、書き直したまま開く');
+    await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); Tsuzuri.App.navigate('home'); });
+    await same('時間の進み方の例を開いて、書き直した');
+  }
 
   if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('backup'))) {
     await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: 'バックアップを書き出してみる' }).click();
@@ -112,9 +127,10 @@ async function main(browser, base, dev, name) {
   const home = await pv.evaluate(() => ({ btns: [...document.querySelectorAll('.home-hero button')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()), note: document.querySelector('.otameshi-note').textContent, news: String(OTAMESHI_INFO.label).split('|').map((t) => t.trim()).filter(Boolean), cards: [...document.querySelectorAll('.project-card h3')].map((x) => x.textContent), badge: (() => { const b = document.querySelector('.otameshi-badge'); const r = b.getBoundingClientRect(); return r.top === 0 && r.height <= 16 && r.width > 40 && getComputedStyle(b).pointerEvents === 'none'; })() }));
   assert(home.btns.join() === '新しい作品,使い方を見る' && home.cards.every((t) => /練習帳/.test(t)), '作品の一覧に出るのは「' + home.btns.join('・') + '」と、練習帳だけ');
   await pv.evaluate(() => { const t = document.getElementById('toast'); if (t) t.textContent = ''; });
+  const had = await pv.evaluate(async () => (await Tsuzuri.Store.listProjects()).length);
   await pv.locator('.home-hero button', { hasText: '新しい作品' }).click();
   const press = await pv.evaluate(async () => ({ toast: (document.getElementById('toast') || {}).textContent || '', modal: !!document.querySelector('.modal'), n: (await Tsuzuri.Store.listProjects()).length }));
-  assert(SORRY.test(press.toast) && !press.modal && press.n === 1, '「新しい作品」を押すと、名前をたずねる前に、練習帳だけだと知らせる');
+  assert(SORRY.test(press.toast) && !press.modal && press.n === had, '「新しい作品」を押すと、名前をたずねる前に、練習帳だけだと知らせる');
   assert(/お試し版です/.test(home.note) && /いつもの夢筆にそのままあります/.test(home.note) && /このサイトのデータ/.test(home.note) && home.news.length && home.news.every((t) => home.note.includes(t)) && home.badge, 'お試し版だと分かる説明・今回の新しいところ・上の「お試し版」の札が出る（押す所はふさがない）');
 
   // ── わざと全部消そうとする
