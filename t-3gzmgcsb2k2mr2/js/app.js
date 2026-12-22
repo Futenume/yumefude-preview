@@ -1,0 +1,1250 @@
+if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+ * 夢筆 — アプリ本体（起動・画面切り替え・保存・設定・書き出し）
+ */
+(function (NS) {
+  'use strict';
+  const { h, icon, btn, toast, modal, clear, UI } = Object.assign({ UI: NS.UI }, NS.UI);
+  const Store = NS.Store;
+  NS.Views = NS.Views || {};
+
+  const DEFAULT_SETTINGS = {
+    theme: 'auto',
+    font: 'serif',
+    fontSize: 17,
+    lineHeight: 1.9,
+    rules: {},
+    consistency: {},
+    maxSentenceLength: 100,
+    maxCommas: 4,
+    endingRepeat: 3,
+    aiModel: 'claude-opus-5-5',
+    aiEffort: 'medium',
+    fullSpace: true,
+    keepAwake: true, // 書く画面では、画面を暗くしない（最後に触れてから 5 分まで。js/keepawake.js）
+    backupLock: true,
+    netDict: true,
+    immersive: true,
+    lockIdle: 15, // アプリのロック：使わない時間がこれだけ続いたら自動でロック（分。0 は自動ではロックしない）
+  };
+
+  const ROUTES = [
+    { id: 'home', label: '作品', icon: 'home' },
+    { id: 'write', label: '執筆', icon: 'pen' },
+    { id: 'lore', label: '設定資料', icon: 'users' },
+    { id: 'ideas', label: 'アイデア', icon: 'bulb' },
+    { id: 'plot', label: 'プロット', icon: 'columns' },
+    { id: 'map', label: '地図', icon: 'map' },
+  ];
+
+  const App = {
+    project: null,
+    settings: Object.assign({}, DEFAULT_SETTINGS, UI.lsGet('tsuzuri.settings', {})),
+    route: null,
+    params: {},
+    current: null,
+    saveState: 'saved',
+  };
+
+  // ───── 設定 ─────
+  App.saveSettings = function () {
+    UI.lsSet('tsuzuri.settings', App.settings);
+    App.applySettings();
+  };
+  App.applySettings = function () {
+    const root = document.documentElement;
+    // 色（data-theme）と、上の帯の色（theme-color）をそろえて替える
+    if (NS.Boot) NS.Boot.applyTheme(App.settings.theme);
+    else if (App.settings.theme === 'auto') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', App.settings.theme);
+    root.style.setProperty('--editor-font', App.settings.font === 'sans' ? 'var(--font-sans)' : 'var(--font-serif)');
+    root.style.setProperty('--editor-size', App.settings.fontSize + 'px');
+    root.style.setProperty('--editor-lh', String(App.settings.lineHeight));
+  };
+
+  // ───── 文章を書く欄：スペースキーで全角の空白 ─────
+  // 和文では、段落頭の字下げや文中の「！」「？」の後の空白は全角（　）にするのが基本（W3C「日本語組版処理の要件」）。
+  // ところが日本語入力をオフにしているときや、スマホの多くのキーボードでは半角の空白が入る。
+  // そこで、文章を書く欄（複数行の欄）では、キーで打った半角の空白を全角に置き換える。
+  //  ・英数字のすぐ後（New York・Mr. Smith）は欧文の語の区切りなので半角のまま
+  //  ・Shift＋スペースは、いつでも半角
+  //  ・変換中（未確定の文字があるとき）のスペースは変換キーなので触らない（InputEvent.isComposing）
+  //  ・貼り付けた文や、置換・添削の直しでアプリが入れる文字は変えない（添削の「和文中の半角スペース」で知らせる）
+  // beforeinput を止めて insertText で入れ直すので、Ctrl+Z の「元に戻す」は1回で戻る。
+  const FULL_SPACE = '　';
+  App.fullSpaceTarget = (el) => !!el && el.tagName === 'TEXTAREA' && !el.readOnly && !el.disabled && !el.hasAttribute('data-halfspace');
+  App.wantsHalfSpace = (text, pos) => /[A-Za-z0-9][.,;:!?'")\]]?$/.test(String(text).slice(Math.max(0, pos - 2), pos));
+  let spaceWithShift = false;
+  const isSpaceKey = (e) => e.key === ' ' || e.code === 'Space';
+  function installFullSpace() {
+    document.addEventListener('keydown', (e) => { spaceWithShift = isSpaceKey(e) && e.shiftKey; }, true);
+    document.addEventListener('keyup', (e) => { if (isSpaceKey(e) || e.key === 'Shift') spaceWithShift = false; }, true);
+    document.addEventListener('beforeinput', (e) => {
+      if (e.inputType !== 'insertText' || e.data !== ' ' || e.isComposing || !e.cancelable) return;
+      if (App.settings.fullSpace === false || spaceWithShift || App.programmaticInput > 0) return;
+      const ta = e.target;
+      if (!App.fullSpaceTarget(ta) || App.wantsHalfSpace(ta.value, ta.selectionStart)) return;
+      e.preventDefault();
+      const before = ta.value;
+      let ok = false;
+      try { ok = document.execCommand('insertText', false, FULL_SPACE); } catch (err) { ok = false; }
+      if (!ok || ta.value === before) {
+        ta.setRangeText(FULL_SPACE, ta.selectionStart, ta.selectionEnd, 'end');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }, true);
+  }
+
+  // ───── 保存 ─────
+  // 同じ作品を別のタブでも開いているとき、黙って上書きし合わないよう知らせ合う
+  const TAB_ID = Math.random().toString(36).slice(2);
+  let editVersion = 0;
+  const doSave = async () => {
+    if (!App.project) return;
+    if (App.conflict) { App.setSaveState('conflict'); return; }
+    const version = editVersion;
+    App.setSaveState('saving');
+    try {
+      updateLog(App.project);
+      await Store.saveProject(App.project);
+      if (NS.AutoBackup) NS.AutoBackup.onSaved(App.project);
+      UI.lsSet('tsuzuri.current', App.project.id);
+      UI.lsSet('tsuzuri.saved', { id: App.project.id, tab: TAB_ID, at: App.project.updatedAt });
+      // 保存中に書き足された分があれば、まだ「編集中」のまま（このあと続けて保存される）
+      App.setSaveState(version === editVersion ? 'saved' : 'dirty');
+    } catch (e) {
+      // アプリのロック中（ほかのタブでロックをかけた など）：書きかけは残しておき、ロックを外したら保存する（js/lock.js）
+      if (e && e.code === 'LOCKED') { App.setSaveState('dirty'); return; }
+      console.error(e);
+      App.setSaveState('error');
+      // 容量が足りないときは、何をすればよいかを伝える（大きな画像が原因になりやすい）
+      const full = e && (e.name === 'QuotaExceededError' || /quota|容量/i.test(String(e.message || '')));
+      toast(full ? '保存の容量が足りません。生物の絵など大きな画像を外すか、バックアップを書き出してから使っていない作品をごみ箱から消してください' : '保存できませんでした：' + (e && e.message ? e.message : e), 'error');
+    }
+  };
+  const saveDebounced = UI.debounce(doSave, 700);
+  App.touch = function () {
+    editVersion++;
+    App.setSaveState(App.conflict ? 'conflict' : 'dirty');
+    saveDebounced();
+  };
+
+  function onOtherTabSaved(info) {
+    if (!info || info.tab === TAB_ID || !App.project || info.id !== App.project.id) return;
+    if (App.conflict) return;
+    App.conflict = true;
+    App.setSaveState('conflict');
+    showConflict();
+  }
+
+  function showConflict() {
+    let bar = document.getElementById('conflict-bar');
+    if (bar) bar.remove();
+    bar = h('div', { id: 'conflict-bar', class: 'conflict-bar', role: 'alert' },
+      h('span', null, 'この作品は別のタブ（またはウィンドウ）で更新されました。このタブの自動保存を止めています。'),
+      btn('最新の内容を読み込む', { small: true, primary: true, onClick: async () => {
+        const id = App.project.id;
+        const p = await Store.loadProject(id);
+        if (!p) { toast('作品が見つかりません', 'error'); return; }
+        // 先に今の画面を閉じる（閉じるときの書き戻しは、保存停止中なので保存されない）
+        if (App.current && App.current.unmount) { try { App.current.unmount(); } catch (e) { console.error(e); } }
+        App.current = null;
+        saveDebounced.cancel();
+        App.conflict = false;
+        bar.remove();
+        {
+          App.project = p;
+          editVersion++;
+          App.setSaveState('saved');
+          const r = parseHash();
+          render(r.route, r.params);
+          toast('最新の内容を読み込みました');
+        }
+      } }),
+      btn('このタブの内容で上書きする', { small: true, ghost: true, onClick: async () => {
+        App.conflict = false;
+        bar.remove();
+        await App.saveNow();
+        toast('このタブの内容で保存しました');
+      } }));
+    document.body.appendChild(bar);
+  }
+  App.saveNow = async function () {
+    saveDebounced.cancel();
+    await doSave();
+  };
+  App.setSaveState = function (s) {
+    App.saveState = s;
+    const el = document.getElementById('save-state');
+    if (!el) return;
+    // 打つたびに呼ばれるので、変わったときだけ書き換える（同じ文字でも書き換えると、画面の上の段を組み直す）
+    const label = { saved: '保存済み', saving: '保存中…', dirty: '編集中', error: '保存エラー', conflict: '保存を停止中' }[s] || '';
+    if (el.dataset.state !== s) el.dataset.state = s;
+    if (el.textContent !== label) el.textContent = label;
+  };
+
+  function updateLog(p) {
+    const total = Store.totalChars(p);
+    const d = UI.today();
+    if (!p.log[d]) {
+      const keys = Object.keys(p.log).sort();
+      const prev = keys.length ? p.log[keys[keys.length - 1]].last : total;
+      p.log[d] = { start: prev, last: total };
+    } else {
+      p.log[d].last = total;
+    }
+    const keys = Object.keys(p.log).sort();
+    while (keys.length > 120) delete p.log[keys.shift()];
+  }
+
+  App.todayWritten = function () {
+    const p = App.project;
+    if (!p) return 0;
+    const d = p.log[UI.today()];
+    if (!d) return 0;
+    return Math.max(0, d.last - d.start);
+  };
+
+  /**
+   * 締め切りまでのペース。goal：{ total, deadline: 'YYYY-MM-DD' }、written：今の字数、log：日ごとの記録（なくてもよい）
+   * 戻り値：{ daysLeft, remaining, perDay, recent（最近7日の1日平均）, etaDays, late, done } か null（締め切りなし）
+   */
+  App.pace = function (goal, written, log) {
+    if (!goal || !/^\d{4}-\d{2}-\d{2}$/.test(goal.deadline || '')) return null;
+    const day = (s) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+    const daysLeft = day(goal.deadline) - day(UI.today()) + 1; // 今日も数える
+    const remaining = Math.max(0, (goal.total || 0) - (written || 0));
+    let recent = null;
+    if (log) {
+      let sum = 0;
+      const t = day(UI.today());
+      Object.keys(log).forEach((k) => { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && t - day(k) < 7 && t - day(k) >= 0) sum += Math.max(0, (log[k].last || 0) - (log[k].start || 0)); });
+      recent = Math.round(sum / 7);
+    }
+    return {
+      deadline: goal.deadline, daysLeft, remaining, done: remaining <= 0, late: daysLeft <= 0 && remaining > 0,
+      perDay: daysLeft > 0 ? Math.ceil(remaining / daysLeft) : remaining,
+      recent, etaDays: recent ? Math.ceil(remaining / recent) : null,
+    };
+  };
+  /** ペースの文（統計・作品一覧で使う） */
+  App.paceText = function (pc) {
+    if (!pc) return '';
+    const [, mm, dd] = pc.deadline.split('-').map(Number);
+    const when = `${mm}月${dd}日`;
+    if (pc.done) return `締め切り（${when}）までに、目標の字数に届いています`;
+    if (pc.late) return `締め切り（${when}）を過ぎています。残り${UI.fmtNum(pc.remaining)}字`;
+    let t = `締め切り（${when}）まであと${pc.daysLeft}日。残り${UI.fmtNum(pc.remaining)}字は、1日${UI.fmtNum(pc.perDay)}字で間に合います`;
+    if (pc.recent != null) {
+      if (pc.recent <= 0) t += '。最近7日はまだ書いていません';
+      else t += `。最近7日の平均は1日${UI.fmtNum(pc.recent)}字${pc.etaDays > pc.daysLeft ? `（このままだと約${pc.etaDays}日かかります）` : '（このままで間に合います）'}`;
+    }
+    return t;
+  };
+
+  // ───── 作品の切り替え ─────
+  App.openProject = async function (id, route) {
+    if (App.conflict) {
+      if (!(await UI.confirm('別のタブで更新されたため、このタブの変更は保存されていません。このタブの変更を破棄して開きますか？', { danger: true, okLabel: '破棄して開く' }))) return;
+      App.conflict = false;
+      const bar = document.getElementById('conflict-bar');
+      if (bar) bar.remove();
+    }
+    if (App.project && App.saveState !== 'saved') await App.saveNow();
+    const p = await Store.loadProject(id);
+    if (!p) { toast('作品が見つかりません', 'error'); return; }
+    App.project = p;
+    UI.lsSet('tsuzuri.current', p.id);
+    renderChrome();
+    App.navigate(route || 'write');
+  };
+
+  App.createProject = async function (title) {
+    const p = Store.newProject(title);
+    await Store.saveProject(p);
+    await App.openProject(p.id, 'write');
+  };
+
+  /** 作品をごみ箱へ移す（確かめるのは呼ぶ側）。開いている作品なら、保存してから閉じる。30日間は戻せる */
+  App.trashProject = async function (id) {
+    const meta = (await Store.listProjects()).find((m) => m.id === id);
+    const title = (meta && meta.title) || (App.project && App.project.id === id ? App.project.title : '');
+    if (App.project && App.project.id === id) {
+      if (App.saveState !== 'saved') await App.saveNow();
+      App.project = null;
+      renderChrome();
+    }
+    await Store.deleteProject(id);
+    if (App.route === 'home') render('home', {}); else if (!App.project) App.navigate('home');
+    toast(`「${title}」をごみ箱に移しました`, null, { label: '元に戻す', onClick: async () => { await Store.restoreProject(id); if (App.route === 'home') render('home', {}); toast('元に戻しました'); } });
+  };
+
+  // ───── ルーティング ─────
+  App.navigate = function (route, params) {
+    const hash = '#/' + route + (params && params.id ? '/' + encodeURIComponent(params.id) : '');
+    if (location.hash !== hash) {
+      try { history.pushState(null, '', hash); } catch (e) { /* サンドボックスなどで使えない環境 */ }
+    }
+    render(route, params || {});
+  };
+
+  function parseHash() {
+    const m = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?/);
+    return m ? { route: m[1], params: m[2] ? { id: decodeURIComponent(m[2]) } : {} } : { route: 'home', params: {} };
+  }
+
+  function render(route, params) {
+    if (!App.project && route !== 'home') route = 'home';
+    if (App.current && App.current.unmount) {
+      try { App.current.unmount(); } catch (e) { console.error(e); }
+    }
+    App.route = route;
+    App.params = params;
+    const view = document.getElementById('view');
+    clear(view);
+    view.className = 'view view-' + route;
+    document.querySelectorAll('.nav-item').forEach((a) => {
+      a.classList.toggle('active', a.dataset.route === route);
+      a.toggleAttribute('aria-current', a.dataset.route === route);
+    });
+    document.querySelectorAll('.nav-item[data-needs-project]').forEach((a) => {
+      a.classList.toggle('disabled', !App.project);
+    });
+    const r = ROUTES.find((x) => x.id === route);
+    document.getElementById('view-title').textContent = r ? r.label : '';
+    const V = route === 'home' ? Home : NS.Views[route];
+    App.current = V || null;
+    // 画面の用意（作品一覧のように読み込みを待つものもある）が済むまでの Promise を返す。
+    // 用意が済んだら、画面が替わったことを知らせる（その場のヒント：js/tips.js）
+    const ready = V && V.mount ? V.mount(view, params) : undefined;
+    const tell = () => { if (App.route === route) { try { window.dispatchEvent(new CustomEvent('tsuzuri:route', { detail: { route } })); } catch (e) { /* 古いブラウザ */ } } };
+    if (ready && typeof ready.then === 'function') ready.then(tell, tell); else setTimeout(tell, 0);
+    return ready;
+  }
+
+  // ───── 画面の枠（サイドバー・上部バー） ─────
+  function renderChrome() {
+    const nav = document.getElementById('sidebar');
+    clear(nav);
+    nav.appendChild(h('div', { class: 'brand', title: '夢筆（ゆめふで）— 小説執筆スタジオ' },
+      h('img', { class: 'brand-mark', src: 'icons/icon-small.png', width: 38, height: 38, alt: '' }), h('span', { class: 'brand-name' }, '夢筆')));
+    ROUTES.forEach((r) => {
+      nav.appendChild(h('a', {
+        href: '#/' + r.id, class: 'nav-item', dataset: { route: r.id, needsProject: r.id === 'home' ? undefined : '1' },
+        onclick: (e) => {
+          e.preventDefault();
+          if (r.id !== 'home' && !App.project) { toast('先に作品を選んでください'); return; }
+          App.navigate(r.id);
+        },
+      }, icon(r.icon, 20), h('span', null, r.label)));
+    });
+    nav.appendChild(h('div', { class: 'nav-spacer' }));
+    nav.appendChild(h('a', {
+      href: '#', class: 'nav-item nav-help', title: '使い方（実際に操作しながら覚える体験レッスンと、よくある質問）', onclick: (e) => { e.preventDefault(); if (NS.Tour) NS.Tour.menu(); },
+    }, icon('info', 20), h('span', null, '使い方')));
+    // アプリのロックをかけているときは、すぐにロックできるように（スマートフォンでは、作品の一覧と設定から）
+    if (Store.vault && Store.vault.on && NS.Lock) {
+      const login = !!Store.vault.login;
+      nav.appendChild(h('a', {
+        href: '#', class: 'nav-item nav-lock', title: login ? '今すぐログアウトする（次に開くときに、メールアドレスとパスワードでログインします）' : '今すぐロックする（次に開くときにパスワードを聞きます）', onclick: (e) => { e.preventDefault(); NS.Lock.lockNow('manual'); },
+      }, icon('lock', 20), h('span', null, login ? 'ログアウト' : 'ロック')));
+    }
+    nav.appendChild(h('a', {
+      href: '#', class: 'nav-item nav-settings', onclick: (e) => { e.preventDefault(); App.openSettings(); },
+    }, icon('sliders', 20), h('span', null, '設定')));
+
+    const titleEl = document.getElementById('project-title');
+    clear(titleEl);
+    if (App.project) {
+      titleEl.appendChild(h('button', {
+        type: 'button', class: 'project-title-btn', title: '作品名を変更',
+        onclick: async () => {
+          const v = await UI.prompt('作品名', App.project.title);
+          if (v != null && v.trim()) { App.project.title = v.trim(); App.touch(); renderChrome(); }
+        },
+      }, App.project.title));
+    } else {
+      titleEl.appendChild(h('span', { class: 'muted' }, '作品を選んでください'));
+    }
+    const actions = document.getElementById('top-actions');
+    clear(actions);
+    actions.appendChild(h('span', { id: 'save-state', class: 'save-state', dataset: { state: App.saveState } }, App.project ? '保存済み' : ''));
+    actions.appendChild(btn('', { icon: 'dict', ghost: true, title: '辞書で調べる', onClick: () => {
+      if (App.route === 'write' && NS.Views.write.openDict) NS.Views.write.openDict();
+      else NS.Dict.openModal('');
+    } }));
+    if (App.project) {
+      actions.appendChild(btn('', { icon: 'book2', ghost: true, title: 'プレビュー（読者の見え方で読む）', onClick: () => {
+        const c = App.currentChapter();
+        NS.Preview.open({ chapterId: App.route === 'write' && c ? c.id : (App.project.lastChapterId || null) });
+      } }));
+      actions.appendChild(btn('', { icon: 'trophy', ghost: true, title: '作品を採点する（面白さ・奇抜さ・売れるか）', class: 'score-btn', onClick: () => { if (NS.ScoreView) NS.ScoreView.open(); } }));
+      const exportBtn = btn('', { icon: 'download', ghost: true, title: '書き出し・バックアップ' });
+      exportBtn.addEventListener('click', () => UI.menu(exportBtn, [
+        { label: '表示中の話をテキストで書き出す', icon: 'file', onClick: () => App.exportChapterTxt() },
+        { label: '全話をテキストで書き出す', icon: 'book', onClick: () => App.exportAllTxt() },
+        { label: '投稿サイト用に書き出す（なろう・カクヨム・アルファポリス・pixiv）', icon: 'upload', onClick: () => NS.PublishDialog.open({ chapterId: (App.currentChapter() || {}).id }) },
+        { label: '電子書籍（EPUB）で書き出す', icon: 'book2', onClick: () => NS.PublishDialog.openEpub({ chapterId: (App.currentChapter() || {}).id }) },
+        { label: 'Word（.docx）で書き出す（応募書式）', icon: 'file', onClick: () => NS.PublishDialog.openDocx({ chapterId: (App.currentChapter() || {}).id }) },
+        { label: '原稿用紙・応募書式で印刷（PDF）', icon: 'printer', onClick: () => NS.Manuscript.open() },
+        { label: '設定資料集を印刷（PDF）', icon: 'printer', onClick: () => NS.Lore.printBook() },
+        { label: '設定資料をMarkdownで書き出す', icon: 'users', onClick: () => App.exportLoreMd() },
+        { label: 'プレビュー・印刷（PDF）', icon: 'printer', onClick: () => NS.Preview.open({ chapterId: (App.currentChapter() || {}).id }) },
+        null,
+        { label: '作品のバックアップ（.json）', icon: 'save', onClick: () => App.exportBackup() },
+      ]));
+      actions.appendChild(exportBtn);
+    }
+    App.setSaveState(App.saveState);
+  }
+  App.renderChrome = renderChrome;
+
+  // ───── 書き出し ─────
+  App.currentChapter = function () {
+    const p = App.project;
+    if (!p) return null;
+    const id = App.params && App.params.id;
+    return p.chapters.find((c) => c.id === id) || p.chapters.find((c) => c.id === p.lastChapterId) || p.chapters[0];
+  };
+  App.exportChapterTxt = function () {
+    const c = App.currentChapter();
+    if (!c) return;
+    UI.download(UI.safeFilename(App.project.title + '_' + c.title) + '.txt', c.title + '\n\n' + c.body);
+  };
+  App.exportAllTxt = function () {
+    const p = App.project;
+    const parts = [p.title, ''];
+    p.chapters.forEach((c) => { parts.push('', c.title, '', c.body, ''); });
+    UI.download(UI.safeFilename(p.title) + '.txt', parts.join('\n'));
+  };
+  // ───── バックアップの書き出し（パスワードをかけられる） ─────
+  // クラウド（Google ドライブ・iCloud など）やメールに置くバックアップは、パスワードで暗号化できる（js/secure.js：PBKDF2＋AES-GCM）。
+  // パスワードはどこにも保存しない。読み込むときに聞く。
+  function askBackupLock(count) {
+    const S = NS.Secure;
+    if (!S || !S.supported()) return Promise.resolve('plain');
+    const last = App.settings.backupLock !== false;
+    return new Promise((resolve) => {
+      let done = false;
+      const pick = (v) => { done = true; App.settings.backupLock = v === 'locked'; App.saveSettings(); resolve(v); };
+      modal({
+        title: 'バックアップを書き出す',
+        body: h('div', { class: 'stack-sm' },
+          h('p', null, (count > 1 ? `${count}作品` : '作品') + 'のバックアップ（.tsuzuri.json）を書き出します。'),
+          h('p', { class: 'small muted' }, 'クラウド（Google ドライブ・iCloud など）やメールに置くなら、パスワードをかけるのがおすすめです。中身が暗号化され、パスワードを知らない人には読めなくなります。'),
+          h('p', { class: 'small warn-text' }, 'パスワードを忘れると、そのバックアップは誰にも（このアプリにも）開けません。パスワードを覚えるアプリなどに控えてください。')),
+        onClose: () => { if (!done) resolve(null); },
+        actions: [
+          { label: 'かけずに書き出す', ghost: last, primary: !last, onClick: () => pick('plain') },
+          { label: 'パスワードをかけて書き出す', primary: last, ghost: !last, onClick: () => pick('locked') },
+        ],
+      });
+    });
+  }
+  /** バックアップを書き出す。書き出したら true */
+  App.writeBackup = async function (filename, payload, count) {
+    const mode = await askBackupLock(count || 1);
+    if (!mode) return false;
+    const json = JSON.stringify(payload, null, 1);
+    if (mode === 'plain') { UI.download(filename, json, 'application/json'); return true; }
+    const S = NS.Secure;
+    const pw = await S.askNewPassword({
+      title: 'バックアップにかけるパスワード',
+      message: '読み込むときに、このパスワードを聞きます。',
+      account: '綴り（バックアップ）',
+      okLabel: 'パスワードをかけて書き出す',
+      warn: 'パスワードはどこにも保存されません。忘れると、このバックアップは誰にも（このアプリにも）開けません。',
+    });
+    if (!pw) return false;
+    const box = await S.seal(json, pw, 'backup');
+    UI.download(filename.replace(/\.tsuzuri\.json$/, '') + '_パスワード付き.tsuzuri.json', JSON.stringify({ app: 'tsuzuri', version: 1, encrypted: box }), 'application/json');
+    return true;
+  };
+  App.exportBackup = async function () {
+    const p = App.project;
+    if (!await App.writeBackup(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, project: p })) return;
+    App.markBackup([p.id]);
+    toast('バックアップを書き出しました');
+  };
+
+  /** アプリのロックをかけた・やめたとき（js/lock.js から）：ロックのボタンを出し入れする */
+  App.onVaultChange = function (what) {
+    if (what === 'enabled' || what === 'disabled' || what === 'on' || what === 'off' || what === 'unlocked' || what === 'login') {
+      renderChrome();
+      if (App.route === 'home' && (what === 'enabled' || what === 'disabled' || what === 'off' || what === 'login')) render('home', {});
+    }
+  };
+
+  // ───── バックアップの記録と、しばらくしていないときのお知らせ ─────
+  App.markBackup = function (ids) {
+    const rec = UI.lsGet('tsuzuri.backups', {});
+    const now = Date.now();
+    ids.forEach((id) => { rec[id] = now; });
+    UI.lsSet('tsuzuri.backups', rec);
+  };
+  App.lastBackup = function (id) { return UI.lsGet('tsuzuri.backups', {})[id] || 0; };
+  /** 前回のバックアップから書いた量が多い・日数が経っていたら知らせる */
+  App.backupDue = function (meta) {
+    if (!meta || !meta.updatedAt) return null;
+    const last = App.lastBackup(meta.id);
+    if (last >= meta.updatedAt) return null;
+    const days = last ? Math.floor((Date.now() - last) / 86400000) : null;
+    if ((meta.chars || 0) < 3000) return null;
+    if (days == null) return { days: null };
+    return days >= 7 ? { days } : null;
+  };
+  App.exportLoreMd = function () {
+    UI.download(UI.safeFilename(App.project.title) + '_設定資料.md', NS.LoreFormat.toMarkdown(App.project), 'text/markdown;charset=utf-8');
+  };
+
+  // ───── 設定画面 ─────
+  App.openSettings = function (initialTab) {
+    const s = App.settings;
+    const tabs = [
+      { id: 'view', label: '表示・入力' },
+      { id: 'rules', label: '添削ルール' },
+      { id: 'cons', label: '設定チェック' },
+      { id: 'ai', label: 'AI' },
+      { id: 'security', label: 'セキュリティ' },
+      { id: 'data', label: 'データ' },
+    ];
+    const body = h('div', { class: 'settings' });
+    const tabBar = h('div', { class: 'tabs', role: 'tablist' });
+    const pane = h('div', { class: 'settings-pane' });
+    const help = NS.Tour ? h('div', { class: 'row settings-help' }, btn('使い方（体験レッスン・よくある質問・キー操作）', { icon: 'info', small: true, ghost: true, onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } })) : null;
+    body.append(...[help, tabBar, pane].filter(Boolean));
+    const show = (id) => {
+      tabBar.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
+      clear(pane);
+      pane.appendChild(SETTINGS_PANES[id]());
+    };
+    tabs.forEach((t) => tabBar.appendChild(h('button', { type: 'button', class: 'tab', role: 'tab', dataset: { tab: t.id }, onclick: () => show(t.id) }, t.label)));
+
+    const changed = () => {
+      App.saveSettings();
+      if (App.current && App.current.onSettingsChanged) App.current.onSettingsChanged();
+    };
+    const select = (value, options, onChange) => {
+      const sel = h('select', { class: 'input', onchange: (e) => onChange(e.target.value) });
+      options.forEach(([v, l]) => sel.appendChild(h('option', { value: v, selected: String(v) === String(value) }, l)));
+      return sel;
+    };
+    const number = (value, min, max, step, onChange) => h('input', {
+      class: 'input input-num', type: 'number', min, max, step, value,
+      onchange: (e) => { const n = parseFloat(e.target.value); if (!isNaN(n)) onChange(n); },
+    });
+    const toggleList = (rules, store) => h('div', { class: 'rule-list' }, rules.map((r) => {
+      const on = Object.prototype.hasOwnProperty.call(store, r.id) ? store[r.id] : r.default;
+      return h('label', { class: 'rule-row' },
+        h('input', { type: 'checkbox', checked: on, onchange: (e) => { store[r.id] = e.target.checked; changed(); } }),
+        h('span', { class: 'rule-text' }, h('strong', null, r.name), h('span', { class: 'muted small' }, r.desc || '')));
+    }));
+
+    // 全画面（ゲームのアプリのように、スマホの下のボタンや上のバーを隠す）：js/immersive.js
+    const immersiveSection = () => {
+      const I = NS.Immersive;
+      if (!I) return null;
+      const box = h('div', { class: 'stack-sm immersive-settings' });
+      let drawn = false;
+      const fill = () => {
+        // 設定を閉じたり別のタブに移ったりして画面から外れたら、知らせを受けるのをやめる（最初の 1 回は画面に入る前に描く）
+        if (drawn && !box.isConnected) { I.offChange(fill); return; }
+        drawn = true;
+        clear(box);
+        const fsNow = !!I.element;
+        const canToggle = I.supported() && !I.appFullscreen();
+        UI.append(box, [
+          h('h3', { class: 'form-section' }, '全画面'),
+          h('label', { class: 'rule-row' },
+            h('input', { type: 'checkbox', checked: s.immersive !== false, onchange: (e) => { s.immersive = e.target.checked; changed(); I.apply(); } }),
+            h('span', { class: 'rule-text' }, h('strong', null, 'スマホ・タブレットでは全画面で使う（ゲームのアプリのように、下のボタンや上のバーを隠す）'),
+              h('span', { class: 'muted small' }, '画面に触れると全画面になります。隠れたボタン（ホーム・戻るなど）やバーは、画面の下の端から上へスワイプすると、画面の上に重なってしばらく出ます（ホーム画面に入れたアプリも同じです）。'))),
+          h('p', { class: 'small muted immersive-state', 'aria-live': 'polite' }, I.describe()),
+          App.oldInstall() ? h('div', { class: 'row' }, btn('下の帯の色を直す方法', { small: true, onClick: () => App.showBarHelp() })) : null,
+          canToggle && !I.touchDevice() ? h('div', { class: 'row' },
+            btn(fsNow ? '全画面をやめる' : '今すぐ全画面にする', { small: true, icon: fsNow ? 'shrink' : 'expand', onClick: () => (fsNow ? I.exit() : I.enter()) })) : null]);
+      };
+      I.onChange(fill);
+      fill();
+      return box;
+    };
+    // 書く画面では、画面を暗くしない（js/keepawake.js）
+    const keepAwakeRow = () => {
+      const KA = NS.KeepAwake;
+      const can = !!(KA && KA.supported());
+      return h('label', { class: 'rule-row' },
+        h('input', { type: 'checkbox', checked: s.keepAwake !== false, disabled: !can, onchange: (e) => { s.keepAwake = e.target.checked; changed(); if (KA) KA.refresh(); } }),
+        h('span', { class: 'rule-text' }, h('strong', null, '書く画面では、画面を暗くしない'),
+          h('span', { class: 'muted small' }, can
+            ? '書く手を止めて考えている間に、画面が暗くなったり消えたりしないようにします。最後に触れて（打って）から 5 分たつと、ふだんどおり暗くなります。電池の節約中などは、端末の設定のとおりになることがあります。'
+            : 'このブラウザでは使えません（画面が暗くなるまでの時間は、端末の設定のとおりです）。')));
+    };
+    const SETTINGS_PANES = {
+      view: () => h('div', { class: 'stack' },
+        UI.field('テーマ', select(s.theme, [['auto', '端末に合わせる'], ['light', 'ライト'], ['sepia', 'セピア（原稿用紙風）'], ['dark', 'ダーク']], (v) => { s.theme = v; changed(); }),
+          // ホーム画面に入れたアプリの下の帯は、ページから色を変えられない（Chrome の決まった色で、端末のライト・ダークに合わせて変わる）
+          App.androidApp() ? 'ホーム画面のアプリでは、下の帯（ホーム・戻るなどのボタン）の色は、端末のライト・ダークの設定に合わせて変わります（ライトは白、ダークは黒に近い色。アプリの側からは変えられません）。帯と画面の色をそろえたいときは「端末に合わせる」を選んでください。' : null),
+        UI.field('本文の書体', select(s.font, [['serif', '明朝体'], ['sans', 'ゴシック体']], (v) => { s.font = v; changed(); })),
+        UI.field('本文の文字サイズ（px）', number(s.fontSize, 12, 32, 1, (v) => { s.fontSize = v; changed(); })),
+        UI.field('行間', number(s.lineHeight, 1.3, 3, 0.1, (v) => { s.lineHeight = v; changed(); })),
+        h('h3', { class: 'form-section' }, '入力'),
+        h('label', { class: 'rule-row' },
+          h('input', { type: 'checkbox', checked: s.fullSpace !== false, onchange: (e) => { s.fullSpace = e.target.checked; changed(); } }),
+          h('span', { class: 'rule-text' }, h('strong', null, 'スペースキーで全角の空白（　）を入れる'),
+            h('span', { class: 'muted small' }, '本文・メモ・設定資料など、文章を書く欄で。英数字のすぐ後（New York など）は半角のまま、Shift＋スペースでいつでも半角になります。変換中のスペースは、これまでどおり変換に使います。'))),
+        keepAwakeRow(),
+        NS.Tips ? h('label', { class: 'rule-row' },
+          h('input', { type: 'checkbox', class: 'tips-toggle', checked: NS.Tips.enabled(), onchange: (e) => NS.Tips.setEnabled(e.target.checked) }),
+          h('span', { class: 'rule-text' }, h('strong', null, 'その場のヒントを出す'),
+            h('span', { class: 'muted small' }, '画面をはじめて開いたときに、使い方を短いヒントで知らせます（その所は輪で囲みます。1回に1つ。キーボードが出ている間や、練習の間は出しません）。もう一度はじめから出すときは「使い方」から。'))) : null,
+        immersiveSection()),
+      rules: () => h('div', { class: 'stack' },
+        h('div', { class: 'grid-3' },
+          UI.field('一文の最大文字数', number(s.maxSentenceLength, 30, 400, 5, (v) => { s.maxSentenceLength = v; changed(); })),
+          UI.field('一文の読点の上限', number(s.maxCommas, 1, 20, 1, (v) => { s.maxCommas = v; changed(); })),
+          UI.field('同じ文末の連続', number(s.endingRepeat, 2, 10, 1, (v) => { s.endingRepeat = v; changed(); }))),
+        toggleList(NS.Proofread.RULES, s.rules)),
+      cons: () => h('div', { class: 'stack' },
+        h('p', { class: 'muted small' }, '設定資料（人物の一人称・呼び方・髪や瞳の色・年齢・登場範囲、世界観ルール）と本文を照らし合わせます。台詞の話者は「」の前後の文から推定します。'),
+        toggleList(NS.Consistency.RULES, s.consistency)),
+      ai: () => NS.AIPanel ? NS.AIPanel.settingsPane(changed) : h('p', null, 'AI機能を読み込めませんでした'),
+      security: () => {
+        const AI = NS.AI;
+        const AB = NS.AutoBackup;
+        const item = (level, title, desc, action) => h('li', null, h('span', { class: 'sec-dot sec-' + level, 'aria-hidden': 'true' }),
+          h('div', { class: 'sec-body' }, h('strong', null, title), desc ? h('div', { class: 'small muted' }, desc) : null, action && (!Array.isArray(action) || action.some(Boolean)) ? h('div', { class: 'row wrap' }, action) : null));
+        const w = AI ? AI.keyWhere() : 'local';
+        // アプリのロック（作品の暗号化）：js/lock.js・js/store.js
+        const V = Store.vault;
+        const L = NS.Lock;
+        const vaultOn = !!(V && V.on);
+        const vaultReady = !!(V && V.unlocked);
+        // アプリのロックで守る（キーも作品と同じ鍵で暗号化する。別のパスワードでロック中なら、そのパスワードを聞いてから）
+        const toVault = (primary) => btn('アプリのロックで守る', { small: true, primary, ghost: !primary, icon: 'shield', onClick: async () => {
+          try {
+            if (await AI.moveKeyToVault({ ask: true })) toast('APIキーを、アプリのロックで守るようにしました', 'success');
+          } catch (e) { toast('できませんでした：' + (e && e.message ? e.message : e), 'error'); }
+          show('security');
+        } });
+        const keyItem = !AI ? null : !AI.hasKey()
+          ? (AI.vaultKeyGone && AI.vaultKeyGone()
+            ? item('warn', 'AIのAPIキー：開けなくなりました', 'アプリのロックをやめた（またはかけ直した）ため、前のキーを開けません。AIを使うときは、キーを入れ直してください。', btn('AIのタブへ', { small: true, onClick: () => show('ai') }))
+            : item('good', 'AIのAPIキー：入っていません', 'AIを使わないなら、このままで大丈夫です。'))
+          : w === 'vault' ? item('good', 'AIのAPIキー：アプリのロックで保護しています', '作品と同じ鍵で暗号化しています。夢筆のロックを外している間だけ使えます。')
+            : w === 'locked' ? item('good', 'AIのAPIキー：パスワードで保護しています', (AI.isLocked() ? 'いまはロック中です（AIを使うときにパスワードを聞きます）。' : 'いまはロックを外しています（タブを閉じるか、30分使わないと、またロックします）。') +
+              (vaultReady ? 'アプリのロックとは別のパスワードです。アプリのロックで守ると、パスワードが1つで済みます。' : ''),
+              [AI.isLocked() ? null : btn('今すぐロック', { small: true, icon: 'lock', onClick: () => { AI.lockKey(); toast('APIキーをロックしました'); show('security'); } }), vaultReady ? toVault(false) : null])
+              : w === 'session' ? item('good', 'AIのAPIキー：このタブを閉じるまで', '端末には保存していません。')
+                : item('bad', 'AIのAPIキー：パスワードなしで保存しています', 'この端末を使える人なら、誰でもキーを使えます（利用料はキーの持ち主に請求されます）。' + (vaultReady ? 'アプリのロックで守ると、作品と同じ鍵で暗号化します。' : 'パスワードをかけるのがおすすめです。'),
+                  vaultReady ? toVault(true) : btn('パスワードをかける', { small: true, primary: true, icon: 'lock', onClick: () => show('ai') }));
+        // メールアドレスとパスワードのログイン（この端末の中だけ。メールアドレスはどこにも送らない）
+        const login = vaultOn && V.login;
+        const toEmail = (primary) => btn('メールアドレスでログインする', { small: true, primary, ghost: !primary, icon: primary ? 'lock' : undefined, onClick: async () => { if (await L.emailFlow()) show('security'); } });
+        const lockItem = !L || !V ? null : !V.available
+          ? item('info', 'アプリのロック：このブラウザでは使えません', '作品を保存できないブラウザか、暗号化に対応していないブラウザです。')
+          : !vaultOn
+            ? item('warn', 'アプリのロック：かけていません', 'この端末を使える人なら、誰でも夢筆を開いて作品を読めます。メールアドレスとパスワードでログインするようにすると（パスワードだけのロックも選べます）、作品を暗号化して保存し、開くたびにログインを求めます。メールアドレスはどこにも送りません（この端末の中だけのログインです）。',
+              [toEmail(true), btn('パスワードでロックする', { small: true, ghost: true, onClick: async () => { if (await L.enableFlow()) show('security'); } })])
+            : login
+              ? item('good', 'ログイン：メールアドレスとパスワード', `作品・設定資料・地図などは、メールアドレス（${login.hint}）とパスワードから作った鍵で暗号化して保存しています。開くときと、しばらく使わなかったときに、ログインを求めます。メールアドレスはどこにも送っていません（この端末の中だけのログインです）。`,
+                [btn('ログアウト', { small: true, icon: 'lock', onClick: () => L.lockNow('manual') }),
+                  btn('メールアドレス・パスワードを変える', { small: true, ghost: true, onClick: async () => { if (await L.changeFlow()) show('security'); } }),
+                  btn('ログインをやめる', { small: true, ghost: true, onClick: async () => { if (await L.disableFlow()) show('security'); } })])
+              : item('good', 'アプリのロック：かけています', '作品・設定資料・地図などは、パスワードから作った鍵で暗号化して保存しています。開くときと、しばらく使わなかったときに、パスワードを聞きます。メールアドレスとパスワードを同じ画面で入れるログインにも変えられます。',
+                [btn('今すぐロック', { small: true, icon: 'lock', onClick: () => L.lockNow('manual') }),
+                  btn('パスワードを変える', { small: true, ghost: true, onClick: () => L.changeFlow() }),
+                  toEmail(false),
+                  btn('ロックをやめる', { small: true, ghost: true, onClick: async () => { if (await L.disableFlow()) show('security'); } })]);
+        const idleField = vaultOn && L ? UI.field(login ? '使わない時間がこれだけ続いたら、自動でログアウトする' : '使わない時間がこれだけ続いたら、自動でロックする',
+          select(s.lockIdle != null ? s.lockIdle : L.DEFAULT_IDLE, L.IDLE_CHOICES, (v) => { s.lockIdle = Math.max(0, parseInt(v, 10) || 0); changed(); }),
+          'ほかのアプリに切り替えていた時間も数えます。AI の処理やスプリントの途中は、終わってからロックします。') : null;
+        const abItem = !AB || AB.state === 'off' ? null : AB.locked
+          ? item('good', 'フォルダへの自動バックアップ：パスワード付き', '別の端末で読み込むときに、パスワードを聞きます。')
+          : item(vaultOn ? 'bad' : 'warn', 'フォルダへの自動バックアップ：パスワードなし', vaultOn
+            ? 'アプリのロックで作品を暗号化していても、フォルダには誰でも読める形で書き出しています。パスワードをかけてください。'
+            : 'クラウドと同期しているフォルダなら、パスワードをかけるのがおすすめです。', btn('データのタブへ', { small: true, onClick: () => show('data') }));
+        const bkItem = item('info', 'バックアップの書き出し', `書き出すたびに、パスワードをかけるか選べます（前回は「${s.backupLock !== false ? 'パスワードをかける' : 'かけない'}」）。` +
+          (vaultOn ? 'アプリのロックをかけているときは、パスワードをかけるのがおすすめです。' : ''));
+        const host = (name, what) => h('li', null, h('span', { class: 'sec-hosts' }, name), '：', what);
+        return h('div', { class: 'stack' },
+          h('ul', { class: 'sec-list' }, [lockItem, keyItem, abItem, bkItem].filter(Boolean)),
+          idleField,
+          h('h3', { class: 'form-section' }, 'つながる先（連携）'),
+          h('p', { class: 'small muted' }, '夢筆は、次のところとしか通信できないよう、ブラウザに制限（コンテンツ セキュリティ ポリシー）をかけています。作品は、AIや辞書を使ったときだけ、その分が送られます。'),
+          h('ul', { class: 'small' },
+            host('api.anthropic.com', 'AI（AIのボタンを押したときだけ。本文と設定資料）'),
+            host('ja.wikipedia.org・ja.wiktionary.org・upload.wikimedia.org', 'ネット辞書（調べた言葉だけ）'),
+            host('fonts.googleapis.com・fonts.gstatic.com', '文字の形（フォント）')),
+          h('label', { class: 'rule-row' },
+            h('input', { type: 'checkbox', checked: s.netDict !== false, onchange: (e) => { s.netDict = e.target.checked; changed(); } }),
+            h('span', { class: 'rule-text' }, h('strong', null, 'ネット辞書（Wikipedia・ウィクショナリー）を使う'),
+              h('span', { class: 'muted small' }, '辞書で調べた言葉だけが、ウィキメディア財団のサイトへ送られます。未発表の造語などを外へ出したくないときは切ってください（切っても、押したときだけ調べられます）。'))),
+          h('h3', { class: 'form-section' }, 'このほかの守り'),
+          h('ul', { class: 'small' },
+            h('li', null, 'APIキーは画面に出しません（先頭と末尾4文字だけ）。作品のバックアップにも入りません。管理用のキー（Admin key）は受け付けません。'),
+            h('li', null, 'パスワードはどこにも保存しません。暗号化は、ブラウザに入っている Web Crypto（PBKDF2 60万回＋AES-GCM 256ビット）で行います。'),
+            h('li', null, 'パスワードを続けて5回間違えると、しばらく入れられなくなります（間違えるたびに、待つ時間が長くなります）。'),
+            h('li', null, '画面に HTML を入れる所を一か所に絞り、危ないタグや属性を取り除いています（Trusted Types）。'),
+            h('li', null, '読み込んだバックアップは、中身を確かめてから使います。ほかのサイトに埋め込まれて開かれたときは、作品を開きません。')));
+      },
+      data: () => {
+        const info = h('p', { class: 'muted small' },
+          '作品データはこの端末のブラウザ内（' + ({ idb: 'IndexedDB', ls: 'localStorage', mem: 'メモリのみ・再読み込みで消えます' }[Store.mode]) +
+          '）に保存されます。ブラウザのデータ消去で消えるため、定期的にバックアップを書き出してください。' +
+          (Store.mode === 'idb' ? (Store.persisted ? '（ブラウザに「消さないで」と頼んであります）' : '（このブラウザでは、容量が少なくなると消される場合があります）') : ''));
+        const appInfo = App.standalone() ? 'アプリとして開いています。オフラインでも使えます。'
+          : App.canInstall() ? 'このブラウザでは、アプリとして入れられます（ホーム画面やデスクトップから開け、オフラインでも使えます）。'
+            : App.isIOS() ? 'iPhone・iPad では、Safari の共有ボタン →「ホーム画面に追加」で、アプリのように使えます。'
+              : /^https?:$/.test(location.protocol) ? 'Chrome・Edge では、アドレスバーの「インストール」ボタンからアプリとして入れられます。'
+                : '1ファイル版（ファイルを直接開いた状態）ではアプリとして入れられません。https のサイト（GitHub Pages など）で公開すると入れられます。';
+        const AB = NS.AutoBackup;
+        const abBox = h('div', { class: 'stack-sm auto-backup' });
+        const renderAB = () => {
+          UI.clear(abBox);
+          if (!AB) return;
+          // （DOM の append は null を「null」という文字にしてしまうので、UI.append で足す）
+          UI.append(abBox, [h('h3', { class: 'form-section' }, 'フォルダへの自動バックアップ'),
+            h('p', { class: 'small' + (AB.state === 'on' ? '' : ' muted') }, AB.statusText()),
+            h('p', { class: 'muted small' }, 'パソコンのフォルダ（クラウドと同期しているフォルダでも）を選ぶと、書いている作品のバックアップを数分おきに自動で書き出します。「作品名.tsuzuri.json」はいつも最新、「日ごと」フォルダには14日分の版が残ります。ブラウザのデータが消えても、ここから「バックアップから読み込む」で戻せます。'),
+            AB.supported() ? h('div', { class: 'row wrap' },
+              AB.state === 'need-permission' ? btn('続ける（書き込みを許可）', { icon: 'check', primary: true, onClick: async () => { await AB.resume(); renderAB(); } }) : null,
+              btn(AB.state === 'off' ? 'フォルダを選んで始める' : '別のフォルダにする', { icon: 'save', primary: AB.state === 'off', onClick: async () => { await AB.choose(); renderAB(); } }),
+              AB.state === 'on' ? btn('今すぐ書き出す', { small: true, ghost: true, onClick: async () => { if (await AB.writeNow(true)) toast('バックアップを書き出しました'); renderAB(); } }) : null,
+              AB.state !== 'off' ? btn('やめる', { small: true, ghost: true, onClick: async () => { await AB.stop(); renderAB(); } }) : null) : null,
+            AB.supported() && AB.state !== 'off' ? h('label', { class: 'rule-row' },
+              h('input', { type: 'checkbox', checked: AB.locked, onchange: async (e) => { const want = e.target.checked; if (!await AB.setLock(want)) e.target.checked = !want; else toast(want ? '自動バックアップにパスワードをかけました' : 'パスワードを外しました'); renderAB(); } }),
+              h('span', { class: 'rule-text' }, h('strong', null, 'パスワードをかけて書き出す'),
+                h('span', { class: 'muted small' }, 'クラウドと同期しているフォルダでも、中身を読まれないように暗号化します。これまでに書き出したファイルはそのままです（日ごとの版は14日で消えます）。'))) : null]);
+        };
+        renderAB();
+        return h('div', { class: 'stack' }, info,
+          h('div', { class: 'row wrap' },
+            btn('すべての作品をバックアップ', { icon: 'save', onClick: App.exportAll }),
+            btn('バックアップから読み込む', { icon: 'upload', onClick: App.importBackup })),
+          abBox,
+          h('h3', { class: 'form-section' }, 'アプリとして使う'),
+          h('p', { class: 'muted small' }, appInfo),
+          App.canInstall() ? h('div', { class: 'row' }, btn('アプリとして入れる', { icon: 'download', primary: true, onClick: App.install })) : null,
+          NS.Update ? NS.Update.section() : null,
+          h('h3', { class: 'form-section' }, 'プライバシー'),
+          h('p', { class: 'small' },
+            // 別のタブで開く（書いている画面はそのまま）。1ファイル版（ファイルを直接開いた状態）では、公開しているサイトのページを開く
+            h('a', { href: /^https?:$/.test(location.protocol) ? 'privacy.html' : 'https://futenume.github.io/1843/privacy.html', target: '_blank', rel: 'noopener', class: 'privacy-link' }, 'プライバシーポリシー（データの扱い）'),
+            h('span', { class: 'muted' }, '　どこに何を保存し、何を外へ送るのかをまとめています。')));
+      },
+    };
+    modal({ title: '設定', body, wide: true });
+    show(tabs.some((t) => t.id === initialTab) ? initialTab : 'view');
+  };
+
+  App.exportAll = async function () {
+    if (App.project) await App.saveNow();
+    const list = await Store.listProjects();
+    const projects = [];
+    for (const m of list) {
+      const p = await Store.loadProject(m.id);
+      if (p) projects.push(p);
+    }
+    if (!await App.writeBackup('yumefude_all_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, projects }, projects.length)) return;
+    App.markBackup(projects.map((x) => x.id));
+    toast(projects.length + '作品をまとめてバックアップしました');
+    if (App.route === 'home') render('home', {});
+  };
+
+  App.importBackup = async function () {
+    const file = await UI.pickFile('.json,application/json');
+    if (!file) return;
+    try {
+      let data = JSON.parse(await UI.readFileText(file));
+      // パスワード付きのバックアップ
+      if (data && data.encrypted && NS.Secure && NS.Secure.isSealed(data.encrypted)) {
+        const box = data.encrypted;
+        const plain = await NS.Secure.askPassword({
+          title: 'パスワード付きのバックアップ',
+          message: `「${file.name}」はパスワードで守られています。書き出したときのパスワードを入れてください。`,
+          account: '綴り（バックアップ）',
+          okLabel: '開く',
+          verify: (pw) => NS.Secure.open(box, pw, 'backup'),
+        });
+        if (plain == null) return;
+        data = JSON.parse(plain);
+      }
+      if (!data || typeof data !== 'object') throw new Error('作品データが見つかりません');
+      const projects = data.projects || (data.project ? [data.project] : (data.chapters ? [data] : []));
+      if (!projects.length) throw new Error('作品データが見つかりません');
+      let last = null;
+      for (const p of projects) last = await Store.importProject(p);
+      toast(projects.length + '件の作品を読み込みました');
+      if (App.route === 'home') render('home', {});
+      if (projects.length === 1 && last) App.openProject(last.id);
+    } catch (e) {
+      toast('読み込めませんでした：' + e.message, 'error');
+    }
+  };
+
+  // ───── 作品一覧（ホーム） ─────
+  const Home = {
+    async mount(view) {
+      const wrap = h('div', { class: 'home' });
+      view.appendChild(wrap);
+      wrap.appendChild(h('section', { class: 'home-hero' },
+        // 「むひつ」とも読めるので、読み（ゆめふで）をルビで添える
+        h('h1', null, h('ruby', null, '夢筆', h('rt', null, 'ゆめふで')), h('small', null, '小説執筆スタジオ')),
+        h('p', { class: 'muted' }, '原稿（縦書きでも）・添削・設定資料・設定矛盾チェック・キャラ相関図・アイデア帳（伏線・読み方）・プロット・空想地図（世界地図・国・距離と旅の日数）・プレビュー・辞書・投稿サイト用の書き出し・電子書籍（EPUB）・Word（応募書式）・原稿用紙での印刷を、ひとつの作品ごとにまとめて管理できます。データはこの端末のブラウザ内に保存されます' + (Store.vault && Store.vault.on ? (Store.vault.login ? '（メールアドレスとパスワードから作った鍵で暗号化しています）。' : '（パスワードで暗号化しています）。') : '。')),
+        h('div', { class: 'row wrap' },
+          btn('新しい作品', { icon: 'plus', primary: true, onClick: async () => {
+            const t = await UI.prompt('新しい作品', '', { placeholder: '作品名', okLabel: '作成' });
+            if (t != null) App.createProject(t.trim() || '無題の作品');
+          } }),
+          btn('サンプル作品を開く', { icon: 'sparkles', onClick: async (e) => {
+            // サンプルの地図の地形を作るのに少し時間がかかる（スマホでは0.5秒ほど）。先に「用意しています」と出してから作る
+            // （押してもしばらく何も変わらない、とならないように。web.dev「Optimize Interaction to Next Paint」）
+            const b = e && e.currentTarget;
+            const label = b && b.querySelector('span');
+            if (b) { if (b.disabled) return; b.disabled = true; b.setAttribute('aria-busy', 'true'); }
+            if (label) label.textContent = '用意しています…';
+            try {
+              await UI.afterPaint();
+              const p = NS.Sample.create();
+              await Store.saveProject(p);
+              App.openProject(p.id, 'write');
+            } catch (err) {
+              toast('サンプル作品を開けませんでした：' + err.message, 'error');
+              if (label) label.textContent = 'サンプル作品を開く';
+              if (b) { b.disabled = false; b.removeAttribute('aria-busy'); }
+            }
+          } }),
+          btn('使い方を見る', { icon: 'info', ghost: true, title: '実際に操作しながら覚える体験レッスンと、よくある質問', onClick: () => NS.Tour && NS.Tour.menu() }),
+          Store.vault && Store.vault.on && NS.Lock ? (Store.vault.login
+            ? btn('ログアウト', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐログアウトする（次に開くときに、メールアドレスとパスワードでログインします）', onClick: () => NS.Lock.lockNow('manual') })
+            : btn('ロックする', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐロックする（次に開くときにパスワードを聞きます）', onClick: () => NS.Lock.lockNow('manual') })) : null,
+          btn('バックアップから読み込む', { icon: 'upload', ghost: true, onClick: App.importBackup }),
+          btn('テキストを取り込む', { icon: 'file', ghost: true, title: 'ほかのアプリで書いた .txt・.md の原稿から作品を作ります', onClick: () => NS.ImportDialog.open({ mode: 'new' }) }),
+          App.canInstall() ? btn('アプリとして入れる', { icon: 'download', ghost: true, title: 'ホーム画面やデスクトップから開けるアプリとして入れます（オフラインでも使えます）', onClick: App.install }) : null)));
+      const listEl = h('section', { class: 'project-grid' });
+      const notice = h('div');
+      wrap.appendChild(notice);
+      wrap.appendChild(h('h2', { class: 'section-title' }, '作品'));
+      wrap.appendChild(listEl);
+      const list = await Store.listProjects();
+      // はじめて開いた人へ：体験レッスンのおすすめ（「あとで」を押すか、一度レッスンを終えたら出さない）
+      if (NS.Tour && !UI.lsGet('tsuzuri.tourOffered', false) && !(NS.Tour.done() || []).length) {
+        const card = h('div', { class: 'tour-welcome' },
+          h('div', null, h('strong', null, 'はじめての方へ'), h('p', { class: 'small' }, '練習用の作品「練習帳」で、まず1分だけ、実際に書いてみましょう。あなたの作品は変わりません。くわしいレッスン（添削・設定資料・地図など）は「使い方」から。')),
+          h('div', { class: 'row wrap' },
+            btn('1分で試す', { icon: 'play', primary: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); NS.Tour.start(NS.Tour.FIRST || 'basics'); } }),
+            btn('あとで', { ghost: true, small: true, onClick: () => { UI.lsSet('tsuzuri.tourOffered', true); card.remove(); } })));
+        notice.appendChild(card);
+      }
+      if (NS.AutoBackup && NS.AutoBackup.state === 'need-permission') {
+        const ab = h('div', { class: 'backup-notice' },
+          h('span', null, `フォルダ（${NS.AutoBackup.folder}）への自動バックアップを続けるには、書き込みを許可してください。`),
+          btn('続ける', { icon: 'check', small: true, primary: true, onClick: async () => { if (await NS.AutoBackup.resume()) { ab.remove(); toast('自動バックアップを続けます'); } } }),
+          btn('やめる', { small: true, ghost: true, onClick: async () => { await NS.AutoBackup.stop(); ab.remove(); } }));
+        notice.appendChild(ab);
+      }
+      const due = list.filter((m) => App.backupDue(m));
+      if (due.length) {
+        const d = App.backupDue(due[0]);
+        notice.appendChild(h('div', { class: 'backup-notice' },
+          h('span', null, due.length === 1
+            ? `「${due[0].title}」は${d.days == null ? 'まだ一度もバックアップしていません' : `最後のバックアップから${d.days}日たっています`}。ブラウザのデータが消えると作品も消えるので、書き出しておきましょう。`
+            : `${due.length}つの作品が、しばらくバックアップされていません。ブラウザのデータが消えると作品も消えるので、書き出しておきましょう。`),
+          btn('すべての作品をバックアップ', { icon: 'save', small: true, primary: true, onClick: App.exportAll })));
+      }
+      if (!list.length) {
+        listEl.appendChild(h('div', { class: 'empty' }, h('p', null, 'まだ作品がありません。「新しい作品」か「サンプル作品を開く」から始めましょう。')));
+      }
+      list.forEach((m) => {
+        const more = btn('', { icon: 'more', ghost: true, small: true, title: 'その他の操作' });
+        more.addEventListener('click', (e) => {
+          e.stopPropagation();
+          UI.menu(more, [
+            { label: '名前を変更', icon: 'pen', onClick: async () => {
+              const p = await Store.loadProject(m.id);
+              const t = await UI.prompt('作品名', p.title);
+              if (t && t.trim()) { p.title = t.trim(); await Store.saveProject(p); if (App.project && App.project.id === p.id) { App.project.title = p.title; renderChrome(); } render('home', {}); }
+            } },
+            { label: '複製', icon: 'copy', onClick: async () => {
+              const p = await Store.loadProject(m.id);
+              p.id = UI.uid('p');
+              p.title += '（コピー）';
+              await Store.saveProject(p);
+              render('home', {});
+            } },
+            { label: 'バックアップを書き出す', icon: 'save', onClick: async () => {
+              const p = await Store.loadProject(m.id);
+              if (!await App.writeBackup(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, project: p })) return;
+              App.markBackup([p.id]);
+              render('home', {});
+            } },
+            null,
+            { label: '削除（ごみ箱へ）', icon: 'trash', danger: true, onClick: async () => {
+              if (!(await UI.confirm(`「${m.title}」をごみ箱に移します。${Store.TRASH_DAYS}日間は、ホームの「ごみ箱」から元に戻せます。`, { danger: true, okLabel: 'ごみ箱へ' }))) return;
+              await App.trashProject(m.id);
+            } },
+          ]);
+        });
+        const card = h('div', {
+          class: 'project-card' + (App.project && App.project.id === m.id ? ' current' : ''), tabindex: 0, role: 'button',
+          onclick: () => App.openProject(m.id),
+          onkeydown: (e) => { if (e.key === 'Enter') App.openProject(m.id); },
+        },
+        h('div', { class: 'project-card-head' }, h('h3', null, m.title), more),
+        h('div', { class: 'project-card-meta' },
+          NS.Tour && NS.Tour.practiceId && m.id === NS.Tour.practiceId() ? h('span', { class: 'project-badge', title: '使い方のレッスンで使う、練習用の作品です' }, '練習用') : null,
+          h('span', null, UI.fmtNum(m.chars || 0) + '字'),
+          h('span', null, (m.chapters || 0) + '話'),
+          h('span', null, '更新 ' + UI.relTime(m.updatedAt))),
+        (() => {
+          const pc = App.pace({ total: m.goal, deadline: m.deadline }, m.chars);
+          if (!pc) return null;
+          return h('div', { class: 'project-card-pace' + (pc.late ? ' late' : pc.done ? ' done' : '') },
+            pc.done ? '目標の字数に届きました' : pc.late ? `締め切りを過ぎています（残り${UI.fmtNum(pc.remaining)}字）` : `締め切りまであと${pc.daysLeft}日・1日${UI.fmtNum(pc.perDay)}字`,
+            m.goal ? h('span', { class: 'meter' }, h('span', { style: { width: Math.min(100, Math.round((m.chars || 0) / m.goal * 100)) + '%' } })) : null);
+        })());
+        listEl.appendChild(card);
+      });
+      // ごみ箱（消した作品）
+      const trash = await Store.listTrash();
+      if (trash.length) {
+        wrap.appendChild(h('details', { class: 'home-trash' },
+          h('summary', { class: 'small muted' }, `ごみ箱（${trash.length}）— 消した作品は${Store.TRASH_DAYS}日間ここに残ります`),
+          h('div', { class: 'trash-list' }, trash.map((t) => {
+            const left = Math.max(0, Store.TRASH_DAYS - Math.floor((Date.now() - t.deletedAt) / 86400000));
+            return h('div', { class: 'trash-row' },
+              h('div', null, h('strong', null, t.title), h('span', { class: 'small muted' }, `${UI.fmtNum(t.chars || 0)}字・${UI.relTime(t.deletedAt)}に削除・あと${left}日で完全に消えます`)),
+              btn('戻す', { small: true, onClick: async () => { await Store.restoreProject(t.id); render('home', {}); toast(`「${t.title}」を戻しました`); } }),
+              btn('', { icon: 'trash', small: true, ghost: true, title: '完全に削除', onClick: async () => {
+                if (!(await UI.confirm(`「${t.title}」を完全に削除します。元に戻せません。`, { danger: true, okLabel: '完全に削除' }))) return;
+                await Store.purgeProject(t.id);
+                render('home', {});
+              } }));
+          }))));
+      }
+    },
+  };
+
+  // ───── アプリとして入れる（PWA） ─────
+  let installEvent = null;
+  // ホーム画面に入れたアプリとして開いているか。manifest の指定で全画面（fullscreen）に開いたときも含める
+  // （全画面 API で全画面にしたブラウザのタブは含めない）。全画面 API で全画面にしている間は display-mode が fullscreen に
+  // 変わるので、開いたとき（まだ全画面 API を使っていないとき）の様子も覚えておく
+  const appNow = () => {
+    const mm = (q) => typeof window.matchMedia === 'function' && window.matchMedia(q).matches;
+    return mm('(display-mode: standalone)') || (mm('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)) || window.navigator.standalone === true;
+  };
+  const openedAsApp = appNow();
+  App.standalone = () => openedAsApp || appNow();
+  App.canInstall = () => !!installEvent && !App.standalone();
+  App.install = async function () {
+    if (!installEvent) return false;
+    installEvent.prompt();
+    const r = await installEvent.userChoice.catch(() => null);
+    installEvent = null;
+    if (App.route === 'home') render('home', {});
+    return !!(r && r.outcome === 'accepted');
+  };
+  App.isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // 前に入れたアプリ（manifest が fullscreen・theme_color が青だったころに入れたもの）の案内。
+  // スマホの下の帯（ナビゲーションバー）の色と出方は、入れたときの manifest がアプリの中に残っていて、ページからは変えられない
+  // （Chromium の WebappIntentDataProvider.java：入れたアプリの下の帯は manifest の theme_color、無ければ Chrome の決まった色（端末のライト・ダークに合わせる）。
+  //  ImmersiveModeController.java：fullscreen で入れたアプリは、スワイプで出した帯を出したままにする）。
+  // Chrome がアプリを作り直す（chrome://webapks の Update、または自動の更新）か、入れ直すと、今の manifest になる
+  // （パソコンのブラウザの全画面（F11）も display-mode が fullscreen になるので、Android に限る）
+  App.oldInstall = () => !!(NS.Immersive && NS.Immersive.appFullscreen()) && /Android/i.test(navigator.userAgent || '');
+  /** Android のホーム画面に入れた、今の入れ方のアプリ（下の帯は Chrome の決まった色で、端末のライト・ダークに合わせて変わる） */
+  App.androidApp = () => App.standalone() && !App.oldInstall() && /Android/i.test(navigator.userAgent || '');
+  const copyText = async (text) => {
+    try { await navigator.clipboard.writeText(text); toast('コピーしました：' + text); } catch (e) { toast('コピーできませんでした。手で入れてください：' + text, 'error'); }
+  };
+  App.showBarHelp = function () {
+    const site = new URL('./', location.href).href;
+    const code = (t) => h('code', { class: 'bar-help-code' }, t);
+    modal({
+      title: '下の帯の色を直す（アプリの更新）',
+      body: h('div', { class: 'stack-sm bar-help' },
+        h('p', null, '下の青い帯は、このアプリをホーム画面に入れたときの色が、アプリの中に残っているものです。夢筆の側からは変えられないため、Chrome にアプリを作り直してもらいます。'),
+        h('p', null, '作り直すと、帯は端末のライト・ダークの設定に合わせて、ライトのときは白、ダークのときは黒に近い色になります。画面に触れるとゲームのように隠れ、下の端からスワイプしたときは、画面の上に重なって出るようになります。'),
+        h('h3', { class: 'form-section' }, '方法1：Chrome で更新する（作品はそのまま・おすすめ）'),
+        h('ol', null,
+          h('li', null, 'Chrome を開き、アドレスバーに ', code('chrome://webapks'), ' と入れて開きます。 ',
+            btn('コピー', { small: true, ghost: true, onClick: () => copyText('chrome://webapks') })),
+          h('li', null, '「夢筆（ゆめふで）— 小説執筆スタジオ」の欄の、いちばん下の「Update 夢筆（ゆめふで）…」ボタンを押します（アプリの名前がまだ前の「綴り」のままなら、「綴り — 小説執筆スタジオ」の欄の「Update 綴り…」です）。'),
+          h('li', null, '夢筆を閉じます（最近使ったアプリの一覧からも消します）。ホーム画面からもう一度開き、10 秒ほど待ちます。'),
+          h('li', null, 'もう一度、夢筆を閉じます。数分すると、新しいアプリに入れ替わります（同じ画面の「Display Mode」が standalone になります）。')),
+        h('h3', { class: 'form-section' }, '方法2：入れ直す（chrome://webapks に夢筆が無いとき）'),
+        h('ol', null,
+          h('li', null, 'まず、作品をすべて書き出しておきます（念のため）。 ',
+            btn('すべての作品をバックアップ', { small: true, icon: 'save', onClick: () => App.exportAll() })),
+          h('li', null, 'ホーム画面の夢筆のアイコンを長押しして、アンインストール（削除）します。'),
+          h('li', null, 'Chrome で ', code(site), ' を開き、右上のメニュー（︙）の「アプリをインストール」（または「ホーム画面に追加」）で入れ直します。 ',
+            btn('コピー', { small: true, ghost: true, onClick: () => copyText(site) })),
+          h('li', null, '作品は Chrome の中に保存されているので、ふつうはそのまま出ます。出ないときは、最初の画面（作品の一覧）の「バックアップから読み込む」で、書き出したファイルを読み込みます。')),
+        h('p', { class: 'small muted' }, '新しいアプリの帯の色は、夢筆の「テーマ」ではなく、端末（Chrome）のライト・ダークの設定に合わせて変わります。夢筆のテーマを「端末に合わせる」にしておくと、帯と画面の色がいつもそろいます。帯をいつも出しておきたいときは、設定 → 表示・入力 →「全画面」を切ってください。')),
+      actions: [{ label: '閉じる', primary: true }],
+    });
+  };
+  /** 前に入れたアプリなら、開いたときに一度だけ案内を出す（ほかのダイアログが出ているときは、次に開いたときに回す） */
+  function maybeShowBarHelp() {
+    if (!App.oldInstall() || UI.lsGet('tsuzuri.barHelpShown', false)) return;
+    setTimeout(() => {
+      if (document.querySelector('.modal-overlay') || document.documentElement.classList.contains('touring')) return;
+      UI.lsSet('tsuzuri.barHelpShown', true);
+      App.showBarHelp();
+    }, 700);
+  }
+  function setupPWA() {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      installEvent = e;
+      if (App.route === 'home') render('home', {});
+    });
+    window.addEventListener('appinstalled', () => { installEvent = null; toast('アプリとして入れました'); });
+    // サービスワーカー（オフライン・新しい版の取り込み）は js/update.js（http(s) で開いたときだけ）
+    if (NS.Update) NS.Update.init();
+  }
+
+  /**
+   * 今、開き直す（新しい版に入れ替える）と困る処理の途中か。
+   * AI の添削・相談の途中、スプリントの途中、画面ごとの途中の操作（地図の描きかけなど）
+   */
+  App.busy = function () {
+    if (NS.AI && NS.AI.busy && NS.AI.busy()) return true;
+    const W = NS.Views && NS.Views.write;
+    if (W && W.sprintRunning && W.sprintRunning()) return true;
+    if (App.current && typeof App.current.busy === 'function' && App.current.busy()) return true;
+    return false;
+  };
+
+  // ───── 起動 ─────
+  /** ほかのサイトの中（iframe）に埋め込まれていたら、作品を開かずに知らせる（だまして操作させる手口を防ぐ） */
+  function framedByOtherSite() {
+    let framed = false;
+    try { framed = window.top !== window.self; } catch (e) { framed = true; }
+    if (!framed) return false;
+    const app = document.getElementById('app');
+    if (app) app.remove();
+    const box = h('div', { class: 'framed-warning', role: 'alert' },
+      h('h1', null, '夢筆'),
+      h('p', null, '安全のため、夢筆はほかのサイトの中では開けません。'),
+      h('a', { href: location.href, target: '_top', rel: 'noopener' }, '夢筆を直接開く'));
+    document.body.appendChild(box);
+    return true;
+  }
+
+  /** p が済むか ms 経つまで待つ（読み込み画面を長く出しすぎない） */
+  const settle = (p, ms) => Promise.race([Promise.resolve(p).catch((e) => console.error(e)), new Promise((r) => setTimeout(r, ms))]);
+
+  // ───── 起動の安全網 ─────
+  // 起動の途中で問題が起きても、画面に閉じ込めず、作品を守る道を出す。作品のデータには触れない（消さない・書き換えない）
+  //  ・作品を開くところ（open）が最後まで済まなかった回を数える。2回続けて済まなかったとき（途中で止まった・固まった）は、
+  //    前に開いていた作品を開かずに、作品の一覧から始める（同じ作品を開くたびに止まって、アプリごと使えなくなるのを防ぐ）
+  //  ・起動の途中で問題が起きたときは、「作品の一覧から開き直す」「すべての作品を書き出す」「もう一度開く」を出す
+  const BOOT_TRIES = 'tsuzuri.bootTries';
+
+  function showRescue(err) {
+    const old = document.getElementById('rescue');
+    if (old) old.remove();
+    const status = h('p', { class: 'small', role: 'status', 'aria-live': 'polite' });
+    const box = h('div', { id: 'rescue', class: 'rescue', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'rescue-title' },
+      h('div', { class: 'rescue-card stack' },
+        h('h2', { id: 'rescue-title' }, '夢筆をうまく開けませんでした'),
+        h('p', null, '書いた作品は、この端末に残っています（消えていません）。下のどれかを試してください。'),
+        h('div', { class: 'rescue-actions' },
+          btn('作品の一覧から開き直す', { icon: 'home', primary: true, onClick: () => { UI.lsSet(BOOT_TRIES, 2); location.reload(); } }),
+          btn('すべての作品を書き出す（バックアップ）', { icon: 'save', onClick: () => rescueExport(status) }),
+          btn('もう一度開く', { icon: 'rotate', ghost: true, onClick: () => location.reload() })),
+        status,
+        h('p', { class: 'small muted' }, '問題の内容：' + String((err && err.message) || err || '不明'))));
+    document.body.appendChild(box);
+    const first = box.querySelector('button');
+    if (first) first.focus();
+  }
+
+  /** 開けなかったときの書き出し：保存してある作品を、整えずにそのまま書き出す（作品の一覧が壊れていても拾う） */
+  async function rescueExport(status) {
+    status.textContent = '書き出しています…';
+    try {
+      const projects = await Store.rawProjects();
+      if (!projects.length) { status.textContent = '書き出せる作品が見つかりませんでした'; return; }
+      const name = 'yumefude_all_' + UI.today() + '.tsuzuri.json';
+      const payload = { app: 'tsuzuri', version: 1, projects };
+      let done = false;
+      try { done = await App.writeBackup(name, payload, projects.length); } catch (e) {
+        // パスワードを聞く画面も出せないとき：そのまま書き出す
+        console.error(e);
+        UI.download(name, JSON.stringify(payload, null, 1), 'application/json');
+        done = true;
+      }
+      status.textContent = done ? projects.length + '作品を書き出しました（ダウンロードのフォルダなどに入っています）' : '';
+    } catch (e) {
+      status.textContent = e && e.code === 'LOCKED' ? 'アプリのロックがかかっているため書き出せません。「もう一度開く」からパスワードを入れてください'
+        : '書き出せませんでした：' + String((e && e.message) || e);
+    }
+  }
+
+  /** 前回うまく開けなかったので、作品の一覧から始めたことを知らせる */
+  function showSafeNote() {
+    const bar = h('div', { id: 'safe-start-bar', class: 'conflict-bar notice-bar', role: 'status' },
+      h('span', null, '前回うまく開けなかったので、作品の一覧から始めました。作品は消えていません。'),
+      btn('閉じる', { small: true, ghost: true, onClick: () => bar.remove() }));
+    document.body.appendChild(bar);
+  }
+
+  /** 名前を「綴り」から「夢筆」に変えたことを、前から使っている端末に一度だけ知らせる（閉じるまで出しておく） */
+  function showRenameNote() {
+    const bar = h('div', { id: 'rename-bar', class: 'conflict-bar notice-bar', role: 'status' },
+      h('span', null, 'アプリの名前を「夢筆（ゆめふで）」に変えました（前の名前は「綴り」）。作品と設定は、そのままです。'),
+      h('div', { class: 'notice-actions' },
+        btn('くわしく', { small: true, onClick: () => App.showRenameHelp() }),
+        btn('閉じる', { small: true, ghost: true, onClick: () => bar.remove() })));
+    document.body.appendChild(bar);
+  }
+
+  /** 名前を変えたことの説明（何が変わり、何が変わらないか） */
+  App.showRenameHelp = function () {
+    modal({
+      title: '名前を「夢筆」に変えました',
+      body: h('div', { class: 'stack-sm' },
+        h('p', null, '新しい名前は「', h('ruby', null, '夢筆', h('rt', null, 'ゆめふで')), '」です。「むひつ」とも読めるので、読みを添えています。前の名前は「綴り（つづり）」でした。'),
+        h('ul', null,
+          h('li', null, h('strong', null, '作品・設定・ロックは、そのまま'), '使えます。この端末のブラウザの中の保存場所は変えていません。前に書き出したバックアップ（.tsuzuri.json）も、そのまま読み込めます。'),
+          h('li', null, h('strong', null, 'ホーム画面のアプリ'), '（Android の Chrome）：アプリを開いたときに、Chrome が新しい名前とアイコンに替えてよいかを聞いてきます（Chrome が確かめるのは1日に1回まで）。受け入れると、充電中で Wi-Fi などにつながっているときに入れ替わるので、替わるまで1日ほどかかることがあります。'),
+          h('li', null, h('strong', null, '保存したパスワード'), '：ブラウザやパスワード管理アプリに保存したロック・バックアップのパスワードは、前の名前（「綴り（アプリのロック）」など）のまま使えます。'))),
+      actions: [{ label: '閉じる', primary: true }],
+    });
+  };
+
+  async function start() {
+    const Boot = NS.Boot;
+    if (framedByOtherSite()) { if (Boot) Boot.finish(true); return; }
+    let firstRun = false;
+    let gated = false;
+    let failed = null;
+    let safe = false;
+    try {
+      await prepare();
+      // アプリのロック：作品を読み込む前に、パスワードを聞く（js/lock.js）
+      if (NS.Lock && Store.vault && Store.vault.locked) {
+        // 新しい版があれば、パスワードを聞く前に取り込む（入れた直後に開き直して、もう一度聞くことのないように）
+        if (NS.Update && await NS.Update.atLaunch()) return;
+        if (document.fonts && document.fonts.ready) await settle(document.fonts.ready, 800);
+        if (Boot) await Boot.finish();
+        gated = true;
+        await NS.Lock.gate();
+      }
+      // 作品を開くところが続けて最後まで済まなかったら、前に開いていた作品は開かずに、作品の一覧から始める
+      const tries = Math.max(0, Math.floor(+UI.lsGet(BOOT_TRIES, 0) || 0));
+      safe = tries >= 2;
+      UI.lsSet(BOOT_TRIES, tries + 1);
+      firstRun = await open(safe);
+      UI.lsSet(BOOT_TRIES, 0);
+      // 新しい版があれば、読み込み画面のまま取り込んで開き直す
+      if (!gated && NS.Update && await NS.Update.atLaunch()) return;
+      // 書体を読み込み終えてから見せる（字が途中で入れ替わって、行がずれるのを見せない。長くは待たない）
+      await UI.afterPaint();
+      if (document.fonts && document.fonts.ready) await settle(document.fonts.ready, 800);
+    } catch (e) {
+      console.error(e);
+      failed = e;
+    }
+    if (Boot) await Boot.finish();
+    if (NS.Lock) { NS.Lock.done(); NS.Lock.init(); }
+    if (NS.Update) NS.Update.afterLaunch();
+    if (failed) { showRescue(failed); return; }
+    if (safe) showSafeNote();
+    if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
+    // 名前を変えた知らせ：はじめの案内を出すときは、案内の中で知らせる（帯は出さない。案内の邪魔をしない）
+    if (App.renameNotice && !firstRun) showRenameNote();
+    if (firstRun) setTimeout(() => NS.Tour.start(NS.Tour.FIRST || 'basics', { auto: true, renewed: !!App.tutorialRenewed }), 150);
+    else maybeShowBarHelp();
+  }
+
+  /** 作品を読む前の用意（色・全画面・保存の場所） */
+  async function prepare() {
+    setupPWA();
+    App.applySettings();
+    installFullSpace();
+    // スマホ・タブレットでは、ゲームのアプリのように全画面で使う（js/immersive.js）
+    if (NS.Immersive) NS.Immersive.init(() => App.settings);
+    await Store.init();
+  }
+
+  /**
+   * 作品を読み込み、最初の画面を出す。はじめて開いたとき（ツアーを始めるとき）は true。
+   * safe が true のときは、前に開いていた作品を開かずに、作品の一覧から始める（起動の安全網）
+   */
+  async function open(safe) {
+    if (NS.AutoBackup) NS.AutoBackup.init().then(() => { if (App.route === 'home') render('home', {}); });
+    window.addEventListener('popstate', () => {
+      const r = parseHash();
+      render(r.route, r.params);
+    });
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'tsuzuri.saved' && e.newValue) {
+        try { onOtherTabSaved(JSON.parse(e.newValue)); } catch (err) { /* 何もしない */ }
+      }
+    });
+    window.addEventListener('beforeunload', (e) => {
+      if (App.locking) return; // ロックするために開き直すとき（保存は済ませてある）
+      if (App.saveState === 'dirty' || App.saveState === 'saving' || App.conflict) {
+        saveDebounced.flush();
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && App.saveState === 'dirty') App.saveNow().then(() => { if (NS.AutoBackup) NS.AutoBackup.writeNow(); });
+    });
+    const lastId = safe ? null : UI.lsGet('tsuzuri.current', null);
+    if (lastId) {
+      const p = await Store.loadProject(lastId);
+      if (p) App.project = p;
+    }
+    renderChrome();
+    // 使い方の案内を、読むだけのツアーから体験レッスンに作り直した（版 2）。前の版を使っていた端末では、
+    // 案内の記録（終えたツアー・おすすめを出したか）だけを一度消して、新しいレッスンをもう一度おすすめする。
+    // 作品（IndexedDB）・設定（tsuzuri.settings）・ロック・バックアップの記録には触れない
+    // （前の版で案内を使っていたかは、記録を消す前に見ておく）
+    const usedBefore = !!UI.lsGet('tsuzuri.tourAutoStarted', false) || (!!NS.Tour && (NS.Tour.done() || []).length > 0);
+    // 名前を「綴り」から「夢筆（ゆめふで）」に変えた。前から使っている端末には、開いたときに一度だけ知らせる。
+    // 何も消さない（この端末のブラウザの中の保存場所の名前 tsuzuri.* もそのまま）。
+    // はじめて開いた端末・まだ作品のない端末には知らせない（どちらでも、次からは出さない）
+    App.renameNotice = false;
+    if (!safe && !UI.lsGet('tsuzuri.renameNoticed', false)) {
+      // 前から使っているか：この端末に作品があるか（ロックを外したあとなので読める）
+      try { App.renameNotice = (await Store.listProjects()).length > 0; } catch (e) { App.renameNotice = false; }
+      UI.lsSet('tsuzuri.renameNoticed', true);
+    }
+    if (UI.lsGet('tsuzuri.tutorialVer', 0) < 2) {
+      ['tsuzuri.toursDone', 'tsuzuri.tourAutoStarted', 'tsuzuri.tourOffered'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* 保存できない環境 */ } });
+      UI.lsSet('tsuzuri.tutorialVer', 2);
+    }
+    // 案内を作り直した（版 3：1分の練習・その場のヒント・スマートフォンでは打つ間1行の帯）。
+    // 前の版で一度でも案内を出した端末には、開いたときに一度だけ「新しくしました」と知らせる。
+    // 何も消さない（終えたレッスンの記録・作品・設定はそのまま）
+    let renewed = false;
+    if (UI.lsGet('tsuzuri.tutorialVer', 0) < 3) {
+      renewed = !!NS.Tour && usedBefore;
+      UI.lsSet('tsuzuri.tutorialVer', 3);
+    }
+    // 説明の文を、だれにでもわかるように書き直した（版 4：押すボタンを絵で示す・番号つきの手順・ことばの説明・「困ったとき」）。
+    // 前の版で一度でも案内を出した端末には、開いたときに一度だけ「わかりやすくしました」と知らせる。何も消さない
+    if (UI.lsGet('tsuzuri.tutorialVer', 0) < 4) {
+      renewed = renewed || (!!NS.Tour && usedBefore);
+      UI.lsSet('tsuzuri.tutorialVer', 4);
+    }
+    // はじめて開いたときは、1分の練習をすすめる（この端末で一度だけ。「あとで」を選んでも、次からは出さない）
+    // （読み込み画面が消えてから出す）
+    const firstRun = !!NS.Tour && (renewed || (!UI.lsGet('tsuzuri.tourAutoStarted', false) && !(NS.Tour.done() || []).length));
+    if (firstRun) { UI.lsSet('tsuzuri.tourAutoStarted', true); UI.lsSet('tsuzuri.tourOffered', true); }
+    App.tutorialRenewed = renewed;
+    const r = parseHash();
+    await settle(render(App.project ? r.route : 'home', r.params), 3000);
+    return firstRun;
+  }
+
+  NS.App = App;
+  NS.ROUTES = ROUTES;
+  document.addEventListener('DOMContentLoaded', start);
+})(window.Tsuzuri = window.Tsuzuri || {});

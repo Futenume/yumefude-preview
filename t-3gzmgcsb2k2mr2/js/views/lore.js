@@ -1,0 +1,2812 @@
+if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+ * 夢筆 — 設定資料（人物・場所・用語・組織・世界観ルール・年表）
+ */
+(function (NS) {
+  'use strict';
+  const UI = NS.UI;
+  const { h, icon, btn, clear, toast } = UI;
+
+  const TYPE_LABEL = { character: '人物', place: '場所', term: '用語', org: '組織', creature: '生物' };
+  const TYPE_ICON = { character: 'users', place: 'map', term: 'tag', org: 'flag', creature: 'paw' };
+  const TABS = [
+    { id: 'character', label: '人物', icon: 'users' },
+    { id: 'place', label: '場所', icon: 'map' },
+    { id: 'term', label: '用語・アイテム', icon: 'tag' },
+    { id: 'org', label: '組織', icon: 'flag' },
+    { id: 'creature', label: '生物', icon: 'paw' },
+    { id: 'relmap', label: '相関図', icon: 'network' },
+    { id: 'sigil', label: '文字・魔法陣', icon: 'feather' },
+    { id: 'rules', label: '世界観ルール', icon: 'shield' },
+    { id: 'timeline', label: '年表', icon: 'clock' },
+    { id: 'cast', label: '出番表', icon: 'list' },
+  ];
+
+  // 人物の出自（舞台の設定と照らし合わせる）
+  const ORIGINS = [['', '決めていない'], ['native', 'その世界・時代の生まれ'], ['reborn', '異世界転生（前世の記憶がある）'], ['transfer', '異世界転移・召喚（体ごと来た）'], ['time', '過去・未来から来た（時間移動）'], ['reverse', '異世界から地球・日本へ来た'], ['other', 'その他']];
+  /** 選ぶ欄は、保存した値ではなく見出しで書き出す */
+  const fieldText = (f, v) => (f.type === 'select' ? ((f.options || []).find(([k]) => k === v) || [])[1] || '' : v);
+
+  const SCHEMA = {
+    character: [
+      { section: '基本' },
+      { key: 'role', label: '役割', placeholder: '主人公／ヒロイン／師匠 など', half: true },
+      { key: 'gender', label: '性別', half: true },
+      { key: 'age', label: '年齢', placeholder: '例：17（16〜17 のような幅も可）', hint: '本文の「〇歳」と照合します', check: true, half: true },
+      { key: 'birthday', label: '誕生日', half: true },
+      { key: 'height', label: '身長', half: true },
+      { key: 'firstPerson', label: '一人称', placeholder: '俺 ／ 僕 など（複数は／で区切る）', hint: '台詞の一人称と照合します', check: true, half: true },
+      { key: 'speech', label: '口調・口癖', type: 'textarea', placeholder: '語尾に「〜だぜ」、目上には敬語 など（AIチェックで参照します）' },
+      { section: '外見' },
+      { key: 'hair', label: '髪', placeholder: '例：黒のショートヘア', hint: '髪色の描写と照合します', check: true, half: true },
+      { key: 'eyes', label: '瞳', placeholder: '例：琥珀色', hint: '瞳の色の描写と照合します', check: true, half: true },
+      { key: 'looks', label: '外見の特徴', type: 'textarea', placeholder: '体格、服装、傷跡など' },
+      { section: '内面・背景' },
+      { key: 'personality', label: '性格', type: 'textarea' },
+      { key: 'background', label: '経歴', type: 'textarea' },
+      { key: 'goal', label: '目的・動機', type: 'textarea' },
+      { section: '出自（どこから来たか）', hint: '舞台の設定と照らし合わせます' },
+      { key: 'origin', label: '出自', type: 'select', options: ORIGINS },
+      { key: 'originWorld', label: '元の世界・前世', placeholder: '例：現代の日本（前世は会社員）' },
+      { key: 'arrival', label: '転生・転移した時期', placeholder: '例：王国暦327年 春（年表の時期）' },
+    ],
+    place: [
+      { key: 'kind', label: '種類', placeholder: '国／都市／村／建物／地形 など', half: true },
+      { key: 'parent', label: '所在地・所属', type: 'entry', entryType: 'place', half: true },
+      { key: 'climate', label: '気候・地理', type: 'textarea' },
+      { key: 'population', label: '人口・規模' },
+      { key: 'desc', label: '説明', type: 'textarea' },
+    ],
+    term: [
+      { key: 'kind', label: '分類', placeholder: 'アイテム／魔法／技術／用語 など' },
+      { key: 'desc', label: '説明', type: 'textarea' },
+      { key: 'rule', label: '制約・ルール', type: 'textarea', placeholder: '使える条件、代償、できないこと など' },
+    ],
+    org: [
+      { key: 'kind', label: '種類', placeholder: '国家／騎士団／ギルド／学校 など', half: true },
+      { key: 'base', label: '拠点', type: 'entry', entryType: 'place', half: true },
+      { key: 'leader', label: '代表者', type: 'entry', entryType: 'character' },
+      { key: 'members', label: '主な構成員', type: 'textarea' },
+      { key: 'desc', label: '説明', type: 'textarea' },
+    ],
+    creature: [
+      { section: '基本' },
+      { key: 'kind', label: '分類', placeholder: '竜／魔獣／幻獣／精霊 など' },
+      { key: 'habitat', label: 'すみか', placeholder: '北の山脈、深い森、海の底 など' },
+      { key: 'diet', label: '食べもの', placeholder: '肉食／草食／魔力を食べる など', half: true },
+      { key: 'lifespan', label: '寿命', half: true },
+      { key: 'danger', label: '強さ・危険度', placeholder: '例：騎士団一隊でようやく互角' },
+      { key: 'rarity', label: '数・珍しさ', placeholder: '世界に数頭／群れで暮らす など' },
+      { section: '大きさ', hint: '図の大きさに使います' },
+      { key: 'length', label: '全長', placeholder: '例：40m／旅客機ほど／象の3倍', hint: '巨人などは身長', size: true, half: true },
+      { key: 'height', label: '高さ', placeholder: '例：12m', size: true, half: true },
+      { key: 'wingspan', label: '翼を広げた幅', placeholder: '例：60m', size: true, half: true },
+      { key: 'weight', label: '体重', placeholder: '例：80t', size: true, half: true },
+      { section: '姿・能力' },
+      { key: 'looks', label: '姿の特徴', type: 'textarea', placeholder: '鱗の色、角の形、目の色 など' },
+      { key: 'ability', label: '能力・習性', type: 'textarea', placeholder: '火を吐く、群れで狩る、人の言葉を話す など' },
+      { key: 'weakness', label: '弱点', type: 'textarea' },
+      { key: 'desc', label: '人との関わり・言い伝え', type: 'textarea' },
+      { section: '生態', hint: 'ふだんの暮らしぶり' },
+      { key: 'active', label: '活動する時間', placeholder: '夜行性／明け方と夕暮れ／冬は眠る など' },
+      { key: 'social', label: '群れ・暮らし方', type: 'textarea', placeholder: '単独で縄張りを持つ、十数頭の群れで長は雌 など' },
+      { key: 'breed', label: '繁殖・子育て', type: 'textarea', placeholder: '卵を火山の熱で温める、子は三年親と過ごす など' },
+      { key: 'growth', label: '成長・一生', type: 'textarea', placeholder: '幼体→若竜→成竜、脱皮のたびに色が濃くなる など' },
+      { key: 'season', label: '季節の行動・渡り', type: 'textarea', placeholder: '秋に南の海へ渡る、春に角が生え変わる など' },
+      { key: 'voice', label: '鳴き声・合図', type: 'textarea', placeholder: '低い唸りで仲間を呼ぶ、尾を打ち鳴らして威嚇する など' },
+      { key: 'chain', label: '天敵・ほかの生き物との関係', type: 'textarea', placeholder: '幼体は大鷲に狙われる、苔鹿と共に暮らす など' },
+      { key: 'body', label: '体のしくみ', type: 'textarea', placeholder: '骨が空洞で軽い、喉の袋で油を作り火を吐く など' },
+    ],
+  };
+
+  function newEntry(type, name) {
+    return {
+      id: UI.uid('e'), type, name: name || ('新しい' + TYPE_LABEL[type]), reading: '', aliases: [], color: '',
+      fields: {}, custom: [], relations: [], appear: {}, notes: '', createdAt: Date.now(), updatedAt: Date.now(),
+    };
+  }
+
+  function entryName(p, id) {
+    const e = p.entries.find((x) => x.id === id);
+    return e ? e.name : '';
+  }
+
+  /**
+   * 生物のすみか（地図で「生き物のすみか」にした領域）を、地図の名前と方角・近くの地名で言い表す。
+   * 例：「エルミナ王国全図の南東（黒霧の森のあたり）」
+   */
+  function habitatsOf(p, e) {
+    const out = [];
+    (p.maps || []).forEach((m) => {
+      (m.areas || []).forEach((ar) => {
+        if (ar.creature !== e.id || !Array.isArray(ar.points) || ar.points.length < 3) return;
+        const W = (m.gw || 1) * (m.cell || 1); const Hh = (m.gh || 1) * (m.cell || 1);
+        const cx = ar.points.reduce((a, q) => a + q[0], 0) / ar.points.length;
+        const cy = ar.points.reduce((a, q) => a + q[1], 0) / ar.points.length;
+        const ns = cy < Hh / 3 ? '北' : cy > Hh * 2 / 3 ? '南' : '';
+        const ew = cx < W / 3 ? '西' : cx > W * 2 / 3 ? '東' : '';
+        const dir = ns + ew || '中央';
+        // 範囲の中か近くにある、名前のある地点
+        let best = null;
+        (m.stamps || []).forEach((st) => {
+          const nm = st.name || (st.entryId ? entryName(p, st.entryId) : '');
+          if (!nm) return;
+          const d = Math.hypot(st.x - cx, st.y - cy);
+          if (!best || d < best.d) best = { d, nm };
+        });
+        const span = Math.max(...ar.points.map((q) => Math.hypot(q[0] - cx, q[1] - cy)));
+        const near = best && best.d < span * 1.3 ? `（${best.nm}のあたり）` : '';
+        out.push({ m, ar, text: `${m.name || '地図'}の${dir}${dir === '中央' ? '' : '部'}${near}${ar.name ? '「' + ar.name + '」' : ''}` });
+      });
+    });
+    return out;
+  }
+
+  /** 資料パネル用の要約 */
+  function summaryList(e, p) {
+    const dl = h('dl', { class: 'kv' });
+    if (e.type !== 'creature' && e.art && NS.Creature && NS.Creature.ART_RE.test(e.art.src || '')) {
+      dl.appendChild(h('dd', { class: 'cf-thumb-row' }, h('img', { class: 'ea-thumb' + (e.art.flip ? ' flip' : ''), src: e.art.src, alt: e.name + 'の絵' })));
+    }
+    if (e.type === 'creature' && NS.Creature) {
+      const th = h('div', { class: 'cf-thumb', role: 'img', 'aria-label': e.name + 'の姿' });
+      try { UI.setHTML(th, NS.Creature.render(e, { width: 320, height: 190, title: false, dims: false, pins: false, units: (p.rules.units && p.rules.units.list) || [] })); } catch (err) { /* 図が描けなくても資料は出す */ }
+      dl.appendChild(h('dd', { class: 'cf-thumb-row' }, th));
+    }
+    const add = (k, v) => { if (v && String(v).trim()) dl.append(h('dt', null, k), h('dd', null, v)); };
+    if (e.aliases.length) add('別名', e.aliases.join('、'));
+    (SCHEMA[e.type] || []).forEach((f) => {
+      if (!f.key) return;
+      let v = e.fields[f.key];
+      if (f.type === 'entry') v = entryName(p, v);
+      else if (f.type === 'select') v = v ? fieldText(f, v) : '';
+      add(f.label, v);
+    });
+    e.custom.forEach((c) => add(c.k, c.v));
+    e.relations.forEach((r) => {
+      const t = entryName(p, r.targetId);
+      if (t) add('→' + t, [r.calls ? `「${r.calls}」と呼ぶ` : '', r.note].filter(Boolean).join('／'));
+    });
+    if (e.appear.from || e.appear.until) add('登場', `${e.appear.from ? '第' + e.appear.from + '話〜' : ''}${e.appear.until ? '第' + e.appear.until + '話で' + (e.appear.reason || '退場') : ''}`);
+    add('メモ', e.notes);
+    return dl;
+  }
+
+  // ───── 書き出し・AI 用の整形 ─────
+  const LoreFormat = {
+    entryLines(e, p) {
+      const lines = [];
+      const head = `${e.name}${e.reading ? '（' + e.reading + '）' : ''}${e.aliases.length ? ' 別名: ' + e.aliases.join('、') : ''}`;
+      lines.push('- ' + head);
+      (SCHEMA[e.type] || []).forEach((f) => {
+        if (!f.key) return;
+        let v = e.fields[f.key];
+        if (f.type === 'entry') v = entryName(p, v);
+        else if (f.type === 'select') v = v ? fieldText(f, v) : '';
+        if (v && String(v).trim()) lines.push(`  - ${f.label}: ${String(v).replace(/\n/g, ' ')}`);
+      });
+      e.custom.forEach((c) => { if (c.k || c.v) lines.push(`  - ${c.k}: ${String(c.v || '').replace(/\n/g, ' ')}`); });
+      e.relations.forEach((r) => {
+        const t = entryName(p, r.targetId);
+        if (t) lines.push(`  - ${t}との関係: ${[r.note, r.calls ? '呼び方「' + r.calls + '」' : ''].filter(Boolean).join('、')}`);
+      });
+      if (e.type === 'creature' && NS.Creature) {
+        try {
+          const C = NS.Creature;
+          const fig = C.figureOf(e);
+          if (C.artOf(e, fig)) lines.push('  - 姿: 作者が描いた絵があります');
+          else {
+            const ms = C.measure(fig, e.fields, (p.rules.units && p.rules.units.list) || []);
+            lines.push(`  - 体の形: ${C.PRESETS[fig.preset].label}（図から見積もった体重 約${C.fmtWeight(ms.weight)}${ms.wingspan ? '、翼を広げた幅 約' + C.fmtLen(ms.wingspan) : ''}）`);
+          }
+          const habs = habitatsOf(p, e);
+          if (habs.length) lines.push(`  - 地図に描いたすみか: ${habs.map((x) => x.text).join('／')}`);
+          const notes = C.pinsOf(e).filter((q) => String(q.t || '').trim());
+          if (notes.length) lines.push(`  - 図の書き込み: ${notes.map((q, i) => `${i + 1}. ${String(q.t).replace(/\n/g, ' ')}`).join('／')}`);
+        } catch (err) { /* 見積もれなくても書き出す */ }
+      }
+      if (e.appear.from) lines.push(`  - 初登場: 第${e.appear.from}話`);
+      if (e.appear.until) lines.push(`  - 第${e.appear.until}話で${e.appear.reason || '退場'}`);
+      if (e.notes) lines.push(`  - メモ: ${e.notes.replace(/\n/g, ' ')}`);
+      return lines;
+    },
+    /** 世界観ルール（通貨・単位・暦・文明・設定メモ）を Markdown の行に */
+    worldLines(p) {
+      const W = NS.WorldRules;
+      const r = p.rules;
+      const out = [];
+      const stLines = W && W.settingLines ? W.settingLines(r.setting, p) : [];
+      if (stLines.length) out.push('## 舞台', '', ...stLines, '');
+      const coins = (r.currency.units || []).filter((u) => u.name && u.value > 0).sort((a, b) => b.value - a.value);
+      if (coins.length || r.currency.prices.some((x) => x.item && x.price)) {
+        out.push('## 通貨・物価', '');
+        if (coins.length) out.push('- ' + coins.map((u, i) => (i === 0 ? `${u.name}1枚` : `${u.name}${Math.round(coins[0].value / u.value * 100) / 100}枚`)).join(' ＝ '));
+        coins.filter((u) => u.reading || u.note).forEach((u) => out.push(`- ${u.name}${u.reading ? '（' + u.reading + '）' : ''}${u.note ? '：' + u.note.replace(/\n/g, ' ') : ''}`));
+        if (r.currency.yen > 0 && coins.length) out.push(`- ${coins[coins.length - 1].name}1枚 ≒ ${r.currency.yen}円（読者向けの目安）`);
+        r.currency.prices.filter((x) => x.item && x.price).forEach((x) => out.push(`- ${x.item}：${x.price}`));
+        out.push('');
+      }
+      const units = (r.units.list || []).filter((u) => u.name && u.amount > 0);
+      if (units.length) {
+        out.push('## 単位', '');
+        units.forEach((u) => out.push(`- ${W.KIND_LABEL[u.kind]}：${W.describeAmount(u)}`));
+        out.push('');
+      }
+      const c = r.calendar;
+      if (c.era || c.months.length || c.weekdays.length || c.noWeek || c.noClock || c.timeNote || c.yearNote) {
+        out.push('## 暦と時刻', '');
+        if (c.era) out.push(`- 年の数え方：${c.era}`);
+        if (c.months.length) out.push(`- 月の名前：${c.months.join('、')}`);
+        if (c.weekdays.length) out.push(`- 曜日：${c.weekdays.join('、')}`);
+        if (c.noWeek) out.push('- 曜日はない');
+        if (c.noClock) out.push('- 時計はない');
+        if (c.timeNote) out.push(`- 時刻の言い方：${c.timeNote}`);
+        if (c.yearNote) out.push(`- ${c.yearNote.replace(/\n/g, ' ')}`);
+        out.push('');
+      }
+      const t = r.tech;
+      if (t.cats.length || t.loanwords || t.extra) {
+        out.push('## 文明の水準（この世界にないもの）', '');
+        if (W.TECH_PRESETS[t.preset]) out.push(`- 時代の目安：${W.TECH_PRESETS[t.preset].label}`);
+        W.TECH.filter((x) => t.cats.includes(x.id)).forEach((x) => out.push(`- ${x.label}はない（${x.words.slice(0, 5).map((w) => w[0]).join('・')}など）`));
+        if (t.extra) out.push(`- ほかにないもの：${t.extra}`);
+        if (t.loanwords) out.push('- カタカナの外来語は控える');
+        if (t.allow) out.push(`- この世界にはあるもの：${t.allow}`);
+        out.push('');
+      }
+      BIBLE.forEach(([key, label]) => {
+        const v = r.bible[key];
+        if (v && v.trim()) out.push(`## ${label}`, '', v.trim(), '');
+      });
+      return out;
+    },
+    toMarkdown(p) {
+      const out = ['# ' + p.title + '　設定資料', ''];
+      if (p.synopsis) out.push('## あらすじ', '', p.synopsis, '');
+      ['character', 'place', 'term', 'org', 'creature'].forEach((t) => {
+        const list = p.entries.filter((e) => e.type === t);
+        if (!list.length) return;
+        out.push('## ' + TYPE_LABEL[t], '');
+        list.forEach((e) => out.push(...LoreFormat.entryLines(e, p)));
+        out.push('');
+      });
+      if (p.rules.world) out.push('## 世界観', '', p.rules.world, '');
+      LoreFormat.worldLines(p).forEach((x) => out.push(x));
+      out.push('## 語り手', '', (NS.Consistency.NARRATORS[p.rules.narrator || 'auto'] || ''), '');
+      if (p.rules.ng.length) {
+        out.push('## 作中で使わない言葉', '');
+        p.rules.ng.forEach((r) => out.push(`- ${r.word}${r.reason ? '：' + r.reason : ''}${r.suggestion ? '（→' + r.suggestion + '）' : ''}${r.scope === 'dialogue' ? '［台詞だけ］' : r.scope === 'all' ? '［台詞も地の文も］' : ''}`));
+        out.push('');
+      }
+      if (p.rules.style.length) {
+        out.push('## 表記統一ルール', '');
+        p.rules.style.forEach((r) => out.push(`- ${r.from} → ${r.to}`));
+        out.push('');
+      }
+      if (p.timeline.length) {
+        out.push('## 年表', '');
+        p.timeline.forEach((t) => out.push(`- ${t.when || ''}　${t.title || ''}${t.place && entryName(p, t.place) ? '（' + entryName(p, t.place) + '）' : ''}${t.now ? '【物語の今】' : ''}${t.desc ? '：' + t.desc.replace(/\n/g, ' ') : ''}`));
+        out.push('');
+      }
+      return out.join('\n');
+    },
+  };
+
+  // ───── 画面 ─────
+  const V = {};
+  let S = null;
+  let lastTab = 'character'; // 画面を出入りしても、開いていた分類を覚えておく
+  let openedFromList = false; // 狭い画面で一覧から開いたか（戻るボタンで履歴を戻す）
+  function P() { return NS.App.project; }
+  function touch() { NS.App.touch(); }
+
+  V.mount = function (view, params) {
+    const p = P();
+    let tab = (S && S.tab) || lastTab || 'character';
+    let selected = null;
+    if (params.id) {
+      const e = p.entries.find((x) => x.id === params.id);
+      if (e) { tab = e.type; selected = e.id; }
+    } else openedFromList = false;
+    if (params.tab && TABS.some((t) => t.id === params.tab)) tab = params.tab;
+    S = { view, tab, selected, q: '', mentionCache: null, linesCache: null, openCircle: params.circle || null };
+    build();
+  };
+  V.unmount = function () { if (S) lastTab = S.tab; S = null; };
+
+  function build() {
+    clear(S.view);
+    const layout = h('div', { class: 'lore-layout' });
+    S.tabsEl = h('nav', { class: 'lore-tabs', 'aria-label': '設定資料の分類' });
+    S.listPane = h('div', { class: 'lore-list-pane' });
+    S.detail = h('section', { class: 'lore-detail' });
+    layout.append(h('aside', { class: 'lore-side' }, S.tabsEl, S.listPane), S.detail);
+    S.view.appendChild(layout);
+    renderTabs();
+    renderList();
+    renderDetail();
+  }
+
+  // タブの名前は、狭いときに言葉の切れ目（「・」の後ろ、「世界観｜ルール」）でだけ折り返す。
+  // CSS の word-break: keep-all で日本語の途中では折らず、<wbr> の所だけで折れるようにする
+  function tabLabelParts(label) {
+    // 後ろを見る正規表現（(?<=…)）は古いブラウザーではファイルごと読めなくなるので使わず、区切りの印を入れてから分ける
+    const parts = String(label).replace(/・/g, '・\n').replace(/(.)(ルール)$/, '$1\n$2').split('\n').filter(Boolean);
+    const out = [];
+    parts.forEach((s, i) => { if (i) out.push(h('wbr')); out.push(s); });
+    return out;
+  }
+
+  function renderTabs() {
+    const p = P();
+    clear(S.tabsEl);
+    TABS.forEach((t) => {
+      const n = TYPE_LABEL[t.id] ? p.entries.filter((e) => e.type === t.id).length
+        : t.id === 'rules' ? p.rules.ng.length + p.rules.style.length : t.id === 'sigil' ? (p.glyphs || []).length + (p.circles || []).length
+          : t.id === 'relmap' || t.id === 'cast' ? 0 : p.timeline.length;
+      S.tabsEl.appendChild(h('button', {
+        type: 'button', class: 'lore-tab' + (S.tab === t.id ? ' active' : ''),
+        onclick: () => {
+          S.tab = t.id; lastTab = t.id; S.selected = null; S.q = ''; S.reorder = false;
+          // 詳細を開いていた（URL に項目がある）なら、一覧の URL に戻す
+          if (NS.App.params && NS.App.params.id) { openedFromList = false; NS.App.navigate('lore'); return; }
+          renderTabs(); renderList(); renderDetail(); toTop();
+        },
+      }, icon(t.icon, 16), h('span', null, ...tabLabelParts(t.label)), n ? h('span', { class: 'count' }, n) : null));
+    });
+    // 狭い画面（タブが横に並ぶ）では、選んでいるタブが見えるように
+    const act = S.tabsEl.querySelector('.lore-tab.active');
+    if (act && S.tabsEl.scrollWidth > S.tabsEl.clientWidth) {
+      requestAnimationFrame(() => {
+        if (!S) return;
+        const l = act.offsetLeft - S.tabsEl.offsetLeft;
+        if (l < S.tabsEl.scrollLeft + 8 || l + act.offsetWidth > S.tabsEl.scrollLeft + S.tabsEl.clientWidth - 8) {
+          S.tabsEl.scrollLeft = l - (S.tabsEl.clientWidth - act.offsetWidth) / 2;
+        }
+      });
+    }
+  }
+
+  function openEntry(e) {
+    if (narrow()) {
+      // 狭い画面では履歴に積み、端末の「戻る」で一覧に戻れるようにする
+      lastTab = S.tab;
+      openedFromList = true;
+      NS.App.navigate('lore', { id: e.id });
+      return;
+    }
+    S.selected = e.id;
+    S.renderItems();
+    renderDetail();
+  }
+
+  function backToList() {
+    lastTab = S.tab;
+    if (openedFromList) { openedFromList = false; history.back(); return; }
+    S.selected = null;
+    NS.App.navigate('lore');
+  }
+
+  /** 狭い画面では「一覧」と「詳細」を切り替えて表示する（選んでいるかどうかを枠に印す） */
+  function syncLayout() {
+    const layout = S.view.querySelector('.lore-layout');
+    if (!layout) return;
+    layout.classList.toggle('no-list', !TYPE_LABEL[S.tab]);
+    layout.classList.toggle('has-selection', !!(TYPE_LABEL[S.tab] && S.selected && P().entries.some((x) => x.id === S.selected)));
+  }
+  const narrow = () => window.matchMedia('(max-width: 899px)').matches;
+  /** 指で操作する端末か（ドラッグで落とす・Ctrl+V の案内は出さない） */
+  const touchUI = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(hover: hover)').matches);
+  function toTop() { if (narrow()) S.view.scrollTop = 0; }
+
+  function renderList() {
+    const p = P();
+    clear(S.listPane);
+    S.listPane.hidden = !TYPE_LABEL[S.tab];
+    syncLayout();
+    if (!TYPE_LABEL[S.tab]) return;
+    const search = h('input', {
+      class: 'input', type: 'search', placeholder: '検索（説明やメモの中も）', value: S.q, 'aria-label': TYPE_LABEL[S.tab] + 'を検索（名前・読み・別名のほか、説明やメモの中も）',
+      oninput: (e) => { S.q = e.target.value; renderItems(); },
+    });
+    const items = h('ul', { class: 'entry-list' });
+    const countEl = h('span', { class: 'small muted', 'aria-live': 'polite' });
+    const sortSel = h('select', {
+      class: 'input lore-sort', 'aria-label': '並べ方',
+      onchange: (ev) => { UI.lsSet('tsuzuri.loreSort', ev.target.value); syncOrderBtn(); renderItems(); },
+    }, SORTS.map(([v, l]) => h('option', { value: v, selected: sortMode() === v }, l)));
+    // 順番を変える（ドラッグではなく ↑↓ のボタンで。WCAG 2.2「2.5.7 ドラッグ操作」：ドラッグに頼らず、押すだけでできる方法を）
+    const orderMsg = h('span', { class: 'visually-hidden', 'aria-live': 'polite' });
+    const orderBtn = btn('順番を変える', { icon: 'list', small: true, ghost: true, class: 'lore-order-btn', title: '一覧の順番を ↑↓ で変えます（設定資料集や出番表もこの順になります）', onClick: () => {
+      S.reorder = !S.reorder;
+      if (S.reorder) { S.q = ''; search.value = ''; }
+      syncOrderBtn();
+      renderItems();
+    } });
+    const syncOrderBtn = () => {
+      const can = sortMode() === 'added';
+      if (!can) S.reorder = false;
+      orderBtn.hidden = !can;
+      orderBtn.setAttribute('aria-pressed', S.reorder ? 'true' : 'false');
+      orderBtn.classList.toggle('active', !!S.reorder);
+      const lab = orderBtn.querySelector('span');
+      if (lab) lab.textContent = S.reorder ? '並べ終える' : '順番を変える';
+      search.disabled = !!S.reorder;
+      items.classList.toggle('reordering', !!S.reorder);
+    };
+    /** 同じ分類の中で、1つ上（dir=-1）か下（dir=1）へ移す。ほかの分類の並びは変えない */
+    const moveEntry = (e, dir) => {
+      const same = p.entries.filter((x) => x.type === e.type);
+      const k = same.indexOf(e);
+      const other = same[k + dir];
+      if (!other) return;
+      const from = p.entries.indexOf(e);
+      p.entries.splice(from, 1);
+      const to = p.entries.indexOf(other);
+      p.entries.splice(dir < 0 ? to : to + 1, 0, e);
+      touch();
+      renderItems();
+      orderMsg.textContent = `「${e.name || '名前なし'}」を${dir < 0 ? '上' : '下'}へ移しました（${k + dir + 1}番目）`;
+      // 続けて押せるように、同じボタンへ戻す（端まで来たら反対のボタンへ）
+      const row = items.querySelector(`[data-id="${CSS.escape(e.id)}"]`);
+      const again = row && (row.querySelector(dir < 0 ? '.order-up' : '.order-down'));
+      const target = again && !again.disabled ? again : row && row.querySelector(dir < 0 ? '.order-down' : '.order-up');
+      if (target) target.focus();
+    };
+    const renderItems = () => {
+      clear(items);
+      const q = S.reorder ? '' : S.q.trim();
+      const all = p.entries.filter((e) => e.type === S.tab);
+      const where = new Map();
+      const hits = all.filter((e) => { const m = matchEntry(p, e, q); if (m.where) where.set(e, m.where); return m.hit; });
+      const list = S.reorder ? hits : sortEntries(hits, sortMode());
+      countEl.textContent = S.reorder ? '↑↓ で順番を変えます' : q ? (list.length ? `${list.length}件見つかりました（${all.length}件中）` : `${all.length}件中、見つかりません`) : `${all.length}件`;
+      if (!list.length) items.appendChild(h('li', { class: 'muted small empty-li' }, q ? `「${q}」は見つかりませんでした。名前・読み・別名と、説明の欄・自由項目・メモの中を探しました。` : 'まだ登録がありません'));
+      list.forEach((e, i) => {
+        const sub = listSub(p, e);
+        // 名前以外の欄で見つかったときは、どの欄のどこかを出す
+        const hitText = where.get(e);
+        const thumb = listThumb(e);
+        const open = () => { if (!S.reorder) openEntry(e); };
+        items.appendChild(h('li', {
+          class: 'entry-item' + (S.selected === e.id ? ' active' : ''), tabindex: S.reorder ? null : 0, 'data-id': e.id,
+          onclick: open,
+          onkeydown: (ev) => { if (ev.target === ev.currentTarget && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); open(); } },
+        },
+        thumb || h('span', { class: 'color-dot', style: { background: e.color || 'var(--line-strong)' } }),
+        h('span', { class: 'entry-item-text' }, h('span', { class: 'entry-item-name' }, e.name || '名前なし'),
+          sub ? h('span', { class: 'muted small' }, sub) : null,
+          hitText ? h('span', { class: 'small entry-item-hit' }, hitText) : null),
+        S.reorder ? h('span', { class: 'order-btns' },
+          btn('', { icon: 'up', small: true, ghost: true, class: 'order-up', title: `「${e.name || '名前なし'}」を上へ`, disabled: i === 0, onClick: (ev) => { ev.stopPropagation(); moveEntry(e, -1); } }),
+          btn('', { icon: 'down', small: true, ghost: true, class: 'order-down', title: `「${e.name || '名前なし'}」を下へ`, disabled: i === list.length - 1, onClick: (ev) => { ev.stopPropagation(); moveEntry(e, 1); } })) : null));
+      });
+    };
+    S.renderItems = renderItems;
+    S.listPane.append(
+      h('div', { class: 'row' }, search, btn('追加', { icon: 'plus', small: true, primary: true, onClick: () => {
+        const e = newEntry(S.tab);
+        p.entries.push(e);
+        S.q = '';
+        touch();
+        if (narrow()) {
+          openEntry(e);
+        } else {
+          S.selected = e.id;
+          renderTabs();
+          renderList();
+          renderDetail();
+        }
+        const nameInput = S && S.detail.querySelector('.entry-name-input');
+        if (nameInput) { nameInput.focus(); nameInput.select(); }
+      } })),
+      h('div', { class: 'row wrap lore-list-btns' }, btn('名前を考える', { icon: 'dice', small: true, ghost: true, title: '人物名・地名などの候補を出します', onClick: () => namesDialog(S.tab) }),
+        S.tab === 'creature' && NS.Creature && p.entries.some((e) => e.type === 'creature')
+          ? btn('大きさくらべ', { icon: 'ruler', small: true, ghost: true, title: '生物ぜんぶを、人と同じ縮尺で並べた図', onClick: lineupDialog }) : null,
+        orderBtn),
+      h('div', { class: 'row lore-list-tools' }, countEl, sortSel),
+      orderMsg,
+      items);
+    // ごみ箱は、中に何かあるときだけ出す（DOM の append は null を「null」という文字にしてしまうので分けて足す）
+    if ((p.loreTrash || []).length) {
+      S.listPane.append(h('div', { class: 'lore-trash-link-row' }, btn(`ごみ箱（${p.loreTrash.length}）`, { icon: 'trash', small: true, ghost: true, class: 'lore-trash-btn', title: `消した項目は${NS.Store.TRASH_DAYS}日間ここから戻せます`, onClick: openLoreTrash })));
+    }
+    syncOrderBtn();
+    renderItems();
+  }
+
+  /** 一覧の2行目（人物は役割・年齢、場所は種類と所在地、組織は種類と拠点 など） */
+  function listSub(p, e) {
+    const f = e.fields || {};
+    if (e.type === 'character') return [f.role, f.age ? f.age + (/歳|才/.test(f.age) ? '' : '歳') : ''].filter(Boolean).join('・');
+    if (e.type === 'creature') return [f.kind, f.length].filter(Boolean).join('・');
+    const where = e.type === 'place' ? entryName(p, f.parent) : e.type === 'org' ? entryName(p, f.base) : '';
+    return [f.kind || '', where ? `（${where}）` : ''].join('').replace(/^（(.*)）$/, '$1');
+  }
+  /** 一覧の小さな絵（人物の立ち絵など、貼った絵があるとき）。顔が入りやすいよう、上のほうを丸く切り抜いて出す */
+  function listThumb(e) {
+    const C = NS.Creature;
+    if (e.type === 'creature' || !e.art || !C || !C.ART_RE.test(e.art.src || '')) return null;
+    return h('img', { class: 'entry-thumb' + (e.art.flip ? ' flip' : ''), src: e.art.src, alt: '', loading: 'lazy', decoding: 'async', style: { borderColor: e.color || 'var(--line)' } });
+  }
+
+  // ───── 一覧の検索と並べ方 ─────
+  // 「並べた順」は、はじめは登録した順。「順番を変える」で並べ替えた順（設定資料集・出番表もこの順）
+  const SORTS = [['added', '並べた順'], ['kana', '五十音順（読み）'], ['recent', '最近直した順']];
+  const sortMode = () => { const v = UI.lsGet('tsuzuri.loreSort', 'added'); return SORTS.some(([k]) => k === v) ? v : 'added'; };
+  // 五十音順：日本語の並べ方（MDN「Intl.Collator」）。読みがなければ名前で
+  const collator = typeof Intl !== 'undefined' && Intl.Collator ? new Intl.Collator('ja') : null;
+  /** 探すとき・並べるときは、大文字と小文字・全角と半角・ひらがなとカタカナの違いを気にしない */
+  const fold = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  function sortEntries(list, mode) {
+    if (mode === 'kana') {
+      const key = (e) => fold(e.reading || e.name);
+      return list.slice().sort((a, b) => (collator ? collator.compare(key(a), key(b)) : (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)));
+    }
+    if (mode === 'recent') return list.slice().sort((a, b) => (+b.updatedAt || +b.createdAt || 0) - (+a.updatedAt || +a.createdAt || 0));
+    return list;
+  }
+  /**
+   * 検索：名前・読み・別名のほか、役割や説明などの欄・自由項目・メモの中も探す。
+   * 名前以外の欄で見つかったときは、where に「役割：主人公」のような、どの欄のどこかを入れる
+   */
+  function matchEntry(p, e, q) {
+    const fq = fold(q);
+    if (!fq) return { hit: true };
+    if ([e.name, e.reading].concat(e.aliases || []).some((s) => fold(s).includes(fq))) return { hit: true };
+    const fields = [];
+    (SCHEMA[e.type] || []).forEach((f) => {
+      if (!f.key || !e.fields[f.key]) return;
+      fields.push([f.label, f.type === 'entry' ? entryName(p, e.fields[f.key]) : fieldText(f, e.fields[f.key])]);
+    });
+    // 自由項目は、項目名（「好きな食べ物」など）でも見つける
+    (e.custom || []).forEach((c) => { if (c.k || c.v) fields.push([c.k || '自由項目', c.v || '', !!c.k]); });
+    if (e.notes) fields.push(['メモ', e.notes]);
+    for (const [label, val, byKey] of fields) {
+      const v = String(val || '');
+      const fv = fold(v);
+      const k = fv.indexOf(fq);
+      if (k < 0 && !(byKey && fold(label).includes(fq))) continue;
+      // 見つかった所の前後を少しだけ（字数が変わる文字があるときは、欄のはじめから）
+      const at = k >= 0 && fv.length === v.length ? k : 0;
+      const a = Math.max(0, at - 8);
+      const b = Math.min(v.length, at + fq.length + 16);
+      const snip = (a > 0 ? '…' : '') + v.slice(a, b).replace(/\s+/g, ' ') + (b < v.length ? '…' : '');
+      return { hit: true, where: `${label}：${snip}` };
+    }
+    return { hit: false };
+  }
+
+  /** 名前を考える（候補から、そのまま設定資料に足せる） */
+  function namesDialog(tab) {
+    const p = P();
+    const N = NS.Names;
+    const placeTab = tab === 'place';
+    const styleKeys = Object.keys(N.STYLES).filter((k) => (placeTab ? !N.STYLES[k].person : true));
+    const prefs = UI.lsGet('tsuzuri.namePref', {}) || {};
+    let style = styleKeys.includes(prefs[tab]) ? prefs[tab] : (placeTab ? 'placeJp' : 'jp');
+    let gender = prefs.gender || 'any';
+    const chips = h('div', { class: 'chips' });
+    const genderBox = h('div', { class: 'chips' });
+    const list = h('div', { class: 'name-list' });
+    const renderChips = () => {
+      clear(chips);
+      styleKeys.forEach((k) => chips.appendChild(h('button', { type: 'button', class: 'chip' + (style === k ? ' active' : ''), 'aria-pressed': style === k ? 'true' : 'false',
+        onclick: () => { style = k; prefs[tab] = k; UI.lsSet('tsuzuri.namePref', prefs); renderChips(); roll(); } }, N.STYLES[k].label)));
+      clear(genderBox);
+      genderBox.hidden = !N.STYLES[style].person;
+      [['any', 'どちらも'], ['m', '男性'], ['f', '女性']].forEach(([k, l]) => genderBox.appendChild(h('button', { type: 'button', class: 'chip' + (gender === k ? ' active' : ''),
+        onclick: () => { gender = k; prefs.gender = k; UI.lsSet('tsuzuri.namePref', prefs); renderChips(); roll(); } }, l)));
+    };
+    const roll = () => {
+      clear(list);
+      const avoid = p.entries.map((e) => e.name);
+      N.generate(style, { gender, count: 12, avoid }).forEach((n) => {
+        const isPerson = N.STYLES[style].person;
+        const type = isPerson ? 'character' : 'place';
+        const addBtn = btn(isPerson ? '人物に追加' : '場所に追加', { small: true, icon: 'plus', onClick: () => {
+          const e = newEntry(type, n.name);
+          e.reading = (n.reading || '').replace(/\s/g, '');
+          // 名だけ・姓だけで書いても同じ人物と分かるように
+          if (n.given && n.family) e.aliases = [n.given, n.family].filter((a) => a && a !== n.name);
+          p.entries.push(e);
+          touch();
+          addBtn.disabled = true;
+          addBtn.textContent = '追加しました';
+          if (S && S.tab === type) { renderTabs(); renderList(); }
+        } });
+        list.appendChild(h('div', { class: 'name-row' },
+          h('div', { class: 'name-main' }, h('strong', null, n.name), n.reading ? h('span', { class: 'small muted' }, n.reading) : null),
+          h('span', { class: 'small muted name-note' }, n.note || ''),
+          btn('', { icon: 'copy', small: true, ghost: true, title: 'コピー', onClick: async () => {
+            try { await navigator.clipboard.writeText(n.name); UI.toast('コピーしました'); } catch (err) { UI.toast('コピーできませんでした', 'error'); }
+          } }),
+          addBtn));
+      });
+    };
+    renderChips();
+    roll();
+    UI.modal({
+      title: '名前を考える', wide: true,
+      body: h('div', { class: 'stack names-dlg' },
+        h('p', { class: 'small muted' }, '気に入った名前は、そのまま設定資料に足せます（和名は読みと、名だけ・姓だけの呼び方も一緒に登録します）。'),
+        chips, genderBox,
+        list),
+      actions: [{ label: 'ほかの候補', icon: 'dice', onClick: () => { roll(); return false; } }, { label: '閉じる', primary: true }],
+    });
+  }
+
+  function renderDetail() {
+    clear(S.detail);
+    S.refreshFigure = null;
+    syncLayout();
+    S.detail.classList.toggle('full', S.tab === 'relmap' || S.tab === 'sigil');
+    if (S.tab === 'relmap') { NS.RelMap.mount(S.detail); return; }
+    if (S.tab === 'sigil') { NS.SigilView.mount(S.detail, { circle: S.openCircle }); S.openCircle = null; return; }
+    if (S.tab === 'rules') { S.detail.appendChild(rulesPane()); return; }
+    if (S.tab === 'timeline') { S.detail.appendChild(timelinePane()); return; }
+    if (S.tab === 'cast') { S.detail.appendChild(castPane()); return; }
+    const p = P();
+    const e = p.entries.find((x) => x.id === S.selected && x.type === S.tab);
+    if (!e) {
+      S.detail.appendChild(h('div', { class: 'empty big' },
+        icon(TYPE_ICON[S.tab], 40),
+        h('p', null, `一覧から${TYPE_LABEL[S.tab]}を選ぶか、「追加」で新しく登録します。`),
+        S.tab === 'character' ? h('p', { class: 'muted small' }, '一人称・呼び方・髪や瞳の色・年齢・登場範囲を入れておくと、本文との食い違いを自動でチェックします。') : null));
+      return;
+    }
+    // 狭い画面では、一覧へ戻るボタンを付ける
+    S.detail.appendChild(h('div', { class: 'lore-back-row' }, btn(`${TYPE_LABEL[S.tab]}の一覧へ`, {
+      icon: 'left', small: true, ghost: true, class: 'lore-back',
+      onClick: backToList,
+    })));
+    S.detail.appendChild(entryForm(e));
+  }
+
+  function changed(e, rerenderList) {
+    e.updatedAt = Date.now();
+    touch();
+    if (rerenderList && S.renderItems) S.renderItems();
+  }
+
+  /** 消したものを「元に戻す」お知らせ（7秒ほど出る） */
+  function undoToast(msg, onUndo) { toast(msg, null, { label: '元に戻す', onClick: onUndo }); }
+
+  // ───── 設定資料のごみ箱（消した項目は30日間ここに残り、元の位置に戻せる） ─────
+  const TRASH_MAX = 20;
+  /** 項目をごみ箱へ移す。ほかの人物からの関係・地図に置いた生物の絵・すみかの印も外して、戻すときのために覚えておく */
+  function trashEntry(p, e) {
+    const rec = { at: Date.now(), pos: Math.max(0, p.entries.indexOf(e)), entry: e, rels: [], stamps: [], habs: [] };
+    p.entries.forEach((x) => {
+      if (x === e || !Array.isArray(x.relations)) return;
+      const keep = [];
+      x.relations.forEach((r, i) => { if (r && r.targetId === e.id) rec.rels.push({ from: x.id, i, rel: r }); else keep.push(r); });
+      if (keep.length !== x.relations.length) x.relations = keep;
+    });
+    (p.maps || []).forEach((m) => {
+      // 生物は、地図に置いた絵も外す（残すと目印の形だけが残るため）
+      if (e.type === 'creature' && Array.isArray(m.stamps)) {
+        const keep = [];
+        m.stamps.forEach((st, i) => { if (st && st.a === 'creature:' + e.id) rec.stamps.push({ map: m.id, i, st }); else keep.push(st); });
+        if (keep.length !== m.stamps.length) m.stamps = keep;
+      }
+      // すみかにした領域は、ふつうの領域に戻す（描いた形は残す）
+      (m.areas || []).forEach((ar) => { if (ar && ar.creature === e.id) { rec.habs.push({ map: m.id, area: ar.id }); delete ar.creature; } });
+    });
+    const k = p.entries.indexOf(e);
+    if (k >= 0) p.entries.splice(k, 1);
+    p.loreTrash = (p.loreTrash || []).concat([rec]).slice(-TRASH_MAX);
+    return rec;
+  }
+  /** ごみ箱から戻す（消したときの位置へ。ほかの人物からの関係・地図の絵・すみかの印もつなぎ直す） */
+  function restoreEntry(p, rec) {
+    const k = (p.loreTrash || []).indexOf(rec);
+    if (k >= 0) p.loreTrash.splice(k, 1);
+    const e = rec.entry;
+    if (p.entries.some((x) => x.id === e.id)) e.id = UI.uid('e');
+    p.entries.splice(Math.min(rec.pos, p.entries.length), 0, e);
+    rec.rels.forEach(({ from, i, rel }) => {
+      const x = p.entries.find((y) => y.id === from);
+      if (!x || !Array.isArray(x.relations) || x.relations.includes(rel)) return;
+      rel.targetId = e.id;
+      x.relations.splice(Math.min(i, x.relations.length), 0, rel);
+    });
+    rec.stamps.forEach(({ map, i, st }) => {
+      const m = (p.maps || []).find((y) => y.id === map);
+      if (!m) return;
+      m.stamps = Array.isArray(m.stamps) ? m.stamps : [];
+      if (m.stamps.includes(st) || (st.id && m.stamps.some((y) => y && y.id === st.id))) return;
+      st.a = 'creature:' + e.id;
+      m.stamps.splice(Math.min(i, m.stamps.length), 0, st);
+    });
+    rec.habs.forEach(({ map, area }) => {
+      const m = (p.maps || []).find((y) => y.id === map);
+      const ar = m && (m.areas || []).find((y) => y && y.id === area);
+      if (ar && !ar.creature) ar.creature = e.id;
+    });
+    return e;
+  }
+  /** ごみ箱から戻して、その項目を開く */
+  function restoreFromTrash(rec) {
+    const p = P();
+    if (!p || !(p.loreTrash || []).includes(rec)) return;
+    const e = restoreEntry(p, rec);
+    touch();
+    lastTab = e.type;
+    openedFromList = false;
+    NS.App.navigate('lore', { id: e.id });
+    toast(`「${e.name || '名前なし'}」を戻しました`);
+  }
+  /** ごみ箱（消した設定資料）を開く */
+  function openLoreTrash() {
+    const p = P();
+    const list = h('div', { class: 'trash-list' });
+    let closeFn = null;
+    const render = () => {
+      clear(list);
+      const items = (p.loreTrash || []).slice().reverse();
+      if (!items.length) { list.appendChild(h('p', { class: 'muted' }, 'ごみ箱は空です。')); return; }
+      items.forEach((t) => {
+        const e = t.entry;
+        const left = Math.max(0, NS.Store.TRASH_DAYS - Math.floor((Date.now() - t.at) / 86400000));
+        const extra = [t.rels.length ? `ほかの人物からの関係${t.rels.length}件` : '', t.stamps.length ? `地図の絵${t.stamps.length}か所` : '', t.habs.length ? 'すみか' : ''].filter(Boolean).join('・');
+        list.appendChild(h('div', { class: 'trash-row lore-trash-row' },
+          h('div', null,
+            h('div', { class: 'lore-trash-name' }, h('span', { class: 'type-badge t-' + e.type }, TYPE_LABEL[e.type] || ''), h('strong', null, e.name || '名前なし')),
+            h('span', { class: 'small muted' }, `${UI.relTime(t.at)}に削除・あと${left}日で完全に消えます${extra ? `（${extra}も一緒に戻ります）` : ''}`)),
+          btn('戻す', { small: true, onClick: () => { if (closeFn) closeFn(); restoreFromTrash(t); } }),
+          btn('', { icon: 'trash', small: true, ghost: true, title: '完全に削除', onClick: async () => {
+            if (!(await UI.confirm(`「${e.name || '名前なし'}」を完全に削除します。元に戻せません。`, { danger: true, okLabel: '完全に削除' }))) return;
+            p.loreTrash = (p.loreTrash || []).filter((x) => x !== t);
+            touch();
+            render();
+            if (S && TYPE_LABEL[S.tab]) renderList();
+          } })));
+      });
+    };
+    render();
+    closeFn = UI.modal({
+      title: 'ごみ箱（消した設定資料）',
+      body: h('div', { class: 'stack' }, h('p', { class: 'small muted' }, `消した項目は ${NS.Store.TRASH_DAYS}日間（新しいものから${TRASH_MAX}件まで）ここに残り、元の位置に戻せます。ほかの人物からの関係や、地図に置いた生物の絵も一緒に戻ります。`), list),
+      actions: [{ label: '閉じる', primary: true }],
+    });
+  }
+
+  function textInput(value, onInput, opts) {
+    opts = opts || {};
+    return h(opts.textarea ? 'textarea' : 'input', Object.assign({
+      class: 'input' + (opts.class ? ' ' + opts.class : ''), value: value || '', placeholder: opts.placeholder || '',
+      oninput: (ev) => onInput(ev.target.value),
+    }, opts.textarea ? { rows: opts.rows || 3 } : { type: 'text' }));
+  }
+
+  function entrySelect(p, type, value, onChange, excludeId) {
+    const sel = h('select', { class: 'input', onchange: (ev) => onChange(ev.target.value) });
+    sel.appendChild(h('option', { value: '' }, '（なし）'));
+    p.entries.filter((x) => x.type === type && x.id !== excludeId).forEach((x) => sel.appendChild(h('option', { value: x.id, selected: x.id === value }, x.name)));
+    return sel;
+  }
+
+  function chapterSelect(p, value, onChange) {
+    const sel = h('select', { class: 'input', onchange: (ev) => onChange(ev.target.value ? parseInt(ev.target.value, 10) : null) });
+    sel.appendChild(h('option', { value: '' }, '（指定なし）'));
+    p.chapters.forEach((c, i) => sel.appendChild(h('option', { value: i + 1, selected: +value === i + 1 }, `第${i + 1}話　${c.title}`)));
+    return sel;
+  }
+
+  function entryForm(e) {
+    const p = P();
+    const form = h('div', { class: 'entry-form' });
+    const more = btn('', { icon: 'more', ghost: true, title: 'その他' });
+    more.addEventListener('click', () => UI.menu(more, [
+      { label: '複製', icon: 'copy', onClick: () => {
+        const copy = JSON.parse(JSON.stringify(e));
+        copy.id = UI.uid('e');
+        copy.name += '（複製）';
+        copy.createdAt = copy.updatedAt = Date.now(); // 「最近直した順」で上に来るように
+        // 複製のすぐ下に置く（並べた順で元の項目のとなり）
+        const at = p.entries.indexOf(e);
+        p.entries.splice(at >= 0 ? at + 1 : p.entries.length, 0, copy);
+        touch();
+        const focusName = () => setTimeout(() => { const el = S && S.detail.querySelector('.entry-name-input'); if (el) { el.focus(); el.select(); } }, 80);
+        if (narrow()) { NS.App.navigate('lore', { id: copy.id }); focusName(); return; }
+        S.selected = copy.id;
+        renderTabs(); renderList(); renderDetail();
+        focusName();
+      } },
+      { label: '本文で探す', icon: 'search', onClick: () => searchInChapters(e) },
+      { label: '文章でコピー', icon: 'file', onClick: () => copyEntryText(e) },
+      null,
+      { label: '削除（ごみ箱へ）', icon: 'trash', danger: true, onClick: async () => {
+        // ごみ箱へ移す（30日間は戻せる）。ほかの人物からの関係・地図に置いた生物の絵・すみかの印も、戻すときのために覚えておく
+        // ごみ箱がいっぱいのときだけは、いちばん古いものが完全に消えるので、先に確かめる
+        const tr = p.loreTrash || [];
+        if (tr.length >= TRASH_MAX) {
+          const oldest = tr[0].entry;
+          if (!(await UI.confirm(`ごみ箱がいっぱい（${TRASH_MAX}件）です。「${e.name || '名前なし'}」をごみ箱へ移すと、いちばん古い「${oldest.name || '名前なし'}」が完全に消えます（元に戻せません）。`, { danger: true, okLabel: 'ごみ箱へ移す' }))) return;
+          if (!p.entries.includes(e)) return; // 確かめている間に消えていたら何もしない
+        }
+        const rec = trashEntry(p, e);
+        S.selected = null;
+        touch();
+        const onMaps = rec.stamps.length;
+        toast(`「${e.name || '名前なし'}」をごみ箱に移しました（${NS.Store.TRASH_DAYS}日間は戻せます${onMaps ? `。地図に置いた${onMaps}か所の絵も一緒に` : ''}）`, null, { label: '元に戻す', onClick: () => restoreFromTrash(rec) });
+        if (NS.App.params && NS.App.params.id) { lastTab = S.tab; openedFromList = false; NS.App.navigate('lore'); return; }
+        renderTabs(); renderList(); renderDetail();
+      } },
+    ]));
+
+    // 見出し
+    const colorRow = h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': '色' }, [''].concat(UI.SWATCHES).map((c) => h('button', {
+      type: 'button', class: 'swatch' + ((e.color || '') === c ? ' active' : ''), title: c ? '色' : '色なし', 'aria-label': c || '色なし',
+      style: { background: c || 'transparent' },
+      onclick: (ev) => { e.color = c; changed(e, true); ev.currentTarget.parentNode.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active')); ev.currentTarget.classList.add('active'); },
+    })));
+    const dupBox = h('div', { class: 'dup-warn', role: 'status', hidden: true });
+    const syncDup = () => {
+      const list = nameClashes(p, e);
+      clear(dupBox);
+      dupBox.hidden = !list.length;
+      if (!list.length) return;
+      dupBox.append(icon('alert', 15), h('span', null,
+        list.map((c) => `「${c.word}」は${TYPE_LABEL[c.other.type] || ''}「${c.other.name || '名前なし'}」の${c.otherIsName ? '名前' : '別名'}でもあります`).join('。') +
+        '。本文で数えるときや台詞を集めるとき、どちらのことか区別できません（別名を変えるか、どちらかから外すと確かになります）。'));
+    };
+    form.appendChild(h('div', { class: 'entry-head' },
+      h('span', { class: 'type-badge t-' + e.type }, TYPE_LABEL[e.type]),
+      textInput(e.name, (v) => { e.name = v; S.mentionCache = null; S.linesCache = null; changed(e, true); if (S.refreshFigure) S.refreshFigure(); syncDup(); }, { class: 'entry-name-input', placeholder: '名前' }),
+      more));
+    form.appendChild(h('div', { class: 'grid-2' },
+      UI.field('読み', textInput(e.reading, (v) => { e.reading = v; changed(e); }, { placeholder: 'ふりがな' })),
+      UI.field('別名・愛称', textInput(e.aliases.join('、'), (v) => { e.aliases = v.split(/[、,，\/／]/).map((s) => s.trim()).filter(Boolean); S.mentionCache = null; S.linesCache = null; changed(e); syncDup(); }, { placeholder: '、で区切る' }),
+        '本文中の呼び名も登録すると検出精度が上がります')));
+    form.appendChild(dupBox);
+    syncDup();
+    form.appendChild(UI.field('色', colorRow));
+    // この項目の見出しへ飛ぶ目次（中身は最後に作る）
+    const tocSlot = h('div', { class: 'form-toc-slot' });
+    form.appendChild(tocSlot);
+    if (e.type === 'creature' && NS.Creature) form.appendChild(creatureFigure(e));
+    else if (NS.Creature) form.appendChild(entryArt(e));
+    // 舞台（惑星）の設定との食い違い（生物はその生物のこと、人物は人が暮らせるか）
+    if ((e.type === 'creature' || e.type === 'character') && NS.WorldRules && NS.WorldRules.settingIssues) {
+      const list = NS.WorldRules.settingIssues(p, e.type === 'creature' ? { entryId: e.id } : { people: true });
+      if (list.length) {
+        form.appendChild(h('div', { class: 'stage-warn' },
+          h('strong', null, '舞台の設定との食い違い'),
+          h('ul', null, list.map((it) => h('li', { class: 'lv-' + it.level }, it.message))),
+          btn('舞台の設定を開く', { small: true, ghost: true, icon: 'shield', onClick: () => { NS.App.navigate('lore', { tab: 'rules' }); setTimeout(() => { const el = document.getElementById('rules-stage'); if (el) el.scrollIntoView({ block: 'start' }); }, 300); } })));
+      }
+    }
+
+    // 項目
+    let grid = h('div', { class: 'grid-2' });
+    form.appendChild(grid);
+    // 短い欄（性別・年齢など）は、狭い画面でも2つずつ横に並べる（となり合う2つが短いときだけ組にする）
+    const fieldsList = SCHEMA[e.type] || [];
+    const halfKeys = new Set();
+    for (let i = 0; i < fieldsList.length - 1; i++) {
+      const a = fieldsList[i]; const b = fieldsList[i + 1];
+      if (a.half && b.half && !a.section && !b.section) { halfKeys.add(a.key); halfKeys.add(b.key); i++; }
+    }
+    fieldsList.forEach((f) => {
+      if (f.section) {
+        form.appendChild(h('h3', { class: 'form-section' }, f.section, f.hint ? h('span', { class: 'check-note' }, f.hint) : null));
+        if (e.type === 'creature' && f.section === '生態') form.appendChild(ecologyAI(e));
+        grid = h('div', { class: 'grid-2' });
+        form.appendChild(grid);
+        return;
+      }
+      let input;
+      if (f.type === 'entry') input = entrySelect(p, f.entryType, e.fields[f.key], (v) => { e.fields[f.key] = v; changed(e, f.key === 'parent' || f.key === 'base'); }, e.id);
+      else if (f.type === 'select') {
+        input = h('select', { class: 'input', 'aria-label': f.label, onchange: (ev) => { if (ev.target.value) e.fields[f.key] = ev.target.value; else delete e.fields[f.key]; changed(e); } },
+          (f.options || []).map(([v, l]) => h('option', { value: v, selected: (e.fields[f.key] || '') === v }, l)));
+      } else {
+        input = textInput(e.fields[f.key], (v) => {
+          e.fields[f.key] = v;
+          changed(e, f.key === 'role' || f.key === 'kind' || f.key === 'age' || f.key === 'length');
+          if (e.type === 'creature' && S.refreshFigure && (f.size || f.key === 'kind' || f.key === 'looks')) S.refreshFigure();
+        }, { textarea: f.type === 'textarea', placeholder: f.placeholder });
+      }
+      const fl = UI.field(f.label, input, f.hint);
+      if (f.check) fl.classList.add('field-checked');
+      if (f.type === 'textarea') fl.classList.add('span-2');
+      if (halfKeys.has(f.key)) fl.classList.add('f-half');
+      grid.appendChild(fl);
+    });
+
+    // 人物：関係・呼び方、登場範囲
+    if (e.type === 'character') {
+      form.appendChild(h('h3', { class: 'form-section' }, '関係・呼び方', h('span', { class: 'check-note' }, '台詞の呼び方と照合')));
+      const relBox = h('div', { class: 'table-like' });
+      const renderRel = () => {
+        clear(relBox);
+        relBox.appendChild(h('div', { class: 'tl-head rel-row' }, h('span', null, '相手'), h('span', null, '種類'), h('span', null, '呼び方'), h('span', null, '関係・メモ'), h('span')));
+        e.relations.forEach((r, i) => {
+          const kindSel = h('select', { class: 'input', onchange: (ev) => { r.kind = ev.target.value; changed(e); } },
+            NS.RelMap.KINDS.map((k) => h('option', { value: k.id, selected: (r.kind || NS.RelMap.guessKind(r.note)) === k.id }, k.label)));
+          // 狭い画面では見出しの行が隠れるので、欄ごとに小さな見出しを付ける（入れた後も何の欄か分かるように）
+          const cell = (label, el) => h('label', { class: 'rel-cell' }, h('span', { class: 'rel-cell-label' }, label), el);
+          relBox.appendChild(h('div', { class: 'rel-row' },
+            cell('相手', entrySelect(p, 'character', r.targetId, (v) => { r.targetId = v; changed(e); }, e.id)),
+            cell('種類', kindSel),
+            cell('この人物からの呼び方', textInput(r.calls, (v) => { r.calls = v; changed(e); }, { placeholder: '例：蓮くん（複数は／）' })),
+            cell('関係・メモ', textInput(r.note, (v) => { r.note = v; changed(e); }, { placeholder: '幼なじみ、師弟 など' })),
+            btn('', { icon: 'trash', ghost: true, small: true, title: 'この関係を削除', onClick: () => {
+              const [old] = e.relations.splice(i, 1);
+              changed(e); renderRel();
+              if (old && (old.targetId || old.calls || old.note)) {
+                undoToast('関係を削除しました', () => { e.relations.splice(Math.min(i, e.relations.length), 0, old); changed(e); if (relBox.isConnected) renderRel(); });
+              }
+            } })));
+        });
+        relBox.appendChild(h('div', { class: 'row wrap' },
+          btn('関係を追加', { icon: 'plus', small: true, ghost: true, onClick: () => { e.relations.push({ targetId: '', kind: 'friend', calls: '', note: '' }); changed(e); renderRel(); } }),
+          btn('相関図で見る', { icon: 'network', small: true, ghost: true, onClick: () => { S.tab = 'relmap'; S.selected = null; renderTabs(); renderList(); renderDetail(); } })));
+      };
+      renderRel();
+      form.appendChild(relBox);
+      // つながり（ほかの人物からの呼ばれ方など）。こちらから相手への関係がまだないときは、「逆向きも足す」で1回で足せる
+      const blOpts = {
+        addBack: (x, r) => {
+          e.relations.push({ targetId: x.id, kind: r.kind || NS.RelMap.guessKind(r.note) || 'friend', calls: '', note: '' });
+          changed(e);
+          renderRel();
+          const nb = backlinksView(e, blOpts);
+          if (blEl && nb) blEl.replaceWith(nb);
+          blEl = nb;
+          // 足した関係の「呼び方」の欄へ
+          const rows = relBox.querySelectorAll('.rel-row:not(.tl-head)');
+          const calls = rows.length && rows[rows.length - 1].querySelector('input');
+          if (calls) { calls.scrollIntoView({ block: 'center' }); calls.focus(); }
+          toast(`「${x.name || '名前なし'}」への関係を足しました。この人物からの呼び方を入れてください`);
+        },
+      };
+      let blEl = backlinksView(e, blOpts);
+      if (blEl) form.appendChild(blEl);
+
+      form.appendChild(h('h3', { class: 'form-section' }, '登場範囲', h('span', { class: 'check-note' }, '退場後の発言などを検出')));
+      // 退場の理由は、退場・死亡の話を選んだときだけ出す（選ぶ前に「死亡」と出ていると、死んだことになっているように見えるため）
+      const reasonField = UI.field('退場の理由', (() => {
+        const sel = h('select', { class: 'input', onchange: (ev) => { e.appear.reason = ev.target.value; changed(e); } });
+        ['死亡', '退場', '離脱', '封印', '行方不明'].forEach((r) => sel.appendChild(h('option', { value: r, selected: (e.appear.reason || '死亡') === r }, r)));
+        return sel;
+      })());
+      reasonField.hidden = !e.appear.until;
+      const fromField = UI.field('初登場', chapterSelect(p, e.appear.from, (v) => { e.appear.from = v; changed(e); }));
+      const untilField = UI.field('退場・死亡', chapterSelect(p, e.appear.until, (v) => { e.appear.until = v; changed(e); reasonField.hidden = !v; }));
+      fromField.classList.add('f-half');
+      untilField.classList.add('f-half');
+      form.appendChild(h('div', { class: 'grid-3 appear-grid' }, fromField, untilField, reasonField));
+    }
+
+    // 地図との連携（生物：置いた地図・すみかの範囲へ）
+    if (e.type === 'creature') {
+      const links = [];
+      p.maps.forEach((m) => (m.stamps || []).forEach((mk) => { if (mk.a === 'creature:' + e.id) links.push({ m, mk }); }));
+      const habs = habitatsOf(p, e);
+      form.appendChild(h('h3', { class: 'form-section' }, '地図'));
+      if (habs.length) {
+        form.appendChild(h('p', { class: 'small habitat-note' }, 'すみか（地図に描いた範囲）：' + habs.map((x) => x.text).join('／')));
+        form.appendChild(h('div', { class: 'row wrap' }, habs.slice(0, 6).map((x) => btn(`${x.m.name}のすみかを表示`, { icon: 'polygon', small: true, ghost: true, onClick: () => {
+          NS.App.pendingMapFocus = { mapId: x.m.id, areaId: x.ar.id };
+          NS.App.navigate('map', { id: x.m.id });
+        } }))));
+      }
+      form.appendChild(links.length
+        ? h('div', { class: 'row wrap' }, links.slice(0, 6).map(({ m, mk }) => btn(`${m.name}で表示`, { icon: 'map', small: true, onClick: () => {
+          NS.App.pendingMapFocus = { mapId: m.id, stampId: mk.id };
+          NS.App.navigate('map', { id: m.id });
+        } })))
+        : h('p', { class: 'muted small' }, '地図画面の「素材」に「生物（設定資料）」が出ます。この姿の図のまま、すみかなどに置けます。'));
+      if (!habs.length) {
+        // 「すみか」の欄に、地図にある地名が書いてあれば、そのまわりをすみかにできる
+        const where = String(e.fields.habitat || '');
+        const cands = [];
+        if (where.trim()) p.maps.forEach((m) => (m.stamps || []).forEach((st) => {
+          const nm = st.name || (st.entryId ? entryName(p, st.entryId) : '');
+          if (nm && nm.length >= 2 && where.includes(nm) && !cands.some((c) => c.m === m && c.nm === nm)) cands.push({ m, st, nm });
+        }));
+        if (cands.length) {
+          form.appendChild(h('div', { class: 'row wrap' }, cands.slice(0, 3).map((c) => btn(`${c.nm}のまわりをすみかにする`, { icon: 'polygon', small: true, ghost: true, title: `「${c.m.name}」に、${c.nm}を囲む網かけのすみかを描きます`, onClick: () => {
+            const cell = c.m.cell || 4;
+            const R = cell * 11;
+            const pts = [];
+            for (let i = 0; i < 10; i++) {
+              const a = i / 10 * Math.PI * 2;
+              const rr = R * (1 + (i % 3 === 0 ? 0.12 : i % 3 === 1 ? -0.08 : 0.02));
+              pts.push([Math.round(c.st.x + Math.cos(a) * rr), Math.round(c.st.y + Math.sin(a) * rr * 0.75)]);
+            }
+            const ar = { id: UI.uid('ar'), points: pts, color: '#5b4a78', opacity: 0.24, name: '', land: true, creature: e.id };
+            c.m.areas = c.m.areas || [];
+            c.m.areas.push(ar);
+            changed(e);
+            renderDetail();
+            toast(`「${c.m.name}」に${e.name || '生物'}のすみかを描きました（地図で形を直せます）`, 'success', { label: '取り消す', onClick: () => {
+              c.m.areas = (c.m.areas || []).filter((x) => x.id !== ar.id);
+              touch();
+              renderDetail();
+            } });
+          } }))));
+        } else form.appendChild(h('p', { class: 'muted small' }, '地図で「領域」を描き、「生き物のすみか」でこの生物を選ぶと、すむ範囲を網かけで示せます。'));
+      }
+    }
+    // 地図との連携（場所）
+    if (e.type === 'place') {
+      const links = [];
+      p.maps.forEach((m) => (m.stamps || m.markers || []).forEach((mk) => { if (mk.entryId === e.id) links.push({ m, mk }); }));
+      form.appendChild(h('h3', { class: 'form-section' }, '地図'));
+      form.appendChild(links.length
+        ? h('div', { class: 'row wrap' }, links.map(({ m, mk }) => btn(`${m.name}で表示`, { icon: 'map', small: true, onClick: () => {
+          NS.App.pendingMapFocus = { mapId: m.id, stampId: mk.id };
+          NS.App.navigate('map', { id: m.id });
+        } })))
+        : h('p', { class: 'muted small' }, '地図画面で城や町などの素材を置き、選択して「設定資料とつなぐ」でこの場所を選ぶと、ここから地図を開けます。'));
+      // つながり（この中にある場所・拠点にする組織・ここで起きた出来事）
+      const bl = backlinksView(e);
+      if (bl) form.appendChild(bl);
+    }
+
+    // 用語：この魔法の魔法陣（文字・魔法陣の画面で作った陣のうち、この用語と結んだもの）
+    if (e.type === 'term' && NS.SigilView) form.appendChild(termCirclesView(e));
+
+    // 自由項目
+    form.appendChild(h('h3', { class: 'form-section' }, '自由項目'));
+    const customBox = h('div', { class: 'table-like' });
+    const renderCustom = () => {
+      clear(customBox);
+      e.custom.forEach((c, i) => {
+        customBox.appendChild(h('div', { class: 'kv-row' },
+          textInput(c.k, (v) => { c.k = v; changed(e); }, { placeholder: '項目名' }),
+          textInput(c.v, (v) => { c.v = v; changed(e); }, { placeholder: '内容' }),
+          btn('', { icon: 'trash', ghost: true, small: true, title: 'この項目を削除', onClick: () => {
+            const [old] = e.custom.splice(i, 1);
+            changed(e); renderCustom();
+            if (old && (old.k || old.v)) undoToast(`「${old.k || old.v}」を削除しました`, () => { e.custom.splice(Math.min(i, e.custom.length), 0, old); changed(e); if (customBox.isConnected) renderCustom(); });
+          } })));
+      });
+      // 足したら、すぐ書けるように入力欄へ（項目名を選んで足したときは「内容」の欄へ）
+      const add = (k) => {
+        e.custom.push({ k: k || '', v: '' });
+        changed(e); renderCustom();
+        const rows = customBox.querySelectorAll('.kv-row');
+        const inp = rows.length && rows[rows.length - 1].querySelectorAll('input')[k ? 1 : 0];
+        if (inp) inp.focus();
+      };
+      customBox.appendChild(btn('項目を追加', { icon: 'plus', small: true, ghost: true, onClick: () => add('') }));
+      // ほかの同じ分類の項目で使っている項目名（多い順）と、よくある項目名。押すとその名前で足す
+      const sugg = customSuggestions(p, e);
+      if (sugg.length) {
+        customBox.appendChild(h('div', { class: 'custom-sugg' }, h('span', { class: 'small muted' }, '項目名の候補：'),
+          sugg.map((k) => h('button', { type: 'button', class: 'chip', title: `「${k}」の項目を足す`, onclick: () => add(k) }, '＋' + k))));
+      }
+    };
+    renderCustom();
+    form.appendChild(customBox);
+
+    const memo = UI.field('メモ', textInput(e.notes, (v) => { e.notes = v; changed(e); }, { textarea: true, rows: 5, placeholder: '自由に書き留めておけます' }));
+    memo.classList.add('memo-field');
+    form.appendChild(memo);
+
+    // 登場箇所
+    form.appendChild(h('h3', { class: 'form-section' }, '登場回数'));
+    form.appendChild(mentionsView(e));
+    // 人物：台詞集（口調のぶれを読み比べる）
+    if (e.type === 'character') {
+      form.appendChild(h('h3', { class: 'form-section' }, '台詞集', h('span', { class: 'check-note' }, '話者を推定して集めます')));
+      form.appendChild(linesView(e));
+    }
+    buildToc(form, tocSlot);
+    return form;
+  }
+
+  /** 見出しの名前（「出自（どこから来たか）」→「出自」のように、かっこの中は省く） */
+  function tocLabel(el) {
+    if (el.classList.contains('memo-field')) return 'メモ';
+    const t = el.firstChild && el.firstChild.nodeType === 3 ? el.firstChild.textContent : el.textContent;
+    return String(t || '').replace(/（[^）]*）/g, '').trim();
+  }
+  /**
+   * 長い項目（人物・生物など）の上に、中の見出しへ飛ぶ目次を出し、いちばん下に「いちばん上へ」を付ける。
+   * 絵を貼り直すなどで見出しが作り直されても飛べるよう、押したときに名前で探す
+   */
+  function buildToc(form, slot) {
+    const targets = () => Array.from(form.querySelectorAll('h3.form-section, .memo-field'));
+    const list = targets().map(tocLabel).filter(Boolean);
+    if (list.length < 5) return;
+    const reduce = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    // 飛んだ先へ読み上げとキーボードの位置も移す（ページ内の飛び先と同じ。見出しは tabindex=-1 で、押す所には入れない）
+    const jump = (el) => {
+      if (!el) return;
+      el.scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'start' });
+      if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+      try { el.focus({ preventScroll: true }); } catch (err) { /* 古いブラウザー */ }
+    };
+    slot.appendChild(h('nav', { class: 'form-toc', 'aria-label': 'この項目の見出し' },
+      h('span', { class: 'small muted form-toc-label' }, '見出しへ'),
+      list.map((label) => h('button', { type: 'button', class: 'chip form-toc-chip', onclick: () => jump(targets().find((x) => tocLabel(x) === label)) }, label))));
+    form.appendChild(h('div', { class: 'form-top-row' }, btn('この項目のいちばん上へ', { icon: 'up', small: true, ghost: true, onClick: () => {
+      // 動いている箱（PC は右の欄、スマホは画面）をいちばん上まで戻す（スマホの「一覧へ」も見えるように）
+      let box = form.parentElement;
+      while (box && box !== document.body && !(box.scrollHeight > box.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+      if (!box || box === document.body) box = document.scrollingElement;
+      box.scrollTo({ top: 0, behavior: reduce() ? 'auto' : 'smooth' });
+      const nm = form.querySelector('.entry-name-input');
+      // PC はそのまま名前を直せるように。スマホはキーボードが開かないよう、見出しの位置だけ移す
+      if (nm && !narrow()) nm.focus({ preventScroll: true });
+      else {
+        const head = form.querySelector('.entry-head');
+        if (head) { if (!head.hasAttribute('tabindex')) head.setAttribute('tabindex', '-1'); try { head.focus({ preventScroll: true }); } catch (err) { /* 古いブラウザー */ } }
+      }
+    } })));
+  }
+
+  // 自由項目の名前の候補（ほかの項目で使っている名前が先。同じものは出さない）
+  const CUSTOM_HINTS = {
+    character: ['好きなもの', '苦手なもの', '特技', '趣味', '家族', '秘密'],
+    place: ['名物・特産', '歴史', '治安', '言い伝え'],
+    term: ['由来', '使える人', '手に入れ方'],
+    org: ['目的', '規模', '歴史', '紋章・合言葉'],
+    creature: ['名前の由来', '素材・使い道'],
+  };
+  function customSuggestions(p, e) {
+    const have = new Set((e.custom || []).map((c) => fold(c.k).trim()).filter(Boolean));
+    const counts = new Map();
+    p.entries.forEach((x) => {
+      if (x === e || x.type !== e.type) return;
+      (x.custom || []).forEach((c) => { const k = String((c && c.k) || '').trim(); if (k && k.length <= 20) counts.set(k, (counts.get(k) || 0) + 1); });
+    });
+    const used = Array.from(counts.keys()).sort((a, b) => counts.get(b) - counts.get(a));
+    const out = [];
+    used.concat(CUSTOM_HINTS[e.type] || []).forEach((k) => {
+      if (out.length < 6 && !have.has(fold(k)) && !out.some((o) => fold(o) === fold(k))) out.push(k);
+    });
+    return out;
+  }
+
+  /** ほかの項目と同じ名前・別名（本文で数えるとき、どちらのことか分からなくなる） */
+  function nameClashes(p, e) {
+    const out = [];
+    const seen = new Set();
+    const isDefault = (w) => Object.keys(TYPE_LABEL).some((t) => w === '新しい' + TYPE_LABEL[t]);
+    [e.name].concat(e.aliases || []).forEach((w0) => {
+      const w = String(w0 || '').trim();
+      const fw = fold(w);
+      if (!fw || seen.has(fw) || isDefault(w)) return;
+      for (const x of p.entries) {
+        if (x === e) continue;
+        if (fold(String(x.name || '').trim()) === fw) { out.push({ word: w, other: x, otherIsName: true }); seen.add(fw); break; }
+        if ((x.aliases || []).some((a) => fold(String(a || '').trim()) === fw)) { out.push({ word: w, other: x, otherIsName: false }); seen.add(fw); break; }
+      }
+    });
+    return out.slice(0, 3);
+  }
+
+  /** この項目を文章でコピーする（ほかのメモやAIに貼れる形）。コピーできない環境では、選んでコピーできる窓を出す */
+  async function copyEntryText(e) {
+    const text = LoreFormat.entryLines(e, P()).join('\n');
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('nosupport');
+      await navigator.clipboard.writeText(text);
+      toast(`「${e.name || '名前なし'}」を文章でコピーしました`, 'success');
+    } catch (err) {
+      const ta = h('textarea', { class: 'input copy-text', rows: 10, readOnly: true, value: text, 'aria-label': 'コピーする文' });
+      UI.modal({ title: '文章でコピー', body: h('div', { class: 'stack' }, h('p', { class: 'small muted' }, '自動ではコピーできませんでした。下の文を長押し（PC はすべて選んで Ctrl+C）でコピーしてください。'), ta), actions: [{ label: '閉じる', primary: true }] });
+      setTimeout(() => { try { ta.focus(); ta.select(); } catch (er) { /* なし */ } }, 60);
+    }
+  }
+
+  /**
+   * つながり：ほかの項目からこの項目へのリンク（逆リンク。Obsidian の「Backlinks」と同じ考え方）。
+   * 人物：ほかの人物からの関係と呼ばれ方・代表をつとめる組織・主な構成員に名前がある組織
+   * 場所：この中にある場所・ここを拠点にする組織・ここで起きた出来事（年表）
+   */
+  function backlinksView(e, opts) {
+    opts = opts || {};
+    const p = P();
+    const groups = [];
+    const go = (x) => { lastTab = S.tab; openedFromList = false; NS.App.navigate('lore', { id: x.id }); };
+    const kindOf = (r) => {
+      const RM = NS.RelMap;
+      if (!RM) return '';
+      const k = RM.KINDS.find((x) => x.id === (r.kind || RM.guessKind(r.note)));
+      return k ? k.label : '';
+    };
+    if (e.type === 'character') {
+      const rels = [];
+      p.entries.forEach((x) => {
+        if (x.type !== 'character' || x.id === e.id) return;
+        (x.relations || []).forEach((r) => { if (r && r.targetId === e.id) rels.push({ x, r }); });
+      });
+      if (rels.length) {
+        // こちらから相手への関係がまだないときは「逆向きも足す」を出す
+        const has = (id) => (e.relations || []).some((q) => q && q.targetId === id);
+        groups.push({ title: 'ほかの人物から（この人物の呼ばれ方）', items: rels.map(({ x, r }) => ({
+          x, text: [kindOf(r), r.calls ? `「${r.calls}」と呼ぶ` : '呼び方は未記入', r.note].filter(Boolean).join('・'),
+          back: opts.addBack && !has(x.id) ? () => opts.addBack(x, r) : null,
+        })) });
+      }
+      const led = p.entries.filter((x) => x.type === 'org' && x.fields.leader === e.id);
+      if (led.length) groups.push({ title: '代表をつとめる組織', items: led.map((x) => ({ x, text: x.fields.kind || '' })) });
+      // 「主な構成員」の欄に名前（別名）が書いてある組織（リンクではない言及）
+      const names = [e.name].concat(e.aliases || []).filter((n) => n && n.length >= 2);
+      const member = p.entries.filter((x) => x.type === 'org' && x.fields.leader !== e.id && names.some((n) => String(x.fields.members || '').includes(n)));
+      if (member.length) groups.push({ title: '主な構成員に名前がある組織', items: member.map((x) => ({ x, text: x.fields.kind || '' })) });
+    }
+    if (e.type === 'place') {
+      const inner = p.entries.filter((x) => x.type === 'place' && x.id !== e.id && x.fields.parent === e.id);
+      if (inner.length) groups.push({ title: 'この中にある場所', items: inner.map((x) => ({ x, text: x.fields.kind || '' })) });
+      const orgs = p.entries.filter((x) => x.type === 'org' && x.fields.base === e.id);
+      if (orgs.length) groups.push({ title: 'ここを拠点にする組織', items: orgs.map((x) => ({ x, text: x.fields.kind || '' })) });
+      const evs = (p.timeline || []).filter((t) => t && t.place === e.id);
+      if (evs.length) groups.push({ title: 'ここで起きた出来事（年表）', events: evs });
+    }
+    if (!groups.length) return null;
+    const box = h('section', { class: 'backlinks' },
+      h('h3', { class: 'form-section' }, 'つながり', h('span', { class: 'check-note' }, 'ほかの項目から、この項目へ')));
+    groups.forEach((g) => {
+      box.appendChild(h('h4', { class: 'backlinks-title small' }, g.title));
+      const ul = h('ul', { class: 'backlinks-list' });
+      (g.items || []).forEach(({ x, text, back }) => ul.appendChild(h('li', { class: back ? 'has-back' : null },
+        h('button', { type: 'button', class: 'backlink', title: `「${x.name || '名前なし'}」を開く`, onclick: () => go(x) },
+          h('span', { class: 'color-dot', style: { background: x.color || 'var(--line-strong)' } }),
+          h('span', { class: 'backlink-name' }, x.name || '名前なし'),
+          text ? h('span', { class: 'small muted backlink-note' }, text) : null),
+        back ? btn('逆向きも足す', { icon: 'plus', small: true, ghost: true, class: 'backlink-add', title: `この人物から「${x.name || '名前なし'}」への関係（呼び方）も足します`, onClick: back }) : null)));
+      (g.events || []).forEach((t) => ul.appendChild(h('li', null,
+        h('button', { type: 'button', class: 'backlink', title: '年表を開く', onclick: () => { lastTab = S.tab; openedFromList = false; NS.App.navigate('lore', { tab: 'timeline' }); } },
+          icon('clock', 14),
+          h('span', { class: 'backlink-name' }, t.title || '（名前のない出来事）'),
+          t.when ? h('span', { class: 'small muted backlink-note' }, t.when) : null))));
+      box.appendChild(ul);
+    });
+    return box;
+  }
+
+  /** 用語の項目：この魔法の魔法陣（小さな絵・開く・作る） */
+  function termCirclesView(e) {
+    const box = h('div', { class: 'term-circles' });
+    const open = (id) => NS.App.navigate('lore', { tab: 'sigil', circle: id });
+    const list = NS.SigilView.termCircles(e);
+    box.append(h('h3', { class: 'form-section' }, '魔法陣', h('span', { class: 'check-note' }, '属性と理論から組み立てます')),
+      list.length ? h('div', { class: 'term-circle-list' }, list.map((c) => h('button', { type: 'button', class: 'term-circle', title: '魔法陣を開く', onclick: () => open(c.id) },
+        NS.SigilView.circleThumb(c, 72), h('span', null, c.name || '名前なし')))) : h('p', { class: 'muted small' }, 'この魔法（用語）を表す魔法陣を作れます。'),
+      btn(list.length ? 'もう1つ作る' : '魔法陣を作る', { icon: 'compass', small: true, ghost: !!list.length, onClick: () => NS.SigilView.newCircleDialog({ name: e.name, term: e.id, onCreated: (c) => open(c.id) }) }));
+    return box;
+  }
+
+  /** 台詞集：この人物の台詞を話ごとに。押すとその台詞へ */
+  function linesView(e) {
+    const p = P();
+    if (!S.linesCache) S.linesCache = NS.Consistency.dialoguesByEntry(p.chapters.map((c) => c.body), p.entries);
+    const list = S.linesCache[e.id] || [];
+    if (!list.length) return h('p', { class: 'muted small' }, '台詞が見つかりません（「〜」とリオは言った／リオは「〜」／リオ「〜」のような形の台詞を、この人物の台詞として集めます）。');
+    const wrap = h('div', { class: 'lines-box' });
+    // 一人称と語尾のくせ（よく使う順）。前の行から推した、確かさの低い台詞は、出すと決めたときだけ数える
+    // （ほかの人の台詞を取り違えて「設定にない一人称」と出すのを防ぐ）
+    const fp = (e.fields.firstPerson || '').split(/[／\/、,]/).map((x) => x.trim()).filter(Boolean);
+    const PRON = ['俺', '僕', '私', 'わたし', 'あたし', '儂', 'わし', 'オレ', 'ボク', 'わたくし', '我', '吾輩', 'うち', '拙者', '自分'];
+    const weak = list.filter((l) => l.method === 'context').length;
+    let showWeak = false;
+    const summary = h('div', { class: 'lines-summary small' });
+    const renderSummary = () => {
+      const used = {};
+      const ends = {};
+      list.filter((l) => showWeak || l.method !== 'context').forEach((l) => {
+        PRON.forEach((w) => { if (l.text.includes(w)) used[w] = (used[w] || 0) + 1; });
+        const m = l.text.replace(/[。！？!?…―─」』\s]+$/, '').match(/(.{1,3})$/);
+        if (m && l.text.length > 3) ends[m[1]] = (ends[m[1]] || 0) + 1;
+      });
+      const top = (o, n) => Object.keys(o).sort((a, b) => o[b] - o[a]).slice(0, n).filter((k) => o[k] >= 2);
+      const pr = Object.keys(used).sort((a, b) => used[b] - used[a]);
+      const odd = fp.length ? pr.filter((w) => !fp.includes(w)) : [];
+      clear(summary);
+      summary.append(...[
+        h('span', null, `全${list.length}台詞${weak ? (showWeak ? `（うち推定の弱いもの${weak}）` : `（推定の弱い${weak}台詞は、一人称・語尾に数えていません）`) : ''}`),
+        pr.length ? h('span', null, '一人称：' + pr.map((w) => `${w}（${used[w]}）`).join('、')) : null,
+        top(ends, 4).length ? h('span', null, 'よく使う語尾：' + top(ends, 4).map((w) => `〜${w}`).join('、')) : null,
+        odd.length ? h('span', { class: 'lines-odd' }, `設定にない一人称：${odd.join('、')}`) : null,
+      ].filter(Boolean)); // DOM の append は null を「null」という文字にしてしまうので除く
+    };
+    renderSummary();
+    wrap.appendChild(summary);
+    const details = h('details', { class: 'lines-details' }, h('summary', null, '台詞を読む'));
+    const body = h('div');
+    const renderLines = () => {
+      clear(body);
+      const byCh = new Map();
+      list.filter((l) => showWeak || l.method !== 'context').forEach((l) => { if (!byCh.has(l.ch)) byCh.set(l.ch, []); byCh.get(l.ch).push(l); });
+      Array.from(byCh.keys()).sort((a, b) => a - b).forEach((ch) => {
+      const c = p.chapters[ch];
+      body.appendChild(h('div', { class: 'lines-ch muted small' }, `第${ch + 1}話　${(c.title || '').replace(/^第[〇一二三四五六七八九十百千0-9０-９]+話[\s　]*/, '')}`));
+      byCh.get(ch).forEach((l) => body.appendChild(h('button', {
+        type: 'button', class: 'lines-row' + (l.method === 'context' ? ' weak' : ''), title: l.method === 'context' ? '前の行の主語から推定（確かさは低め）' : 'この台詞を開く',
+        onclick: () => { NS.App.navigate('write', { id: c.id }); setTimeout(() => NS.Views.write.focusRange && NS.Views.write.focusRange(l.start, l.end), 60); },
+      }, `「${l.text}」`)));
+      });
+    };
+    renderLines();
+    details.appendChild(body);
+    if (weak) {
+      details.appendChild(h('label', { class: 'check small' }, h('input', { type: 'checkbox', onchange: (ev) => { showWeak = ev.target.checked; renderLines(); renderSummary(); } }),
+        `前の行の主語から推した台詞も出して数える（${weak}・確かさは低め）`));
+    }
+    wrap.appendChild(details);
+    return wrap;
+  }
+
+  function mentionsView(e) {
+    const p = P();
+    if (!S.mentionCache) S.mentionCache = NS.Consistency.countMentionsByEntry(p.chapters.map((c) => c.body), p.entries);
+    const rows = [];
+    let total = 0;
+    S.mentionCache.forEach((counts, i) => {
+      const n = counts[e.id] || 0;
+      total += n;
+      if (n) rows.push({ i, n });
+    });
+    if (!total) return h('p', { class: 'muted small' }, '本文にはまだ登場していません（名前・別名で数えています）。');
+    const max = Math.max(...rows.map((r) => r.n));
+    return h('div', { class: 'mention-bars' },
+      h('p', { class: 'small muted' }, `全${total}回`),
+      rows.map((r) => h('button', {
+        type: 'button', class: 'mention-row', title: '本文を開く',
+        onclick: () => NS.App.navigate('write', { id: p.chapters[r.i].id }),
+      }, h('span', { class: 'mention-label' }, `第${r.i + 1}話`),
+      h('span', { class: 'mention-bar' }, h('span', { style: { width: (r.n / max) * 100 + '%' } })),
+      h('span', { class: 'mention-n' }, r.n))));
+  }
+
+  function searchInChapters(e) {
+    const p = P();
+    const forms = [e.name.replace(/[\s　]/g, '')].concat(e.aliases);
+    const hits = [];
+    p.chapters.forEach((c, i) => {
+      forms.forEach((f) => {
+        if (!f) return;
+        let k = c.body.indexOf(f);
+        while (k >= 0 && hits.length < 200) {
+          hits.push({ c, i, k, f });
+          k = c.body.indexOf(f, k + f.length);
+        }
+      });
+    });
+    hits.sort((a, b) => a.i - b.i || a.k - b.k);
+    const list = h('div', { class: 'hit-list' }, hits.length ? hits.map((x) => h('button', {
+      type: 'button', class: 'hit-row',
+      onclick: () => { closeFn(); NS.App.navigate('write', { id: x.c.id }); setTimeout(() => NS.Views.write.focusRange && NS.Views.write.focusRange(x.k, x.k + x.f.length), 60); },
+    }, h('span', { class: 'muted small' }, `第${x.i + 1}話`), h('span', null, x.c.body.slice(Math.max(0, x.k - 12), x.k), h('mark', null, x.f), x.c.body.slice(x.k + x.f.length, x.k + x.f.length + 16)))) : h('p', { class: 'muted' }, '見つかりませんでした'));
+    const closeFn = UI.modal({ title: `「${e.name}」の登場箇所`, body: list, wide: true });
+  }
+
+  // ───── 世界観ルール ─────
+  // 世界の設定メモ（AI の設定チェックでも参照する）
+  const BIBLE = [
+    ['magic', '魔法・特別な力', '例：誰が使えるか／使うと何を失うか（代償）／できないこと（限界）／呪文や道具は要るか'],
+    ['religion', '宗教・信仰', '例：信じられている神や教え／祈りや祭りの習わし／信仰と政治の関係'],
+    ['politics', '政治・身分', '例：国の治め方（王政・議会など）／身分の上下とその呼び方／税や兵役'],
+    ['races', '種族・民族', '例：人間以外の種族／寿命や体の特徴／種族どうしの仲'],
+    ['language', '言葉・文字', '例：話されている言葉の数／読み書きできる人の割合／方言や古い言葉'],
+    ['geography', '地理・気候', '例：季節の巡り／暑い所・寒い所／旅の手段と日数（地図の「距離」で測れます）'],
+    ['life', '暮らし・食べ物', '例：主食／一日の食事の回数／住まい・服装／娯楽'],
+    ['law', '法律・禁忌', '例：重い罪と罰／してはいけないこと（タブー）／誰が裁くか'],
+    ['manners', '呼び方・礼儀', '例：目上への呼びかけ（陛下・閣下・殿）／挨拶の仕方／名前の付け方'],
+  ];
+  const CURRENCY_TEMPLATES = [
+    ['金貨・銀貨・銅貨（1：100：10000）', [['金貨', 10000], ['銀貨', 100], ['銅貨', 1]], 100],
+    ['金貨・銀貨・銅貨（1：10：100）', [['金貨', 100], ['銀貨', 10], ['銅貨', 1]], 1000],
+    ['和風（両・分・朱・文）', [['両', 4000], ['分', 1000], ['朱', 250], ['文', 1]], 25],
+  ];
+  const UNIT_TEMPLATES = [
+    ['ファンタジー風（歩・里・斤・杯）', [['length', '歩', 0.75], ['length', '里', 4000], ['weight', '斤', 600], ['volume', '杯', 0.25]]],
+    ['和風（尺・間・町・里・貫・升）', [['length', '尺', 0.303], ['length', '間', 1.818], ['length', '町', 109.1], ['length', '里', 3927], ['weight', '斤', 600], ['weight', '貫', 3750], ['volume', '合', 0.18], ['volume', '升', 1.8]]],
+  ];
+  const UNIT_SCALES = { length: [['m', 1], ['km', 1000], ['cm', 0.01]], weight: [['g', 1], ['kg', 1000]], volume: [['L', 1], ['mL', 0.001]] };
+  const PRICE_ITEMS = ['パン1個', '酒1杯', '宿1泊（食事つき）', '剣1振り', '馬1頭', '職人の日当', '兵士のひと月の給金', '本1冊'];
+  const roundShow = (v) => (v >= 100 ? UI.fmtNum(Math.round(v)) : String(Math.round(v * 100) / 100));
+
+  /** 世界観ルール：舞台。惑星の性質と、その設定どうしの矛盾の確かめ */
+  function secStage(sec) {
+    const p = P();
+    const W = NS.WorldRules;
+    if (!p.rules.setting) p.rules.setting = W.normSetting({});
+    const st = p.rules.setting;
+    const body = h('div', { class: 'stack stage-body' });
+    const issuesBox = h('div', { class: 'stage-issues' });
+    const sel = (list, value, onChange, label) => h('select', { class: 'input', 'aria-label': label, onchange: (e) => onChange(e.target.value) }, list.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
+    const num = (key, opts) => h('input', Object.assign({ class: 'input input-num', type: 'number', step: 'any', value: st[key], oninput: (e) => { if (e.target.value === '') return; st[key] = +e.target.value; touch(); later(); } }, opts || {}));
+    const txt = (key, ph) => textInput(st[key], (v) => { st[key] = v; touch(); later(); }, { placeholder: ph });
+    let timer = 0;
+    const later = () => { clearTimeout(timer); timer = setTimeout(() => { renderIssues(); renderSummary(); }, 300); };
+    const summary = h('div', { class: 'rule-summary stage-summary' });
+    const renderSummary = () => {
+      clear(summary);
+      if (!W.isOtherWorld(st)) return;
+      const yr = st.yearDays * st.dayHours / (365.25 * 24);
+      const pl = W.planetFacts(st);
+      summary.append(
+        h('div', null, `大きさ：直径 約${UI.fmtNum(pl.diameter)}km・一周 約${UI.fmtNum(pl.circumference)}km・表面積 約${pl.areaText}（地球の${pl.areaRatio}倍）`),
+        h('div', null, `地平線まで：約${pl.horizon}km（地球は約4.5km）・星の重さの密度：地球の${pl.densityRatio}倍（約${pl.density}g/cm³）`),
+        h('div', null, `一年＝${UI.fmtNum(Math.round(st.yearDays * 10) / 10)}日 × ${Math.round(st.dayHours * 10) / 10}時間（地球の約${Math.round(yr * 100) / 100}年）・重力は地球の${st.gravity}倍（体重60kgの人が${Math.round(60 * st.gravity)}kgぶんの重さに感じる）`));
+    };
+    // 主人公（どこから来たか）。人物の「出自」の欄と同じもの
+    const heroBox = () => {
+      const people = p.entries.filter((e) => e.type === 'character');
+      const box = h('div', { class: 'stage-hero' });
+      if (!people.length) { box.appendChild(h('p', { class: 'small muted' }, '設定資料に人物を登録すると、主人公がその世界の生まれか、転生・転移してきたかを決められます。')); return box; }
+      const hero = W.heroOf(p);
+      const heroSel = sel([['', '（選ぶ）']].concat(people.map((e) => [e.id, e.name || '（名前なし）'])), hero ? hero.id : '', (v) => { if (v) st.heroId = v; else delete st.heroId; touch(); render(); }, '主人公');
+      const originField = (SCHEMA.character.find((f) => f.key === 'origin') || {});
+      box.appendChild(h('div', { class: 'grid-2' }, UI.field('主人公', heroSel, hero && !st.heroId ? '役割が「主人公」の人物です' : null),
+        hero ? UI.field('主人公の出自', sel(originField.options, hero.fields.origin || '', (v) => { if (v) hero.fields.origin = v; else delete hero.fields.origin; touch(); render(); }, '主人公の出自'), '人物の「出自」の欄と同じです') : h('span')));
+      if (hero && ['reborn', 'transfer', 'time', 'reverse'].includes(hero.fields.origin)) {
+        box.appendChild(h('div', { class: 'grid-2' },
+          UI.field(hero.fields.origin === 'reborn' ? '前世（元の世界）' : '元の世界・時代', textInput(hero.fields.originWorld, (v) => { hero.fields.originWorld = v; touch(); later(); }, { placeholder: '例：現代の日本（前世は会社員）' })),
+          UI.field('転生・転移した時期', textInput(hero.fields.arrival, (v) => { hero.fields.arrival = v; touch(); }, { placeholder: '例：王国暦327年 春' }))));
+      }
+      const others = people.filter((e) => e !== hero && ['reborn', 'transfer', 'time', 'reverse'].includes(e.fields.origin));
+      if (others.length) box.appendChild(h('p', { class: 'small muted' }, `ほかに転生・転移などの人物：${others.map((e) => `${e.name}（${((SCHEMA.character.find((f) => f.key === 'origin') || {}).options || []).find(([k]) => k === e.fields.origin)[1].replace(/（.*/, '')}）`).join('、')}`));
+      return box;
+    };
+    const renderIssues = () => {
+      clear(issuesBox);
+      const list = W.settingIssues(p);
+      if (!W.isOtherWorld(st) && !list.length) return;
+      issuesBox.appendChild(h('h4', { class: 'stage-issues-h' }, list.length ? `設定の確かめ：${list.length}件` : '設定の確かめ：食い違いは見つかりません'));
+      if (!list.length) { issuesBox.appendChild(h('p', { class: 'small muted' }, '大気・水・重力・気温と、人物や生物の設定が合っています（本文の「月が二つ」「一日は二十四時間」なども、執筆画面の「設定チェック」で照らし合わせます）。')); return; }
+      issuesBox.appendChild(h('ul', { class: 'stage-issue-list' }, list.map((it) => {
+        const e = it.entryId ? p.entries.find((x) => x.id === it.entryId) : null;
+        const mp = it.mapId ? (p.maps || []).find((x) => x.id === it.mapId) : null;
+        return h('li', { class: 'stage-issue lv-' + it.level },
+          h('span', { class: 'stage-lv' }, { error: '矛盾', warning: '注意', info: '参考' }[it.level]),
+          h('span', null, it.message),
+          e ? h('button', { type: 'button', class: 'linkish', onclick: () => NS.App.navigate('lore', { id: e.id }) }, `${e.name}を開く`) : null,
+          mp ? h('button', { type: 'button', class: 'linkish', onclick: () => NS.App.navigate('map', { id: mp.id }) }, `地図「${mp.name}」を開く`) : null);
+      })));
+    };
+    const render = () => {
+      clear(body);
+      body.appendChild(UI.field('舞台', sel(W.SETTING_KINDS, st.kind, (v) => { st.kind = v; touch(); render(); }, '舞台'),
+        st.kind === 'japan' || st.kind === 'japan-past' || st.kind === 'earth' ? '地球が舞台なので、重力・大気・月日などは地球と同じです' : '異世界・別の惑星・宇宙を選ぶと、重力・大気・月日などを決められます'));
+      body.appendChild(heroBox());
+      if (!W.isOtherWorld(st)) { renderIssues(); renderSummary(); return; }
+      body.append(
+        h('div', { class: 'grid-3' },
+          UI.field('世界・惑星の名前', txt('name', '例：アルテア')),
+          UI.field('大きさ（直径が地球の何倍）', num('size', { min: 0.01, step: 0.1 }), '月は0.27倍、火星は0.53倍'),
+          UI.field('重力（地球の何倍）', num('gravity', { min: 0.01, step: 0.1 }), '月は0.17倍、火星は0.38倍')),
+        h('div', { class: 'grid-3' },
+          UI.field('一日の長さ（時間）', num('dayHours', { min: 0.1, step: 1 })),
+          UI.field('一年の長さ（日）', num('yearDays', { min: 1, step: 1 })),
+          UI.field('季節', sel([['', '決めていない'], ['yes', 'ある'], ['no', 'ない']], st.seasons, (v) => { st.seasons = v; touch(); later(); }, '季節'))),
+        h('div', { class: 'grid-3' },
+          UI.field('月（衛星）の数', num('moons', { min: 0, step: 1 })),
+          UI.field('月の名前', txt('moonNames', '、で区切る')),
+          UI.field('太陽（恒星）の数', num('suns', { min: 0, step: 1 }))),
+        h('div', { class: 'grid-3' },
+          UI.field('太陽の光の色', sel(W.SUN_COLORS.map((c) => [c, c || '決めていない']), st.sunColor, (v) => { st.sunColor = v; touch(); }, '太陽の光の色')),
+          UI.field('平均気温（℃）', num('tempC', { step: 1 }), '地球は約15℃'),
+          UI.field('気圧（地球の何倍）', num('pressure', { min: 0, step: 0.1 }))),
+        h('div', { class: 'grid-2' },
+          UI.field('大気', sel(W.ATMOS, st.atmosphere, (v) => { st.atmosphere = v; touch(); later(); }, '大気')),
+          UI.field('呼吸に使う気体', txt('breath', '空欄なら酸素。例：硫化霧'), 'その星の生き物が吸うもの')),
+        h('div', { class: 'grid-2' },
+          UI.field('水', sel(W.WATERS, st.water, (v) => { st.water = v; touch(); render(); }, '水')),
+          st.water === 'other' ? UI.field('海の液体', txt('liquid', '例：メタン、溶けた銀')) : h('span')),
+        h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: st.noEarth, onchange: (e) => { st.noEarth = e.target.checked; touch(); } }), '地球・日本の地名が出てこない世界（本文の「地球」「日本」「東京」などを知らせます）'));
+      // 地球にない元素・物質
+      const elBox = h('div', { class: 'rule-rows' });
+      const renderEl = (focusLast) => {
+        clear(elBox);
+        st.elements.forEach((x, i) => {
+          const nameIn = textInput(x.name, (v) => { x.name = v.trim(); touch(); }, { placeholder: '例：星晶石、エーテル' });
+          const registered = x.name && p.entries.some((e) => e.name === x.name);
+          elBox.appendChild(h('div', { class: 'el-row' },
+            h('label', { class: 'mini-field' }, h('span', { class: 'mini-label' }, '名前'), nameIn),
+            h('label', { class: 'mini-field el-desc' }, h('span', { class: 'mini-label' }, '性質'), textInput(x.desc, (v) => { x.desc = v; touch(); }, { placeholder: '例：光を吸うと浮く、魔力をためる' })),
+            h('div', { class: 'row-del' },
+              x.name && !registered ? btn('用語に登録', { small: true, ghost: true, title: '設定資料の「用語」にも登録して、本文の表記ゆれなども確かめます', onClick: () => {
+                const e = NS.Lore.newEntry('term', x.name);
+                e.fields.kind = '元素・物質';
+                if (x.desc) e.fields.desc = x.desc;
+                p.entries.push(e); touch(); renderEl(); toast(`「${x.name}」を用語に登録しました`);
+              } }) : null,
+              btn('', { icon: 'trash', ghost: true, small: true, title: 'この元素・物質を削除', onClick: () => {
+                const [old] = st.elements.splice(i, 1);
+                touch(); renderEl();
+                if (old && (old.name || old.desc)) undoToast(`「${old.name || '名前なし'}」を削除しました`, () => { st.elements.splice(Math.min(i, st.elements.length), 0, old); touch(); if (elBox.isConnected) renderEl(); });
+              } }))));
+          if (focusLast && i === st.elements.length - 1) nameIn.focus();
+        });
+        elBox.appendChild(btn('元素・物質を追加', { icon: 'plus', small: true, ghost: true, onClick: () => { st.elements.push({ name: '', desc: '' }); touch(); renderEl(true); } }));
+      };
+      renderEl();
+      body.append(UI.field('地球にない元素・物質', elBox),
+        UI.field('舞台のメモ（理由づけ）', textInput(st.note, (v) => { st.note = v; touch(); later(); }, { textarea: true, rows: 3, placeholder: '例：人はドームの街に住み、外では呼吸器を使う。海は地熱で凍らない。' }), '呼吸のしかたや、凍らない理由などを書くと、下の確かめに反映されます'));
+      renderIssues();
+      renderSummary();
+    };
+    sec.append(h('p', { class: 'muted small' }, '物語の舞台が日本か・地球か・別の惑星かを決めます。別の惑星なら、重力・一日や一年の長さ・月や太陽の数・大気・水などを決め、人物や生物の設定と食い違っていないか（大気がないのに息をする生き物がいる、など）を確かめます。'), body, summary, issuesBox);
+    render();
+  }
+
+  function rulesPane() {
+    const p = P();
+    const W = NS.WorldRules;
+    const box = h('div', { class: 'entry-form rules-pane' });
+    box.appendChild(h('h2', { class: 'pane-title' }, '世界観ルール'));
+    const nav = h('nav', { class: 'rules-nav', 'aria-label': '世界観ルールの項目' });
+    box.appendChild(nav);
+    box.appendChild(h('p', { class: 'muted small' }, '決めた所だけで構いません。「本文チェック」の印がある項目は、執筆画面の「設定チェック」で本文と照らし合わせ、この世界の言い方に直す案を出します。'));
+    const mini = (label, input) => h('label', { class: 'mini-field' }, h('span', { class: 'mini-label' }, label), input);
+    const numInput = (value, onInput, opts) => h('input', Object.assign({ class: 'input input-num', type: 'number', min: 0, step: 'any', value: value || '', oninput: (e) => onInput(+e.target.value || 0) }, opts || {}));
+    const confirmRemove = async (filled, what) => !filled || UI.confirm(`この${what}を削除します。`, { danger: true, okLabel: '削除' });
+    const section = (id, short, title, checked, note) => {
+      const sec = h('section', { class: 'rules-sec', id: 'rules-' + id },
+        h('h3', { class: 'form-section' }, title, checked ? h('span', { class: 'check-note' }, '本文チェック') : note ? h('span', { class: 'check-note' }, note) : null));
+      nav.appendChild(h('button', { type: 'button', class: 'chip', onclick: () => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, short));
+      box.appendChild(sec);
+      return sec;
+    };
+
+    // 概要と語り手
+    const secBase = section('base', '概要', '世界観の説明・語り手', false);
+    secBase.appendChild(UI.field('世界観の説明', textInput(p.rules.world, (v) => { p.rules.world = v; touch(); }, {
+      textarea: true, rows: 5, placeholder: '例：剣と魔法の世界。火薬や電気は存在しない。魔法は詠唱が必要で、使うと体力を消耗する。…',
+    }), 'AIの設定矛盾チェックで参照します'));
+    const C = NS.Consistency;
+    const narrHelp = h('p', { class: 'muted small' });
+    const updateNarrHelp = () => {
+      const v = p.rules.narrator || 'auto';
+      narrHelp.textContent = {
+        auto: '話ごとに本文から判定します。地の文に「僕は」「私の」などがよく出てくれば一人称、そうでなければ三人称とみなします。',
+        first: '主人公など作中の人物が語るので、地の文に出てくるNGワードや現実の単位も指摘します。',
+        third: '作中の人物に寄り添った三人称なので、地の文のNGワードや現実の単位は「参考」として控えめに指摘します。',
+        omniscient: '作品の外にいる語り手なので、地の文のNGワードや現実の単位（読者向けの「メートル」など）は指摘しません。台詞と、この世界にない物（電話など）だけチェックします。',
+      }[v];
+    };
+    const narrSel = h('select', {
+      class: 'input', onchange: (e) => { p.rules.narrator = e.target.value; touch(); updateNarrHelp(); },
+    }, Object.keys(C.NARRATORS).map((k) => h('option', { value: k, selected: (p.rules.narrator || 'auto') === k }, C.NARRATORS[k])));
+    updateNarrHelp();
+    secBase.appendChild(UI.field('この作品の語り手（地の文の視点）', narrSel));
+    secBase.appendChild(narrHelp);
+    secBase.appendChild(h('p', { class: 'muted small' }, '話ごとに語り手が違う場合は、執筆画面の「設定チェック」タブで、その話だけ変えられます。'));
+    const synIn = textInput(p.synopsis, (v) => { p.synopsis = v; touch(); synCount(); }, { textarea: true, rows: 4, placeholder: 'AIチェックの参考になります。新人賞の応募書類のあらすじにも' });
+    const synLen = h('span', { class: 'small muted' });
+    const synCount = () => { synLen.textContent = `${(p.synopsis || '').replace(/\s/g, '').length}字`; };
+    synCount();
+    const synChars = h('select', { class: 'input syn-chars', 'aria-label': 'あらすじの字数' }, [400, 800, 1200, 2000].map((n) => h('option', { value: n, selected: n === 800 }, `${n}字`)));
+    const synBtn = btn('本文からあらすじを作る（AI）', { small: true, ghost: true, icon: 'sparkles', title: '全話の本文を読んで、結末まで書いた応募用のあらすじを作ります', onClick: async () => {
+      if (!NS.AI || !NS.AI.hasKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
+      if (!p.chapters.some((c) => (c.body || '').trim())) { toast('本文がまだありません', 'error'); return; }
+      if ((p.synopsis || '').trim() && !(await UI.confirm('今のあらすじを、AIが作ったあらすじで置き換えます（今の文章は下に残します）。', { okLabel: '作る' }))) return;
+      const before = p.synopsis || '';
+      synBtn.disabled = true;
+      const label = synBtn.textContent;
+      synBtn.textContent = 'AIが読んでいます…';
+      try {
+        const text = await NS.AI.synopsis(p, +synChars.value, null, (snap) => { synIn.value = snap; });
+        p.synopsis = text + (before.trim() ? `\n\n――（前のあらすじ）――\n${before}` : '');
+        synIn.value = p.synopsis;
+        touch();
+        synCount();
+        toast('あらすじを作りました。本文と食い違いがないか確かめてください');
+      } catch (err) {
+        synIn.value = before;
+        toast(err.message || String(err), 'error');
+      } finally {
+        synBtn.disabled = false;
+        synBtn.textContent = label;
+      }
+    } });
+    secBase.appendChild(UI.field('作品のあらすじ', h('div', { class: 'stack-sm' }, synIn, h('div', { class: 'row wrap syn-row' }, synLen, synChars, synBtn))));
+
+    // 舞台（どこの世界か・惑星の性質）と、設定どうしの食い違い
+    secStage(section('stage', '舞台', '舞台（どこの世界か・惑星）', false, '設定の矛盾チェック'));
+
+    // 通貨
+    const cur = p.rules.currency;
+    const secCur = section('currency', '通貨', '通貨・物価', true);
+    secCur.appendChild(h('p', { class: 'muted small' }, '硬貨や紙幣の名前と、いちばん小さいお金で何枚分かを決めます。本文の「〇円」「ドル」や、決めていない硬貨（「白金貨」など）を指摘します。'));
+    const curList = h('div', { class: 'rule-rows' });
+    const curSummary = h('p', { class: 'rule-summary' });
+    const curConv = h('div', { class: 'converter' });
+    const coinList = () => cur.units.filter((u) => u.name && u.value > 0).sort((a, b) => b.value - a.value);
+    const updCur = () => {
+      const list = coinList();
+      curSummary.textContent = list.length >= 2 ? list.map((u, i) => (i === 0 ? `${u.name}1枚` : `${u.name}${roundShow(list[0].value / u.value)}枚`)).join(' ＝ ') : '';
+      renderCurConv();
+    };
+    const renderCur = (focusLast) => {
+      clear(curList);
+      cur.units.forEach((u, i) => {
+        const name = textInput(u.name, (v) => { u.name = v.trim(); touch(); updCur(); }, { placeholder: '例：金貨、黒聖貨' });
+        curList.appendChild(h('div', { class: 'cur-row' },
+          mini('お金の名前', name),
+          mini('読み（造語なら）', textInput(u.reading, (v) => { u.reading = v.trim(); touch(); }, { placeholder: '例：こくせいか' })),
+          mini('最小のお金で何枚分', numInput(u.value, (v) => { u.value = v; touch(); updCur(); }, { min: 1, 'aria-label': 'いちばん小さいお金で何枚分' })),
+          h('div', { class: 'row-del' }, btn('', { icon: 'trash', ghost: true, small: true, title: '削除', onClick: async () => {
+            if (!(await confirmRemove(u.name, 'お金'))) return;
+            cur.units.splice(i, 1); touch(); renderCur();
+          } })),
+          h('div', { class: 'cur-note' }, mini('メモ（素材・見た目・発行元など。なくても可）', textInput(u.note, (v) => { u.note = v; touch(); }, { placeholder: '例：黒い聖銀で作られ、王家の紋章が刻まれた最高額の硬貨' })))));
+        if (focusLast && i === cur.units.length - 1) name.focus();
+      });
+      curList.appendChild(h('div', { class: 'row wrap' },
+        btn('お金を追加', { icon: 'plus', small: true, ghost: true, onClick: () => { cur.units.push({ name: '', value: 1, reading: '', note: '' }); touch(); renderCur(true); } }),
+        btn('造語のお金を考える', { icon: 'dice', small: true, ghost: true, title: '「黒聖貨」のような、この世界だけのお金の名前と換算をまとめて考えます', onClick: () => coinDialog() }),
+        ...CURRENCY_TEMPLATES.map(([label, list, yen]) => btn('ひな形：' + label, { small: true, ghost: true, onClick: async () => {
+          if (cur.units.some((u) => u.name) && !(await UI.confirm('今のお金の設定を、ひな形で置き換えます。'))) return;
+          cur.units = list.map(([name, value]) => ({ name, value, reading: '', note: '' }));
+          if (!cur.yen) cur.yen = yen;
+          touch(); renderCur(); renderYen();
+        } }))));
+      updCur();
+    };
+    // 造語のお金を考える（高い順に3段、読みと換算つき）
+    const coinDialog = () => {
+      let style = 'kanji';
+      let seed = Math.floor(Math.random() * 1e6);
+      const chips = h('div', { class: 'chips' });
+      const listEl = h('div', { class: 'coin-sets' });
+      let closeFn = null;
+      const roll = () => {
+        clear(chips);
+        [['kanji', '漢字の造語（〜貨・読みつき）'], ['kana', 'カタカナの造語']].forEach(([k, l]) => chips.appendChild(h('button', {
+          type: 'button', class: 'chip' + (style === k ? ' active' : ''), onclick: () => { style = k; roll(); } }, l)));
+        clear(listEl);
+        W.coinSets(style, seed, 6).forEach((set) => {
+          const label = set.coins.map((c, i) => (i === 0 ? `${c.name}1枚` : `${c.name}${UI.fmtNum(set.coins[0].value / c.value)}枚`)).join(' ＝ ');
+          listEl.appendChild(h('div', { class: 'coin-set' },
+            h('div', { class: 'coin-set-main' },
+              h('div', { class: 'coin-names' }, set.coins.map((c) => h('span', { class: 'coin-name' }, h('strong', null, c.name), c.reading ? h('span', { class: 'small muted' }, c.reading) : null))),
+              h('div', { class: 'small muted' }, label)),
+            btn('これにする', { small: true, primary: true, onClick: async () => {
+              if (cur.units.some((u) => u.name) && !(await UI.confirm('今のお金の設定を、この組み合わせで置き換えます。'))) return;
+              cur.units = set.coins.map((c) => ({ name: c.name, value: c.value, reading: c.reading, note: '' }));
+              if (!cur.yen) cur.yen = set.yen;
+              touch(); renderCur(); renderYen();
+              if (closeFn) closeFn();
+              UI.toast('お金を決めました。名前・読み・換算はあとから自由に変えられます');
+            } })));
+        });
+      };
+      roll();
+      closeFn = UI.modal({
+        title: '造語のお金を考える', wide: true,
+        body: h('div', { class: 'stack' },
+          h('p', { class: 'small muted' }, 'この世界だけのお金の名前を、高い順に3段の組み合わせで考えます。気に入ったものを選ぶと、読みと換算ごと入ります（あとで1つずつ変えられます）。'),
+          chips, listEl),
+        actions: [{ label: 'ほかの案', onClick: () => { seed = Math.floor(Math.random() * 1e6); roll(); return false; } }, { label: '閉じる', primary: true }],
+      });
+    };
+    const yenBox = h('div');
+    const renderYen = () => {
+      clear(yenBox);
+      const small = coinList().slice(-1)[0];
+      yenBox.appendChild(UI.field(`${small ? small.name : 'いちばん小さいお金'}1枚は、およそ何円？（なくても可）`,
+        h('div', { class: 'row' }, numInput(cur.yen, (v) => { cur.yen = v; touch(); renderCurConv(); }, { 'aria-label': '円での目安' }), h('span', { class: 'small muted' }, '円')),
+        '入れると、本文の「千円」などを、この世界のお金に換算した言い換えにします'));
+    };
+    // 換算の道具（入力欄は作り直さず、結果だけを書き換える。打っている途中で入力欄が消えないように）
+    let convAmount = 1;
+    let convCoin = '';
+    const curConvSel = h('select', { class: 'input', 'aria-label': 'お金の種類', onchange: (e) => { convCoin = e.target.value; renderCurConv(); } });
+    const curConvOut = h('div', { class: 'conv-out small' });
+    curConv.append(h('div', { class: 'conv-in' }, h('span', { class: 'small muted' }, '換算'),
+      numInput(convAmount, (v) => { convAmount = v; renderCurConv(); }, { 'aria-label': '枚数' }), curConvSel, h('span', { class: 'small muted' }, '枚は')), curConvOut);
+    function renderCurConv() {
+      const list = coinList();
+      curConv.hidden = !list.length;
+      if (!list.length) return;
+      if (!list.some((u) => u.name === convCoin)) convCoin = list[0].name;
+      const names = list.map((u) => u.name).join('\u0000');
+      if (curConvSel.dataset.names !== names) {
+        clear(curConvSel);
+        list.forEach((u) => curConvSel.appendChild(h('option', { value: u.name, selected: u.name === convCoin }, u.name)));
+        curConvSel.dataset.names = names;
+      }
+      const from = list.find((u) => u.name === convCoin);
+      const base = convAmount * from.value;
+      clear(curConvOut);
+      list.filter((u) => u !== from).forEach((u) => curConvOut.appendChild(h('span', null, `${u.name} ${roundShow(base / u.value)}枚`)));
+      if (cur.yen > 0) curConvOut.appendChild(h('span', { class: 'muted' }, `およそ ${UI.fmtNum(Math.round(base * cur.yen))}円`));
+    }
+    renderYen();
+    renderCur();
+    secCur.append(curList, curSummary, yenBox, curConv);
+    // 物価の目安
+    const priceBox = h('div', { class: 'rule-rows' });
+    const renderPrices = () => {
+      clear(priceBox);
+      cur.prices.forEach((x, i) => priceBox.appendChild(h('div', { class: 'st-row' },
+        textInput(x.item, (v) => { x.item = v; touch(); }, { placeholder: '品物' }),
+        h('span', { class: 'st-arrow', 'aria-hidden': 'true' }, '…'),
+        textInput(x.price, (v) => { x.price = v; touch(); }, { placeholder: '例：銅貨5枚' }),
+        btn('', { icon: 'trash', ghost: true, small: true, title: '削除', onClick: async () => {
+          if (!(await confirmRemove(x.item || x.price, '品物'))) return;
+          cur.prices.splice(i, 1); touch(); renderPrices();
+        } }))));
+      priceBox.appendChild(h('div', { class: 'row wrap' },
+        btn('品物を追加', { icon: 'plus', small: true, ghost: true, onClick: () => { cur.prices.push({ item: '', price: '' }); touch(); renderPrices(); } }),
+        cur.prices.length ? null : btn('よくある品物を並べる', { small: true, ghost: true, onClick: () => { cur.prices = PRICE_ITEMS.map((item) => ({ item, price: '' })); touch(); renderPrices(); } })));
+    };
+    renderPrices();
+    secCur.append(h('div', { class: 'mini-label' }, '物価の目安（値段がぶれないように。AIのチェックでも参照します）'), priceBox);
+
+    // 単位
+    const un = p.rules.units;
+    const secUnit = section('units', '単位', '長さ・重さ・量の単位', true);
+    secUnit.appendChild(h('p', { class: 'muted small' }, 'この世界の単位と、現実でいうとどれくらいかを決めます。本文の「百メートル」は「約百三十歩」、「三千メートル」は「一里足らず」のように換算した言い換えを出します（決めた種類だけをチェックします）。'));
+    const unitList = h('div', { class: 'rule-rows' });
+    const unitConv = h('div', { class: 'converter' });
+    const renderUnits = (focusLast) => {
+      clear(unitList);
+      un.list.forEach((u, i) => {
+        const scales = UNIT_SCALES[u.kind];
+        let scale = scales.find(([, f]) => u.amount && u.amount / f >= 1 && u.amount / f < 1000) || scales[0];
+        if (u.kind === 'length' && u.amount && u.amount < 1) scale = scales[2];
+        const amt = numInput(u.amount ? Math.round(u.amount / scale[1] * 1000) / 1000 : '', (v) => { u.amount = v * scale[1]; touch(); renderUnitConv(); }, { 'aria-label': '現実の量' });
+        const name = textInput(u.name, (v) => { u.name = v.trim(); touch(); renderUnitConv(); }, { placeholder: '例：歩' });
+        unitList.appendChild(h('div', { class: 'unit-row' },
+          mini('種類', h('select', { class: 'input', onchange: (e) => { u.kind = e.target.value; u.amount = 0; touch(); renderUnits(); } },
+            Object.keys(W.KIND_LABEL).map((k) => h('option', { value: k, selected: u.kind === k }, W.KIND_LABEL[k])))),
+          mini('単位の名前', name),
+          mini('現実でいうと', h('div', { class: 'row nowrap' }, amt, h('select', { class: 'input input-unit', 'aria-label': '現実の単位', onchange: (e) => {
+            const f = scales.find(([k]) => k === e.target.value);
+            const shown = +amt.value || 0;
+            scale = f;
+            u.amount = shown * f[1];
+            touch(); renderUnitConv();
+          } }, scales.map(([k]) => h('option', { value: k, selected: k === scale[0] }, k))))),
+          h('div', { class: 'row-del' }, btn('', { icon: 'trash', ghost: true, small: true, title: '削除', onClick: async () => {
+            if (!(await confirmRemove(u.name, '単位'))) return;
+            un.list.splice(i, 1); touch(); renderUnits();
+          } }))));
+        if (focusLast && i === un.list.length - 1) name.focus();
+      });
+      unitList.appendChild(h('div', { class: 'row wrap' },
+        btn('単位を追加', { icon: 'plus', small: true, ghost: true, onClick: () => { un.list.push({ kind: 'length', name: '', amount: 0 }); touch(); renderUnits(true); } }),
+        ...UNIT_TEMPLATES.map(([label, list]) => btn('ひな形：' + label, { small: true, ghost: true, onClick: async () => {
+          if (un.list.some((u) => u.name) && !(await UI.confirm('今の単位の設定を、ひな形で置き換えます。'))) return;
+          un.list = list.map(([kind, name, amount]) => ({ kind, name, amount }));
+          touch(); renderUnits();
+        } }))));
+      renderUnitConv();
+    };
+    let ucVal = 100;
+    let ucUnit = 'm';
+    const REAL_PICK = [['m', 'length', 1], ['km', 'length', 1000], ['cm', 'length', 0.01], ['g', 'weight', 1], ['kg', 'weight', 1000], ['L', 'volume', 1]];
+    const unitConvSel = h('select', { class: 'input', 'aria-label': '現実の単位', onchange: (e) => { ucUnit = e.target.value; renderUnitConv(); } });
+    const unitConvOut = h('div', { class: 'conv-out small' });
+    unitConv.append(h('div', { class: 'conv-in' }, h('span', { class: 'small muted' }, '換算'),
+      numInput(ucVal, (v) => { ucVal = v; renderUnitConv(); }, { 'aria-label': '現実の量' }), unitConvSel, h('span', { class: 'small muted' }, 'は')), unitConvOut);
+    function renderUnitConv() {
+      const good = un.list.filter((u) => u.name && u.amount > 0);
+      unitConv.hidden = !good.length;
+      if (!good.length) return;
+      const kinds = new Set(good.map((u) => u.kind));
+      const picks = REAL_PICK.filter(([, k]) => kinds.has(k));
+      if (!picks.some(([k]) => k === ucUnit)) ucUnit = picks[0][0];
+      const keys = picks.map(([k]) => k).join(',');
+      if (unitConvSel.dataset.keys !== keys) {
+        clear(unitConvSel);
+        picks.forEach(([k]) => unitConvSel.appendChild(h('option', { value: k, selected: k === ucUnit }, k)));
+        unitConvSel.dataset.keys = keys;
+      }
+      const [, kind, f] = picks.find(([k]) => k === ucUnit);
+      clear(unitConvOut);
+      W.unitTable(ucVal * f, kind, good).forEach((r) => unitConvOut.appendChild(h('span', null, `${roundShow(r.value)} ${r.name}`)));
+      const said = ucVal > 0 ? W.convertUnit(ucVal * f, kind, good, true, '') : '';
+      if (said) unitConvOut.appendChild(h('span', { class: 'muted' }, '本文では：' + said));
+    }
+    renderUnits();
+    secUnit.append(unitList, unitConv);
+
+    // 暦と時刻
+    const cal = p.rules.calendar;
+    const secCal = section('calendar', '暦・時刻', '暦と時刻', true);
+    secCal.appendChild(h('p', { class: 'muted small' }, '年の数え方・月や曜日の名前・時計のあるなしを決めます。本文の「西暦」「月曜日」「三月」、時計のない世界の「三時」「十分後」を指摘します。'));
+    const listCount = h('span', { class: 'small muted' });
+    const wdCount = h('span', { class: 'small muted' });
+    const splitList = (v) => String(v || '').split(/[、,，\s]+/).map((x) => x.trim()).filter(Boolean);
+    const showCount = () => {
+      listCount.textContent = cal.months.length ? `${cal.months.length}個${cal.months.length === 12 ? '（「一月〜十二月」をこの名前に言い換えます）' : '（12個にすると、本文の「〇月」を言い換えます）'}` : '';
+      wdCount.textContent = cal.weekdays.length ? `${cal.weekdays.length}個${cal.weekdays.length === 7 ? '（月曜→1つめ…日曜→7つめに言い換えます）' : ''}` : '';
+    };
+    secCal.append(
+      UI.field('年の数え方', textInput(cal.era, (v) => { cal.era = v.trim(); touch(); }, { placeholder: '例：王国暦' }), '入れると、本文の「西暦」「令和」などを指摘します'),
+      UI.field('月の名前（「、」で区切る）', textInput(cal.months.join('、'), (v) => { cal.months = splitList(v); touch(); showCount(); }, { placeholder: '例：霜の月、雪解けの月、芽吹きの月、…（12個）' }), listCount),
+      UI.field('曜日の名前（「、」で区切る）', textInput(cal.weekdays.join('、'), (v) => { cal.weekdays = splitList(v); touch(); showCount(); }, { placeholder: '例：光の日、風の日、火の日、水の日、木の日、金の日、土の日' }), wdCount),
+      h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: cal.noWeek, onchange: (e) => { cal.noWeek = e.target.checked; touch(); } }), 'この世界には曜日がない'),
+      h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: cal.noClock, onchange: (e) => { cal.noClock = e.target.checked; touch(); } }), 'この世界には時計がない（「三時」「十分後」「五秒」を指摘）'),
+      UI.field('時刻の言い方（なくても可）', textInput(cal.timeNote, (v) => { cal.timeNote = v; touch(); }, { placeholder: '例：一日を十二の鐘で数える（一の鐘＝日の出）' })),
+      UI.field('季節・一年のメモ（なくても可）', textInput(cal.yearNote, (v) => { cal.yearNote = v; touch(); }, { textarea: true, rows: 2, placeholder: '例：一年は360日。春分の日が新年。夏至に収穫祭' })));
+    showCount();
+
+    // 文明の水準
+    const tc = p.rules.tech;
+    const secTech = section('tech', '文明', '文明の水準（この世界にないもの）', true);
+    secTech.appendChild(h('p', { class: 'muted small' }, 'この世界にないもの（電気・自動車・銃など）を選ぶと、本文に出てきたときに指摘します。物そのものがないので、地の文でも指摘します。'));
+    const catBox = h('div', { class: 'tech-grid' });
+    const renderCats = () => {
+      clear(catBox);
+      W.TECH.forEach((c) => catBox.appendChild(h('label', { class: 'tech-item' },
+        h('input', { type: 'checkbox', checked: tc.cats.includes(c.id), onchange: (e) => {
+          tc.cats = e.target.checked ? tc.cats.concat([c.id]) : tc.cats.filter((x) => x !== c.id);
+          tc.preset = 'custom'; presetSel.value = 'custom'; touch();
+        } }),
+        h('span', null, h('strong', null, c.label + 'がない'), h('span', { class: 'small muted' }, c.words.slice(0, 6).map((w) => w[0]).join('・') + (c.words.length > 6 ? '…' : ''))))));
+    };
+    const presetSel = h('select', { class: 'input', 'aria-label': '文明の水準', onchange: (e) => {
+      const pr = W.TECH_PRESETS[e.target.value];
+      tc.preset = e.target.value;
+      if (pr) { tc.cats = pr.cats.slice(); tc.loanwords = pr.loan; loanChk.checked = pr.loan; }
+      touch(); renderCats();
+    } }, Object.keys(W.TECH_PRESETS).map((k) => h('option', { value: k, selected: tc.preset === k }, W.TECH_PRESETS[k].label)), h('option', { value: 'custom', selected: !W.TECH_PRESETS[tc.preset] }, '自分で選ぶ'));
+    const loanChk = h('input', { type: 'checkbox', checked: tc.loanwords, onchange: (e) => { tc.loanwords = e.target.checked; touch(); } });
+    renderCats();
+    secTech.append(
+      UI.field('時代の目安', presetSel, '選ぶと、下の「ないもの」がまとめて選ばれます。あとから1つずつ変えられます'),
+      catBox,
+      h('label', { class: 'check small' }, loanChk, 'カタカナの外来語を控える（和風・時代もの向け。「ドア→戸・扉」「チャンス→好機」など約120語）'),
+      UI.field('この世界にはある言葉（指摘しない）', textInput(tc.allow, (v) => { tc.allow = v; touch(); }, { placeholder: '例：時計、ガラス、ランプ（「、」で区切る）' })),
+      UI.field('ほかに、この世界にないもの', textInput(tc.extra, (v) => { tc.extra = v; touch(); }, { placeholder: '例：紅茶、煙草、じゃがいも（「、」で区切る）' }), '食べ物や動物など、この世界にないものも足せます'));
+
+    // NGワード・表記統一
+    const secNg = section('ng', 'NGワード', '作中で使わない言葉（NGワード）', true);
+    secNg.appendChild(h('p', { class: 'muted small' }, '例：中世風の世界なのに「メートル」「スマホ」、和風の世界なのに「ドア」など。言い換えを入れると一発で修正できます。台詞の中は常にチェックし、地の文は「対象」と語り手の設定に従います。'));
+    const ngBox = h('div', { class: 'ng-list' });
+    const SCOPES = [['auto', '台詞＋語り手しだい'], ['all', '台詞も地の文も'], ['dialogue', '台詞だけ']];
+    const renderNg = (focusLast) => {
+      clear(ngBox);
+      if (!p.rules.ng.length) ngBox.appendChild(h('p', { class: 'muted small' }, 'まだ登録がありません。'));
+      p.rules.ng.forEach((r, i) => {
+        const word = textInput(r.word, (v) => { r.word = v; touch(); }, { placeholder: '言葉', class: 'ng-word' });
+        ngBox.appendChild(h('div', { class: 'ng-card' },
+          mini('作中で使わない言葉', word),
+          mini('言い換え（なくても可）', textInput(r.suggestion, (v) => { r.suggestion = v; touch(); }, { placeholder: '言い換え' })),
+          mini('チェックする範囲', h('select', { class: 'input', onchange: (e) => { r.scope = e.target.value; touch(); } },
+            SCOPES.map(([v, l]) => h('option', { value: v, selected: (r.scope || 'auto') === v }, l)))),
+          h('div', { class: 'ng-del' }, btn('', { icon: 'trash', ghost: true, small: true, title: '削除', onClick: async () => {
+            if (!(await confirmRemove(r.word || r.reason || r.suggestion, 'NGワード'))) return;
+            p.rules.ng.splice(i, 1); touch(); renderNg(); renderTabs();
+          } })),
+          h('div', { class: 'ng-reason' }, mini('理由・メモ（なくても可）', textInput(r.reason, (v) => { r.reason = v; touch(); }, { placeholder: '例：この世界の長さの単位は「歩」' })))));
+        if (focusLast && i === p.rules.ng.length - 1) word.focus();
+      });
+      ngBox.appendChild(btn('NGワードを追加', { icon: 'plus', small: true, ghost: true, onClick: () => { p.rules.ng.push({ word: '', reason: '', suggestion: '', scope: 'auto' }); touch(); renderNg(true); renderTabs(); } }));
+    };
+    renderNg();
+    secNg.appendChild(ngBox);
+
+    const secSt = section('style', '表記統一', '表記統一ルール', false, '添削で検出');
+    secSt.appendChild(h('p', { class: 'muted small' }, '作品内で表記を揃えたい語を登録します。例：「出来る→できる」「魔方陣→魔法陣」。'));
+    const stBox = h('div', { class: 'table-like' });
+    const renderSt = (focusLast) => {
+      clear(stBox);
+      if (!p.rules.style.length) stBox.appendChild(h('p', { class: 'muted small' }, 'まだ登録がありません。'));
+      else stBox.appendChild(h('div', { class: 'tl-head st-row' }, h('span', null, '置き換え前'), h('span'), h('span', null, '置き換え後'), h('span')));
+      p.rules.style.forEach((r, i) => {
+        const from = textInput(r.from, (v) => { r.from = v; touch(); }, { placeholder: '置き換え前' });
+        stBox.appendChild(h('div', { class: 'st-row' },
+          from,
+          h('span', { class: 'st-arrow', 'aria-hidden': 'true' }, '→'),
+          textInput(r.to, (v) => { r.to = v; touch(); }, { placeholder: '置き換え後' }),
+          btn('', { icon: 'trash', ghost: true, small: true, title: '削除', onClick: async () => {
+            if (!(await confirmRemove(r.from || r.to, '表記統一ルール'))) return;
+            p.rules.style.splice(i, 1); touch(); renderSt(); renderTabs();
+          } })));
+        if (focusLast && i === p.rules.style.length - 1) from.focus();
+      });
+      stBox.appendChild(btn('ルールを追加', { icon: 'plus', small: true, ghost: true, onClick: () => { p.rules.style.push({ from: '', to: '' }); touch(); renderSt(true); renderTabs(); } }));
+    };
+    renderSt();
+    secSt.appendChild(stBox);
+
+
+    // 世界の設定メモ
+    const bible = p.rules.bible;
+    const secBible = section('bible', '設定メモ', '世界の設定メモ', false, 'AIチェックで参照');
+    secBible.appendChild(h('p', { class: 'muted small' }, '書きながら迷わないように、世界の決まりをまとめておく場所です。書いた項目は、AIの設定チェックで本文と照らし合わせます。空欄の項目は使いません。'));
+    BIBLE.forEach(([key, label, hint]) => {
+      const ta = textInput(bible[key], (v) => { bible[key] = v; touch(); }, { textarea: true, rows: 2, placeholder: hint });
+      secBible.appendChild(h('details', { class: 'bible-item', open: !!(bible[key] && bible[key].trim()) },
+        h('summary', null, label, bible[key] && bible[key].trim() ? h('span', { class: 'small muted' }, '（記入あり）') : null), ta));
+    });
+
+    // 全話を調べる
+    const secScan = section('scan', '全話を調べる', '全話を調べる', false);
+    const scanOut = h('div', { class: 'scan-out' });
+    const KIND_NAME = { unit: '単位', money: 'お金', coin: '硬貨', calendar: '暦', clock: '時刻', tech: '文明', loan: '外来語', ng: 'NGワード' };
+    const runScan = () => {
+      clear(scanOut);
+      const hits = [];
+      const only = { 'ng-word': true, world: true, 'name-variant': false, 'first-person': false, calls: false, appearance: false, age: false, timeline: false };
+      p.chapters.forEach((c, ci) => {
+        const res = NS.Consistency.check(c.body, { entries: p.entries, rules: p.rules, chapterNo: ci + 1, narrator: c.narrator || p.rules.narrator || 'auto', enabled: only });
+        res.issues.forEach((it) => hits.push({ c, ci, it, kind: it.ruleId === 'ng-word' ? 'ng' : it.worldKind }));
+      });
+      if (!hits.length) { scanOut.appendChild(h('p', { class: 'small' }, '世界観ルールに合わない所は見つかりませんでした。')); return; }
+      const counts = {};
+      hits.forEach((x) => { counts[x.kind] = (counts[x.kind] || 0) + 1; });
+      scanOut.appendChild(h('p', { class: 'small' }, h('strong', null, `${hits.length}か所`), '　' + Object.keys(counts).map((k) => `${KIND_NAME[k] || k} ${counts[k]}`).join('・')));
+      scanOut.appendChild(h('div', { class: 'hit-list' }, hits.slice(0, 150).map((x) => h('button', {
+        type: 'button', class: 'hit-row scan-row',
+        onclick: () => { NS.App.navigate('write', { id: x.c.id }); setTimeout(() => NS.Views.write.focusRange && NS.Views.write.focusRange(x.it.start, x.it.end), 80); },
+      },
+      h('span', { class: 'muted small' }, `第${x.ci + 1}話`),
+      h('span', null, x.c.body.slice(Math.max(0, x.it.start - 10), x.it.start), h('mark', null, x.it.text), x.c.body.slice(x.it.end, x.it.end + 12),
+        x.it.suggestion ? h('span', { class: 'scan-sug' }, ' → ' + x.it.suggestion) : null,
+        h('span', { class: 'small muted scan-msg' }, x.it.message))))));
+      if (hits.length > 150) scanOut.appendChild(h('p', { class: 'small muted' }, `ほか ${hits.length - 150}か所`));
+    };
+    secScan.append(h('p', { class: 'muted small' }, 'いまの世界観ルールで全話を調べ、合わない所を一覧にします。設定を変えたら、もう一度押して確かめられます。クリックすると、その場所へ移動します。'),
+      btn('全話を調べる', { icon: 'search', small: true, onClick: runScan }), scanOut);
+    return box;
+  }
+
+  // ───── 年表 ─────
+  function timelinePane() {
+    const p = P();
+    const box = h('div', { class: 'entry-form' });
+    box.appendChild(h('h2', { class: 'pane-title' }, '年表'));
+    box.appendChild(h('p', { class: 'muted small' }, '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。「今」の印を付けた出来事を物語の今として、ほかの出来事のときの人物の年齢を出します。'));
+    const list = h('div', { class: 'timeline' });
+    const places = p.entries.filter((e) => e.type === 'place');
+    const W = NS.WorldRules;
+    const months = () => ((p.rules.calendar || {}).months || []).filter(Boolean);
+    const parsed = () => p.timeline.map((t) => (W ? W.parseWhen(t.when, months()) : null));
+    // 前の出来事との間（「15年後」など）。時期の欄を書き換えたら、その下の間も書き直す
+    const gapEl = (i) => {
+      const el = h('div', { class: 'tl-gap small', 'data-gap': i });
+      fillGap(el, i);
+      return el;
+    };
+    const fillGap = (el, i) => {
+      clear(el);
+      if (!W || i === 0) return;
+      const pw = parsed();
+      // 時期の読めない出来事は飛ばして、その前の読める出来事と比べる
+      let j = i - 1;
+      while (j >= 0 && !pw[j]) j--;
+      const g = j >= 0 ? W.whenGap(pw[j], pw[i], months().length) : null;
+      if (!g) return;
+      el.classList.toggle('tl-gap-back', g.back);
+      el.append(h('span', { class: 'tl-gap-line', 'aria-hidden': 'true' }), g.back ? `${g.text}（前の出来事より前の時期です。順番を確かめてください）` : g.text);
+    };
+    const refreshGaps = () => { list.querySelectorAll('.tl-gap').forEach((el) => fillGap(el, +el.getAttribute('data-gap'))); list.querySelectorAll('.tl-ages').forEach((el) => fillAges(el, +el.getAttribute('data-i'))); };
+    // 「物語の今」の年齢から、その出来事のときの人物の年齢を出す（出来事に名前が出てくる人物を先に）
+    const C = NS.Consistency;
+    const people = () => p.entries.filter((e) => e.type === 'character').map((e) => ({ e, age: C && C.parseAgeSetting ? C.parseAgeSetting(e.fields.age) : null })).filter((x) => x.age);
+    const fmtAge = (a) => (a.min === a.max ? `${a.min}歳` : `${a.min}〜${a.max}歳`);
+    const fillAges = (el, i) => {
+      clear(el);
+      const t = p.timeline[i];
+      const nowI = p.timeline.findIndex((x) => x.now);
+      if (!W || !t || nowI < 0 || nowI === i) return;
+      const pw = parsed();
+      if (!pw[i] || !pw[nowI] || pw[i].era !== pw[nowI].era) return;
+      const text = (t.title || '') + ' ' + (t.desc || '');
+      const all = people();
+      const named = all.filter((x) => [x.e.name].concat(x.e.aliases || []).some((n) => n && n.length >= 2 && text.includes(n)));
+      const main = all.filter((x) => /主人公|ヒロイン/.test(x.e.fields.role || ''));
+      const list0 = (named.length ? named : main.length ? main : all).slice(0, 5);
+      if (!list0.length) return;
+      const items = list0.map((x) => {
+        const a = W.ageAt(x.age, pw[nowI], pw[i]);
+        if (!a) return null;
+        const short = x.e.name.split(/[・＝=\s]/)[0] || x.e.name;
+        if (a.max < 0) return h('span', { class: 'tl-age unborn', title: x.e.name }, `${short}：まだ生まれていない（${-a.max}年後に生まれる）`);
+        return h('span', { class: 'tl-age', title: x.e.name }, `${short} ${fmtAge({ min: Math.max(0, a.min), max: a.max })}`);
+      }).filter(Boolean);
+      if (items.length) el.append(h('span', { class: 'muted' }, named.length ? 'このとき：' : 'このとき（主な人物）：'), ...items);
+    };
+    const render = () => {
+      clear(list);
+      p.timeline.forEach((t, i) => {
+        if (i > 0) list.appendChild(gapEl(i));
+        list.appendChild(h('div', { class: 'tl-item' },
+          h('div', { class: 'tl-dot' }),
+          h('div', { class: 'tl-fields' },
+            h('div', { class: 'tl-row' },
+              textInput(t.when, (v) => { t.when = v; touch(); refreshGaps(); }, { placeholder: '時期', class: 'tl-when' }),
+              textInput(t.title, (v) => { t.title = v; touch(); }, { placeholder: '出来事', class: 'tl-title' })),
+            textInput(t.desc, (v) => { t.desc = v; touch(); }, { textarea: true, rows: 2, placeholder: '詳細・関係する人物など' }),
+            h('div', { class: 'tl-ages small', 'data-i': i }),
+            places.length ? h('label', { class: 'tl-place small' }, h('span', { class: 'muted' }, '場所'),
+              h('select', { class: 'input', 'aria-label': '出来事の場所', onchange: (ev) => { if (ev.target.value) t.place = ev.target.value; else delete t.place; touch(); } },
+                [h('option', { value: '' }, '（名前・詳細に出てくる地名）')].concat(places.map((e) => h('option', { value: e.id, selected: t.place === e.id }, e.name || '（名前なし）'))))) : null),
+          h('div', { class: 'tl-actions' },
+            h('button', { type: 'button', class: 'tl-now' + (t.now ? ' on' : ''), 'aria-pressed': String(!!t.now), title: t.now ? '物語の今（人物の年齢はこの時のもの）。もう一度押すと外します' : 'この出来事を「物語の今」にする（人物の設定の年齢を、この時の年齢として数えます）',
+              onclick: () => { const was = !!t.now; p.timeline.forEach((x) => { delete x.now; }); if (!was) t.now = true; touch(); render(); } }, '今'),
+            btn('', { icon: 'up', ghost: true, small: true, title: '上へ', onClick: () => { if (i > 0) { p.timeline.splice(i - 1, 0, p.timeline.splice(i, 1)[0]); touch(); render(); } } }),
+            btn('', { icon: 'down', ghost: true, small: true, title: '下へ', onClick: () => { if (i < p.timeline.length - 1) { p.timeline.splice(i + 1, 0, p.timeline.splice(i, 1)[0]); touch(); render(); } } }),
+            btn('', { icon: 'trash', ghost: true, small: true, title: 'この出来事を削除', onClick: () => {
+              const [old] = p.timeline.splice(i, 1);
+              touch(); render(); renderTabs();
+              if (old && (old.when || old.title || old.desc || old.place)) {
+                undoToast(`出来事「${old.title || old.when || '名前なし'}」を削除しました`, () => {
+                  // 戻すまでに、ほかの出来事を「今」にしていたら、そちらを残す
+                  if (old.now && p.timeline.some((x) => x.now)) delete old.now;
+                  p.timeline.splice(Math.min(i, p.timeline.length), 0, old);
+                  touch();
+                  if (list.isConnected) render();
+                  if (S) renderTabs();
+                });
+              }
+            } }))));
+      });
+      if (!p.timeline.length) list.appendChild(h('p', { class: 'muted' }, 'まだ出来事がありません。'));
+      list.querySelectorAll('.tl-ages').forEach((el) => fillAges(el, +el.getAttribute('data-i')));
+    };
+    render();
+    // 時期で並べ替え：「〇〇年」と読める出来事だけを、同じ暦どうしで年・月・日の順に。読めない出来事はその場所のまま
+    const sortBtn = btn('時期の順に並べ替え', { icon: 'list', small: true, ghost: true, title: '「王国暦312年 春」のように年が書いてある出来事を、古い順に並べます（年の読めない出来事は動かしません）', onClick: () => {
+      const pw = parsed();
+      const idx = pw.map((w, i) => (w ? i : -1)).filter((i) => i >= 0);
+      if (idx.length < 2) { toast('年の書いてある出来事が2つ以上ないと並べ替えられません'); return; }
+      const eras = [];
+      idx.forEach((i) => { if (!eras.includes(pw[i].era)) eras.push(pw[i].era); });
+      const sorted = idx.slice().sort((a, b) => eras.indexOf(pw[a].era) - eras.indexOf(pw[b].era) || W.whenRank(pw[a]) - W.whenRank(pw[b]) || a - b);
+      if (sorted.every((v, k) => v === idx[k])) { toast('もう時期の順に並んでいます'); return; }
+      const before = p.timeline.slice();
+      const items = sorted.map((i) => before[i]);
+      idx.forEach((pos, k) => { p.timeline[pos] = items[k]; });
+      touch();
+      render();
+      toast('時期の順に並べ替えました', 'success', { label: '元に戻す', onClick: () => { p.timeline = before; touch(); if (S && S.tab === 'timeline') { renderDetail(); } } });
+    } });
+    box.appendChild(h('div', { class: 'row wrap' }, sortBtn));
+    box.appendChild(list);
+    box.appendChild(btn('出来事を追加', { icon: 'plus', onClick: () => { p.timeline.push({ id: UI.uid('t'), when: '', title: '', desc: '' }); touch(); render(); renderTabs(); } }));
+    return box;
+  }
+
+  // ───── 生物の図 ─────
+  let figTimer = 0;
+  /** 生態の案を AI に出してもらう（空いている欄だけを埋める。取り消せる） */
+  function ecologyAI(e) {
+    const p = P();
+    const b = btn(e.art ? '絵と設定から生態の案を出す（AI）' : '設定から生態の案を出す（AI）', { small: true, ghost: true, icon: 'sparkles', title: '空いている欄だけを埋めます。書いてある欄はそのままです', onClick: async () => {
+      if (!NS.AI || !NS.AI.hasKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
+      const keys = Object.keys(NS.AI.ECO_KEYS);
+      if (keys.every((k) => String(e.fields[k] || '').trim())) { toast('生態の欄はすべて書かれています'); return; }
+      b.disabled = true;
+      const label = b.textContent;
+      b.textContent = 'AIが考えています…';
+      try {
+        const res = await NS.AI.creatureEcology(p, e);
+        const before = {};
+        let n = 0;
+        keys.forEach((k) => {
+          const v = typeof res[k] === 'string' ? res[k].trim().slice(0, 1000) : '';
+          if (!v || String(e.fields[k] || '').trim()) return;
+          before[k] = e.fields[k];
+          e.fields[k] = v;
+          n++;
+        });
+        if (!n) { toast('新しい案はありませんでした'); return; }
+        changed(e);
+        renderDetail();
+        toast(`生態の空いていた${n}つの欄に案を入れました`, 'success', { label: '取り消す', onClick: () => {
+          Object.keys(before).forEach((k) => { if (before[k] == null) delete e.fields[k]; else e.fields[k] = before[k]; });
+          changed(e);
+          renderDetail();
+        } });
+      } catch (err) {
+        toast(err.message || String(err), 'error');
+      } finally {
+        b.disabled = false;
+        b.textContent = label;
+      }
+    } });
+    return h('div', { class: 'row wrap eco-ai' }, b, h('span', { class: 'small muted' }, '空いている欄だけを埋めます'));
+  }
+
+  /**
+   * 作者が描いた絵を取り込む：縮めて、（選べば）背景を透明にし、余白を切って PNG（大きければ WebP）の data URL にする
+   */
+  async function artFromBlob(blob, clearBg) {
+    if (!blob || !/^image\//.test(blob.type || '')) throw new Error('画像ファイル（PNG・JPEG など）を選んでください');
+    if (blob.size > 30e6) throw new Error('画像が大きすぎます（30MBまで）');
+    const url = URL.createObjectURL(blob);
+    let img;
+    try {
+      img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('この画像は読み込めませんでした')); im.src = url; });
+    } finally { URL.revokeObjectURL(url); }
+    const C = NS.Creature;
+    const w0 = img.naturalWidth; const h0 = img.naturalHeight;
+    if (!w0 || !h0) throw new Error('この画像は読み込めませんでした');
+    const encode = (maxSide) => {
+      const s = Math.min(1, maxSide / Math.max(w0, h0));
+      const cw = Math.max(1, Math.round(w0 * s)); const ch = Math.max(1, Math.round(h0 * s));
+      const cv = document.createElement('canvas');
+      cv.width = cw; cv.height = ch;
+      const ctx = cv.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, cw, ch);
+      const id = ctx.getImageData(0, 0, cw, ch);
+      const cut = clearBg ? C.cutBackground(id.data, cw, ch) : 0;
+      const b = C.alphaBox(id.data, cw, ch) || [0, 0, cw, ch];
+      if (cut) ctx.putImageData(id, 0, 0);
+      // 余白を切る（少しだけ残す）
+      const pad = 2;
+      const x0 = Math.max(0, b[0] - pad); const y0 = Math.max(0, b[1] - pad);
+      const x1 = Math.min(cw, b[2] + pad); const y1 = Math.min(ch, b[3] + pad);
+      const out = document.createElement('canvas');
+      out.width = x1 - x0; out.height = y1 - y0;
+      out.getContext('2d').drawImage(cv, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+      let src = out.toDataURL('image/png');
+      if (src.length > 2400000) { const wp = out.toDataURL('image/webp', 0.9); if (/^data:image\/webp/.test(wp) && wp.length < src.length) src = wp; }
+      return { src, w: out.width, h: out.height, clear: !!cut };
+    };
+    let res = encode(1200);
+    for (let side = 900; res.src.length > 2400000 && side >= 300; side -= 300) res = encode(side);
+    if (res.src.length > 2900000) throw new Error('画像が大きすぎて取り込めませんでした');
+    return res;
+  }
+
+  /** 画像を受け取る：図の枠への落とし込みと、Ctrl+V（文字の入力欄に文字ごと貼るときは文字を優先） */
+  function acceptImages(box, dropTarget, onBlob) {
+    const imageFrom = (dt) => {
+      if (!dt) return null;
+      const files = Array.from(dt.files || []).filter((f) => /^image\//.test(f.type));
+      if (files.length) return files[0];
+      const it = Array.from(dt.items || []).find((x) => x.kind === 'file' && /^image\//.test(x.type));
+      return it ? it.getAsFile() : null;
+    };
+    dropTarget.addEventListener('dragover', (ev) => { if (Array.from((ev.dataTransfer && ev.dataTransfer.types) || []).includes('Files')) { ev.preventDefault(); dropTarget.classList.add('drop'); } });
+    dropTarget.addEventListener('dragleave', () => dropTarget.classList.remove('drop'));
+    dropTarget.addEventListener('drop', (ev) => { dropTarget.classList.remove('drop'); const f = imageFrom(ev.dataTransfer); if (!f) return; ev.preventDefault(); onBlob(f); });
+    const onPaste = (ev) => {
+      if (!box.isConnected) { document.removeEventListener('paste', onPaste); return; }
+      const f = imageFrom(ev.clipboardData);
+      if (!f) return;
+      const t = ev.target;
+      if (t && t.closest && t.closest('.modal-overlay')) return;
+      const editable = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
+      if (editable && String(ev.clipboardData.getData('text/plain') || '').trim()) return;
+      ev.preventDefault();
+      onBlob(f);
+    };
+    document.addEventListener('paste', onPaste);
+  }
+
+  /** 人物・場所・用語・組織の絵（自分で描いた立ち絵など） */
+  function entryArt(e) {
+    const C = NS.Creature;
+    const box = h('section', { class: 'entry-art' });
+    const label = e.type === 'character' ? '人物の絵（立ち絵）' : '絵・図';
+    const clearPref = () => UI.lsGet('tsuzuri.artClear', true) !== false;
+    let busy = false;
+    const take = async (blob) => {
+      if (busy) return;
+      busy = true;
+      box.classList.add('busy');
+      try {
+        const res = await artFromBlob(blob, clearPref());
+        const old = e.art;
+        e.art = { src: res.src, w: res.w, h: res.h, clear: res.clear, flip: false, by: 'len' };
+        changed(e, true);
+        render();
+        toast(old ? '絵を差し替えました' : '絵を貼りました', 'success', old ? { label: '元に戻す', onClick: () => { e.art = old; changed(e, true); if (box.isConnected) render(); } } : null);
+      } catch (err) {
+        toast(err.message || String(err), 'error');
+      } finally {
+        busy = false;
+        box.classList.remove('busy');
+      }
+    };
+    const stage = h('div', { class: 'ea-stage' });
+    const render = () => {
+      clear(box);
+      const has = !!(e.art && C.ART_RE.test(e.art.src || ''));
+      clear(stage);
+      stage.classList.toggle('empty', !has);
+      const pick = async () => { const f = await UI.pickFile('image/png,image/jpeg,image/webp,image/gif,image/bmp'); if (f) take(f); };
+      if (has) stage.appendChild(h('img', { src: e.art.src, alt: (e.name || '') + 'の絵', class: e.art.flip ? 'flip' : '' }));
+      else stage.appendChild(h('span', { class: 'small muted ea-hint' }, touchUI() ? '押すと、写真や画像を選べます' : '画像をここに落とすか、Ctrl+V で貼れます（押して選ぶこともできます）'));
+      // 空の枠は、押しても画像を選べる（指でもマウスでも）
+      stage.onclick = has ? null : pick;
+      stage.setAttribute('role', has ? 'img' : 'button');
+      if (has) { stage.removeAttribute('tabindex'); stage.setAttribute('aria-label', (e.name || '') + 'の絵'); } else { stage.tabIndex = 0; stage.setAttribute('aria-label', '絵を選んで貼る'); }
+      stage.onkeydown = has ? null : (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } };
+      const btns = h('div', { class: 'stack-sm ea-btns' },
+        btn(has ? '絵を差し替える' : '絵を貼る', { small: true, icon: 'image', onClick: pick }),
+        btn('コピーした絵を貼る', { small: true, ghost: true, icon: 'copy', onClick: async () => {
+          try {
+            if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('nosupport');
+            for (const it of await navigator.clipboard.read()) { const ty = it.types.find((x) => /^image\//.test(x)); if (ty) { await take(await it.getType(ty)); return; } }
+            toast('クリップボードに画像がありません', 'error');
+          } catch (err) { toast(touchUI() ? 'このブラウザーではボタンから貼り付けられません。「絵を貼る」で画像を選んでください' : 'このブラウザーではボタンから貼り付けられません。Ctrl+V（Mac は ⌘+V）を押すか、画像ファイルを選んでください', 'error'); }
+        } }),
+        h('label', { class: 'cf-check small' }, h('input', { type: 'checkbox', checked: clearPref(), onchange: (ev) => UI.lsSet('tsuzuri.artClear', ev.target.checked) }), '白い紙などの背景を透明にする'),
+        has ? h('div', { class: 'row wrap' },
+          btn('左右を反転', { small: true, ghost: true, icon: 'flip', onClick: () => { e.art.flip = !e.art.flip; changed(e, true); render(); } }),
+          btn('絵を外す', { small: true, ghost: true, icon: 'trash', onClick: () => {
+            const old = e.art; delete e.art; changed(e, true); render();
+            toast('絵を外しました', 'info', { label: '元に戻す', onClick: () => { e.art = old; changed(e, true); if (box.isConnected) render(); } });
+          } })) : null,
+        h('p', { class: 'small muted' }, e.type === 'character' ? '執筆画面の「資料」、相関図、設定資料集にも出ます。' : '執筆画面の「資料」と設定資料集にも出ます。'));
+      box.append(h('h3', { class: 'form-section' }, label, h('span', { class: 'check-note' }, '自分で描いた絵を貼れます')), h('div', { class: 'ea-row' }, stage, btns));
+    };
+    acceptImages(box, stage, take);
+    render();
+    return box;
+  }
+
+  function creatureFigure(e) {
+    const p = P();
+    const C = NS.Creature;
+    const units = () => (p.rules.units && p.rules.units.list) || [];
+    const fig = () => { if (!e.figure || typeof e.figure !== 'object') e.figure = {}; return e.figure; };
+    const box = h('section', { class: 'creature-fig' });
+    const stage = h('div', { class: 'cf-stage', title: '' });
+    const note = h('p', { class: 'small muted cf-note' });
+    const tools = h('div', { class: 'cf-tools' });
+    const pinList = h('ol', { class: 'cf-pins' });
+    const current = () => C.figureOf(e);
+    const usingArt = () => !!C.artOf(e, current());
+    let pinMode = false; // 書き込みを足す（図を押した所に印）
+    let movePin = -1; // 場所を直す書き込み
+    let drawn = false;
+    const draw = () => {
+      drawn = true;
+      stage.classList.remove('cf-pending');
+      const f = current();
+      try {
+        // 狭い画面では小さめの図にして、文字が読める大きさを保つ
+        const W = narrow() ? 480 : 900;
+        UI.setHTML(stage, C.render({ name: e.name, fields: e.fields, figure: f, art: e.art, pins: e.pins }, { width: W, height: Math.round(W * 0.6), view: f.view || 'figure', units: units() }));
+      } catch (err) {
+        stage.textContent = '図を描けませんでした';
+        return;
+      }
+      stage.classList.toggle('pin-mode', pinMode || movePin >= 0);
+      const bits = [];
+      const art = C.artOf(e, f);
+      if (art) {
+        const ms = C.measureArt(art, f, e.fields, units());
+        const side = art.by === 'h' ? '高さ' : '横幅';
+        if (ms.basis === 'default') bits.push(`大きさが未入力なので、仮に${ms.lengthLabel}${C.fmtLen(ms.length)}で描いています。下の「全長」に「8m」「象の3倍」のように書くと、絵の${side}がその長さになります。`);
+        else bits.push(`${{ length: ms.lengthLabel, height: '高さ', wingspan: '翼を広げた幅' }[ms.basis]}の設定（${e.fields[ms.basis]}）に合わせて、絵の${ms.basis === 'length' ? side : ms.basis === 'height' ? '高さ' : '横幅'}をその長さにしています（高さ 約${C.fmtLen(ms.height)}）。`);
+        if (ms.weightSet) bits.push(`体重：${C.fmtWeight(ms.weightSet)}`);
+      } else {
+        const ms = C.measure(f, e.fields, units());
+        if (ms.basis === 'default') bits.push(`大きさが未入力なので、${C.PRESETS[f.preset].label}の目安（${C.fmtLen(ms.length)}）で描いています。下の「全長」に「40m」「旅客機ほど」「象の3倍」のように書くと、その大きさになります。`);
+        else bits.push(`${{ length: ms.lengthLabel, height: '高さ', wingspan: '翼を広げた幅' }[ms.basis]}の設定（${e.fields[ms.basis]}）から描いています。`);
+        bits.push(`体の大きさから見積もった体重：約${C.fmtWeight(ms.weight)}${ms.weightSet ? `（設定は${C.fmtWeight(ms.weightSet)}）` : ''}`);
+        const fl = C.flightNote(ms);
+        if (fl) bits.push(`飛ぶこと：${fl}`);
+      }
+      if (pinMode) bits.unshift('【書き込み】図の、説明を付けたい所を押してください。');
+      else if (movePin >= 0) bits.unshift(`【場所を直す】${movePin + 1}番の印を置き直す所を押してください。`);
+      note.textContent = bits.join('　');
+      // 書き込みの文を入力している間は、一覧を作り直さない（入力中の欄から外れないように）
+      if (!pinList.contains(document.activeElement)) renderPins();
+    };
+    const keepView = (nf) => { ['view', 'compare', 'source'].forEach((k) => { if (e.figure && e.figure[k]) nf[k] = e.figure[k]; }); return nf; };
+    const set = (k, v, rebuild) => { const f = fig(); if (!f.preset) f.preset = current().preset; f[k] = v; changed(e); draw(); if (rebuild) renderTools(); };
+    S.refreshFigure = () => {
+      clearTimeout(figTimer);
+      figTimer = setTimeout(() => { if (S && S.refreshFigure && stage.isConnected) draw(); }, 150);
+    };
+    // ── 自分の絵を取り込む ──
+    const clearPref = () => UI.lsGet('tsuzuri.artClear', true) !== false;
+    let busy = false;
+    const takeArt = async (blob) => {
+      if (busy) return;
+      busy = true;
+      stage.classList.add('busy');
+      try {
+        const res = await artFromBlob(blob, clearPref());
+        const had = !!e.art;
+        const old = e.art;
+        e.art = { src: res.src, w: res.w, h: res.h, clear: res.clear, flip: false, by: (old && old.by) || (C.PRESETS[current().preset].plan === 'humanoid' ? 'h' : 'len') };
+        const f = fig();
+        if (!f.preset) f.preset = current().preset;
+        f.source = 'art';
+        changed(e);
+        draw(); renderTools();
+        toast(had ? '絵を差し替えました' : '絵を貼りました。大きさは「全長」などの設定に合わせます', 'success', had && old ? { label: '元に戻す', onClick: () => { e.art = old; changed(e); if (stage.isConnected) { draw(); renderTools(); } } } : null);
+      } catch (err) {
+        toast(err.message || String(err), 'error');
+      } finally {
+        busy = false;
+        stage.classList.remove('busy');
+      }
+    };
+    const imageFrom = (dt) => {
+      if (!dt) return null;
+      const files = Array.from(dt.files || []).filter((f) => /^image\//.test(f.type));
+      if (files.length) return files[0];
+      const it = Array.from(dt.items || []).find((x) => x.kind === 'file' && /^image\//.test(x.type));
+      return it ? it.getAsFile() : null;
+    };
+    stage.addEventListener('dragover', (ev) => { if (Array.from((ev.dataTransfer && ev.dataTransfer.types) || []).includes('Files')) { ev.preventDefault(); stage.classList.add('drop'); } });
+    stage.addEventListener('dragleave', () => stage.classList.remove('drop'));
+    stage.addEventListener('drop', (ev) => {
+      stage.classList.remove('drop');
+      const f = imageFrom(ev.dataTransfer);
+      if (!f) return;
+      ev.preventDefault();
+      takeArt(f);
+    });
+    // Ctrl+V：画像だけを受け取る（文字の貼り付けはそのまま）
+    const onPaste = (ev) => {
+      if (!box.isConnected) { document.removeEventListener('paste', onPaste); return; }
+      const f = imageFrom(ev.clipboardData);
+      if (!f) return;
+      const t = ev.target;
+      if (t && t.closest && t.closest('.modal-overlay')) return;
+      // 文字の入力欄に、文字も一緒にコピーされたもの（Word の文章など）を貼るときは、文字の貼り付けを優先する
+      const editable = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));
+      if (editable && String(ev.clipboardData.getData('text/plain') || '').trim()) return;
+      ev.preventDefault();
+      takeArt(f);
+    };
+    document.addEventListener('paste', onPaste);
+    const pasteBtn = async () => {
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('nosupport');
+        const items = await navigator.clipboard.read();
+        for (const it of items) {
+          const type = it.types.find((t) => /^image\//.test(t));
+          if (type) { await takeArt(await it.getType(type)); return; }
+        }
+        toast('クリップボードに画像がありません。絵をコピーしてから押してください', 'error');
+      } catch (err) {
+        toast(touchUI() ? 'このブラウザーではボタンから貼り付けられません。「自分の絵を貼る」で画像を選んでください' : 'このブラウザーではボタンから貼り付けられません。図の上で Ctrl+V（Mac は ⌘+V）を押すか、画像ファイルを選んでください', 'error');
+      }
+    };
+    // ── 書き込み（番号つきの印） ──
+    const pins = () => { if (!Array.isArray(e.pins)) e.pins = []; return e.pins; };
+    const posFromEvent = (ev) => {
+      const svg = stage.querySelector('svg');
+      if (!svg) return null;
+      const r = svg.getBoundingClientRect();
+      const vb = svg.viewBox.baseVal;
+      const cb = (svg.getAttribute('data-cbox') || '').split(',').map(Number);
+      if (!r.width || cb.length !== 4 || !(cb[2] > 0) || !(cb[3] > 0)) return null;
+      const sx = (ev.clientX - r.left) / r.width * vb.width;
+      const sy = (ev.clientY - r.top) / r.height * vb.height;
+      const cl = (v) => Math.round(Math.max(-0.25, Math.min(1.25, v)) * 1000) / 1000;
+      return { x: cl((sx - cb[0]) / cb[2]), y: cl((sy - cb[1]) / cb[3]) };
+    };
+    stage.addEventListener('click', async (ev) => {
+      const g = ev.target.closest && ev.target.closest('.cf-pin');
+      if (!pinMode && movePin < 0) {
+        if (g) { const inp = pinList.querySelectorAll('input')[+g.getAttribute('data-pin')]; if (inp) { inp.focus(); inp.select(); } }
+        return;
+      }
+      const pos = posFromEvent(ev);
+      if (!pos) return;
+      if (movePin >= 0) {
+        const q = pins()[movePin];
+        if (q) { q.x = pos.x; q.y = pos.y; changed(e); }
+        movePin = -1;
+        draw(); renderTools();
+        return;
+      }
+      const t = await UI.prompt(`書き込み ${pins().length + 1}`, '', { placeholder: '例：角は年に一度生え変わる', message: '印の説明（体のしくみ・習性など）を書いてください' });
+      if (t == null || !t.trim()) return;
+      pins().push({ x: pos.x, y: pos.y, t: t.trim().slice(0, 300) });
+      changed(e);
+      if (pins().length >= 40) pinMode = false;
+      if (stage.isConnected) { draw(); renderTools(); }
+    });
+    const renderPins = () => {
+      clear(pinList);
+      const list = Array.isArray(e.pins) ? e.pins : [];
+      pinList.hidden = !list.length;
+      list.forEach((q, i) => {
+        pinList.appendChild(h('li', { class: 'cf-pin-row' },
+          h('span', { class: 'cf-pin-no', 'aria-hidden': 'true' }, String(i + 1)),
+          h('input', { class: 'input', type: 'text', value: q.t, maxlength: 300, 'aria-label': `書き込み ${i + 1}`, oninput: (ev) => { q.t = ev.target.value; changed(e); S.refreshFigure && S.refreshFigure(); } }),
+          btn('', { small: true, ghost: true, icon: 'pin', title: '印の場所を直す', onClick: () => { movePin = i; pinMode = false; draw(); renderTools(); stage.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }),
+          btn('', { small: true, ghost: true, icon: 'trash', title: 'この書き込みを消す', onClick: () => {
+            const removed = list.splice(i, 1)[0];
+            if (!list.length) delete e.pins;
+            changed(e); draw(); renderTools();
+            toast(`書き込み ${i + 1} を消しました`, 'info', { label: '元に戻す', onClick: () => { pins().splice(i, 0, removed); changed(e); if (stage.isConnected) { draw(); renderTools(); } } });
+          } })));
+      });
+    };
+    const sel = (label, list, value, onChange) => UI.field(label, h('select', { class: 'input', onchange: (ev) => onChange(ev.target.value) },
+      list.map(([v, l]) => h('option', { value: v, selected: v === value }, l))));
+    const SLIDERS = [['neck', '首の長さ'], ['tail', '尾・体の長さ'], ['legs', '脚の長さ'], ['bulk', '体の太さ'], ['head', '頭の大きさ'], ['wing', '翼の大きさ']];
+    const SKIP = { quad: [], biped: [], bird: [], humanoid: ['neck', 'tail'], serpent: ['legs'], fish: ['neck', 'legs'], insect: ['neck', 'tail', 'head'], spider: ['neck', 'tail', 'head'], blob: ['neck', 'tail', 'legs', 'head'] };
+    let open = false;
+    const renderTools = () => {
+      clear(tools);
+      const f = current();
+      const r = C.resolve(f);
+      const plan = C.PRESETS[r.preset].plan;
+      const art = usingArt();
+      // 絵の取り込み・切り替え
+      const artRow = h('div', { class: 'cf-art' });
+      if (e.art) {
+        artRow.appendChild(UI.field('図にするもの', h('div', { class: 'chips', role: 'radiogroup', 'aria-label': '図にするもの' },
+          [['art', '自分の絵'], ['model', '自動の図']].map(([v, l]) => h('button', {
+            type: 'button', class: 'chip' + ((art ? 'art' : 'model') === v ? ' active' : ''), 'aria-pressed': String((art ? 'art' : 'model') === v),
+            onclick: () => { const fo = fig(); if (!fo.preset) fo.preset = r.preset; fo.source = v; changed(e); draw(); renderTools(); },
+          }, l)))));
+      }
+      artRow.appendChild(h('div', { class: 'row wrap cf-art-btns' },
+        btn(e.art ? '絵を差し替える' : '自分の絵を貼る', { small: true, icon: 'image', title: '自分で描いた生き物の絵（PNG・JPEG など）を選びます', onClick: async () => { const file = await UI.pickFile('image/png,image/jpeg,image/webp,image/gif,image/bmp'); if (file) takeArt(file); } }),
+        btn('コピーした絵を貼る', { small: true, ghost: true, icon: 'copy', title: 'クリップボードの画像を貼ります（図の上で Ctrl+V でも貼れます）', onClick: pasteBtn }),
+        h('label', { class: 'cf-check small' }, h('input', { type: 'checkbox', checked: clearPref(), onchange: (ev) => UI.lsSet('tsuzuri.artClear', ev.target.checked) }), '白い紙などの背景を透明にする')));
+      if (e.art && art) {
+        artRow.appendChild(h('div', { class: 'cf-row' },
+          sel('「全長」の測り方', [['len', '絵の横幅を全長にする'], ['h', '絵の高さを身長にする']], e.art.by === 'h' ? 'h' : 'len', (v) => { e.art.by = v; changed(e); draw(); }),
+          sel('比べるもの', C.COMPARE_LIST, f.compare || 'auto', (v) => set('compare', v)),
+          h('div', { class: 'row wrap cf-art-btns' },
+            btn('左右を反転', { small: true, ghost: true, icon: 'flip', onClick: () => { e.art.flip = !e.art.flip; changed(e); draw(); } }),
+            btn('絵を外す', { small: true, ghost: true, icon: 'trash', onClick: () => {
+              const old = e.art;
+              delete e.art;
+              if (e.figure) delete e.figure.source;
+              changed(e); draw(); renderTools();
+              toast('絵を外しました（自動の図に戻りました）', 'info', { label: '元に戻す', onClick: () => { e.art = old; fig().source = 'art'; changed(e); if (stage.isConnected) { draw(); renderTools(); } } });
+            } }))));
+      } else if (!e.art) {
+        artRow.appendChild(h('p', { class: 'small muted cf-art-hint' }, '自分で描いた絵を貼ると、その絵を「全長」などの大きさで、人や乗り物と並べて表示します。画像は図の枠に落とすか、図の上で Ctrl+V でも貼れます。'));
+      }
+      tools.appendChild(artRow);
+      if (!art) {
+        const views = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': '表し方' }, C.VIEWS.map(([v, l]) => h('button', {
+          type: 'button', class: 'chip' + ((f.view || 'figure') === v ? ' active' : ''), 'aria-pressed': String((f.view || 'figure') === v),
+          onclick: () => set('view', v, true),
+        }, l)));
+        tools.appendChild(h('div', { class: 'cf-row' },
+          sel('体の形', Object.keys(C.PRESETS).map((k) => [k, C.PRESETS[k].label]), f.preset, (v) => { e.figure = keepView({ preset: v }); changed(e); draw(); renderTools(); }),
+          sel('比べるもの', C.COMPARE_LIST, f.compare || 'auto', (v) => set('compare', v)),
+          UI.field('表し方', views)));
+        // 細かな形と色
+        const more = h('details', { class: 'cf-more', ontoggle: (ev) => { open = ev.target.open; } });
+        if (open) more.open = true;
+        more.appendChild(h('summary', null, '形や色を細かく変える'));
+        const grid = h('div', { class: 'cf-sliders' });
+        SLIDERS.forEach(([k, label]) => {
+          if ((SKIP[plan] || []).includes(k)) return;
+          if (k === 'wing' && r.wings === 'none') return;
+          const val = Math.round(r[k === 'head' ? 'headSize' : k] * 100);
+          const out = h('span', { class: 'small muted cf-val' }, String(val));
+          grid.appendChild(h('label', { class: 'cf-slider' }, h('span', null, label),
+            h('input', { type: 'range', min: 0, max: 100, step: 1, value: val,
+              oninput: (ev) => { out.textContent = ev.target.value; const fo = fig(); if (!fo.preset) fo.preset = r.preset; fo[k] = +ev.target.value / 100; changed(e); draw(); } }), out));
+        });
+        more.appendChild(grid);
+        const opts = h('div', { class: 'cf-row' });
+        if (!['serpent', 'fish', 'spider', 'blob'].includes(plan)) opts.appendChild(sel('角', C.OPTIONS.horns, r.horns, (v) => set('horns', v)));
+        if (['quad', 'biped', 'bird', 'humanoid'].includes(plan)) {
+          opts.appendChild(sel('翼', C.OPTIONS.wings, r.wings, (v) => set('wings', v, true)));
+          if (r.wings !== 'none') opts.appendChild(sel('翼の姿勢', C.OPTIONS.wingPose, r.wingPose, (v) => set('wingPose', v)));
+        }
+        if (['quad', 'biped', 'serpent'].includes(plan)) opts.appendChild(sel('頭の数', C.HEADS_LIST.map((n) => [String(n), n === 1 ? '1つ' : n + 'つ']), String(r.heads), (v) => set('heads', +v)));
+        if (['quad', 'biped', 'serpent', 'fish'].includes(plan)) opts.appendChild(sel('背', C.OPTIONS.ridge, r.ridge, (v) => set('ridge', v)));
+        if (['quad', 'biped', 'serpent'].includes(plan)) opts.appendChild(sel('尾の先', C.OPTIONS.tailTip.filter((o) => !/fluke|fin|fan/.test(o[0])), r.tailTip, (v) => set('tailTip', v)));
+        if (plan === 'fish') opts.appendChild(sel('尾びれ', C.OPTIONS.tailTip.filter((o) => /fluke|fin/.test(o[0])), r.tailTip, (v) => set('tailTip', v)));
+        more.appendChild(opts);
+        const swatch = (key, list, cur) => h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': key === 'color' ? '体の色' : '腹・模様の色' },
+          list.map((col) => h('button', { type: 'button', class: 'swatch' + (cur === col ? ' active' : ''), style: { background: col }, title: col, 'aria-label': col,
+            onclick: () => set(key, col, true) })),
+          h('input', { type: 'color', class: 'cf-color', value: cur, title: 'ほかの色', 'aria-label': 'ほかの色', onchange: (ev) => set(key, ev.target.value, true) }));
+        more.appendChild(h('div', { class: 'grid-2' }, UI.field('体の色', swatch('color', C.COLORS, r.color)), UI.field('腹・模様の色', swatch('belly', C.BELLIES, r.belly))));
+        more.appendChild(h('div', { class: 'row wrap' },
+          btn('ひな形に戻す', { small: true, ghost: true, icon: 'undo', onClick: () => { e.figure = keepView({ preset: r.preset }); changed(e); draw(); renderTools(); } })));
+        tools.appendChild(more);
+      }
+      // 保存・書き込み・AI
+      const aiBtn = art ? null : btn('説明から形を決める（AI）', { small: true, ghost: true, icon: 'sparkles', title: '設定の文章を読んで、体の形・角・翼・色などをAIが選びます', onClick: async () => {
+        if (!NS.AI || !NS.AI.hasKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
+        aiBtn.disabled = true;
+        const label = aiBtn.textContent;
+        aiBtn.textContent = 'AIが考えています…';
+        try {
+          const res = await NS.AI.creatureShape(p, e);
+          const nf = keepView({ preset: C.PRESETS[res.preset] ? res.preset : r.preset });
+          ['neck', 'tail', 'legs', 'bulk', 'head', 'wing'].forEach((k) => { if (Number.isFinite(+res[k])) nf[k] = Math.max(0, Math.min(1, +res[k])); });
+          if (Number.isFinite(+res.heads) && +res.heads >= 1) nf.heads = Math.max(1, Math.min(9, Math.round(+res.heads)));
+          ['horns', 'wings', 'ridge', 'tailTip'].forEach((k) => { if (typeof res[k] === 'string' && /^[a-z]{1,16}$/i.test(res[k])) nf[k] = res[k]; });
+          ['color', 'belly'].forEach((k) => { if (/^#[0-9a-f]{6}$/i.test(res[k] || '')) nf[k] = res[k]; });
+          e.figure = nf;
+          let msg = '説明から形を決めました';
+          const filled = !e.fields.length && res.length && C.parseSize(res.length, units());
+          if (filled) { e.fields.length = res.length; msg += `（全長は「${res.length}」にしました）`; }
+          changed(e);
+          if (filled) renderDetail();
+          else if (stage.isConnected) { draw(); renderTools(); }
+          toast(msg);
+        } catch (err) {
+          toast(err.message || String(err), 'error');
+        } finally {
+          aiBtn.disabled = false;
+          aiBtn.textContent = label;
+        }
+      } });
+      const pinBtn = btn(pinMode ? '書き込みを終える' : '書き込みを足す', { small: true, ghost: !pinMode, icon: 'marker', title: '図の上に番号の印を置いて、体のしくみや習性の説明を書き込みます', onClick: () => { pinMode = !pinMode; movePin = -1; draw(); renderTools(); if (pinMode) stage.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } });
+      if ((e.pins || []).length >= 40 && !pinMode) pinBtn.disabled = true;
+      tools.appendChild(h('div', { class: 'row wrap cf-actions' },
+        pinBtn,
+        btn('画像で保存（PNG）', { small: true, icon: 'download', onClick: () => saveFigure(e, 'png') }),
+        btn('SVGで保存', { small: true, ghost: true, icon: 'download', onClick: () => saveFigure(e, 'svg') }),
+        aiBtn));
+    };
+    box.append(h('h3', { class: 'form-section' }, '姿の図', h('span', { class: 'check-note' }, '体の形と大きさの設定から描きます。自分の絵も貼れます')), stage, note, pinList, tools);
+    renderTools();
+    // 図は、項目の欄を先に画面に出してから描く（開く操作を1つの長い処理にしないため。場所は先に取っておく）
+    stage.classList.add('cf-pending');
+    UI.afterPaint().then(() => { if (!drawn && stage.isConnected) draw(); });
+    return box;
+  }
+
+  /** 生物ぜんぶを同じ縮尺で並べた「大きさくらべ」 */
+  function lineupDialog() {
+    const p = P();
+    const C = NS.Creature;
+    const units = (p.rules.units && p.rules.units.list) || [];
+    const list = p.entries.filter((e) => e.type === 'creature');
+    const stage = h('div', { class: 'cf-lineup' });
+    try { UI.setHTML(stage, C.lineup(list, { width: 1100, height: 560, units })); } catch (err) { stage.textContent = '図を描けませんでした'; }
+    const name = UI.safeFilename((p.title || '作品') + '_生物の大きさくらべ');
+    UI.modal({
+      title: '生物の大きさくらべ', wide: true,
+      body: h('div', { class: 'stack' }, stage, h('p', { class: 'small muted' }, `${list.length}種の生物と人を、同じ縮尺で小さい順に並べています。大きさは各生物の「全長」などの設定から決めています（自分の絵を貼った生物はその絵で描きます）。`)),
+      actions: [
+        { label: 'SVGで保存', onClick: () => { UI.download(name + '.svg', C.lineup(list, { width: 2200, height: 1120, units }), 'image/svg+xml'); return false; } },
+        { label: '画像で保存（PNG）', primary: true, onClick: () => { svgToPng(C.lineup(list, { width: 2200, height: 1120, units }), 2200, 1120, name); return false; } },
+      ],
+    });
+  }
+
+  /** SVG を PNG にして保存する */
+  async function svgToPng(svg, W, H, name) {
+    try {
+      const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('画像を作れませんでした')); img.src = url; });
+      const cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      cv.getContext('2d').drawImage(img, 0, 0, W, H);
+      URL.revokeObjectURL(url);
+      cv.toBlob((b) => { if (b) UI.download(name + '.png', b); else toast('画像を作れませんでした', 'error'); }, 'image/png');
+    } catch (err) {
+      toast(err.message || '画像を作れませんでした', 'error');
+    }
+  }
+
+  /** 生物の図を PNG・SVG で保存 */
+  async function saveFigure(e, kind) {
+    const p = P();
+    const C = NS.Creature;
+    const W = 1800; const H = 1080;
+    const svg = C.render(e, { width: W, height: H, view: C.figureOf(e).view, notes: true, units: (p.rules.units && p.rules.units.list) || [] });
+    const name = UI.safeFilename(e.name || '生物');
+    if (kind === 'svg') { UI.download(name + '.svg', svg, 'image/svg+xml'); return; }
+    svgToPng(svg, W, H, name);
+  }
+  /**
+   * 出番表：人物（や場所・用語・組織）が、どの話に何回出てくるかを一覧にする。
+   * 退場・死亡したあとに名前が出る話、初登場より前に出る話には印を付ける。
+   */
+  let castType = 'character';
+  let castSort = 'order';
+  function castPane() {
+    const p = P();
+    const box = h('div', { class: 'entry-form cast-pane' });
+    box.appendChild(h('h2', { class: 'pane-title' }, '出番表'));
+    box.appendChild(h('p', { class: 'muted small' }, 'どの話に、だれが何回出てくるか（名前・別名で数えます）。色が濃いほど多く出ています。マスを押すとその話を開きます。'));
+    if (!p.chapters.length) { box.appendChild(h('p', { class: 'muted' }, 'まだ話がありません。')); return box; }
+    if (!S.mentionCache) S.mentionCache = NS.Consistency.countMentionsByEntry(p.chapters.map((c) => c.body), p.entries);
+    const counts = S.mentionCache;
+    const chips = h('div', { class: 'chips' });
+    const sortSel = h('select', { class: 'input cast-sort', 'aria-label': '並べ方', onchange: (e) => { castSort = e.target.value; render(); } },
+      [['order', '並べた順'], ['total', '多く出ている順'], ['first', '初めて出た順'], ['last', '長く出ていない順']].map(([v, l]) => h('option', { value: v, selected: castSort === v }, l)));
+    const wrap = h('div', { class: 'cast-wrap' });
+    const notes = h('div', { class: 'cast-notes' });
+    const render = () => {
+      clear(chips);
+      ['character', 'place', 'term', 'org', 'creature'].forEach((t) => {
+        const n = p.entries.filter((e) => e.type === t).length;
+        chips.appendChild(h('button', { type: 'button', class: 'chip' + (castType === t ? ' active' : ''), 'aria-pressed': String(castType === t),
+          onclick: () => { castType = t; render(); } }, TYPE_LABEL[t] + (n ? ' ' + n : '')));
+      });
+      clear(wrap);
+      clear(notes);
+      const nCh = p.chapters.length;
+      const rows = p.entries.filter((e) => e.type === castType).map((e, idx) => {
+        const per = counts.map((c) => c[e.id] || 0);
+        const total = per.reduce((a, b) => a + b, 0);
+        const first = per.findIndex((n) => n > 0);
+        let last = -1;
+        per.forEach((n, i) => { if (n > 0) last = i; });
+        return { e, idx, per, total, first, last };
+      });
+      if (!rows.length) { wrap.appendChild(h('p', { class: 'muted' }, `${TYPE_LABEL[castType]}がまだ登録されていません。`)); return; }
+      const key = { order: (r) => r.idx, total: (r) => -r.total, first: (r) => (r.first < 0 ? 1e9 : r.first), last: (r) => (r.last < 0 ? -1 : r.last) };
+      rows.sort((a, b) => key[castSort](a) - key[castSort](b) || a.idx - b.idx);
+      const max = Math.max(1, ...rows.map((r) => Math.max(...r.per)));
+      const warn = [];
+      const table = h('table', { class: 'cast-table' },
+        h('thead', null, h('tr', null,
+          h('th', { class: 'cast-name', scope: 'col' }, TYPE_LABEL[castType]),
+          p.chapters.map((c, i) => h('th', { scope: 'col', title: `第${i + 1}話 ${c.title || ''}` }, String(i + 1))),
+          h('th', { scope: 'col', class: 'cast-total' }, '計'))),
+        h('tbody', null, rows.map((r) => {
+          const ap = r.e.appear || {};
+          const from = +ap.from || 0;
+          const until = +ap.until || 0;
+          return h('tr', null,
+            h('th', { scope: 'row', class: 'cast-name' }, h('button', { type: 'button', class: 'linkish', title: '設定を開く', onclick: () => { S.tab = r.e.type; lastTab = r.e.type; openEntry(r.e); renderTabs(); renderList(); } },
+              h('span', { class: 'color-dot', style: { background: r.e.color || 'var(--line-strong)' } }), r.e.name)),
+            r.per.map((n, i) => {
+              const ch = i + 1;
+              const after = until && ch > until && n > 0;
+              const before = from && ch < from && n > 0;
+              if (after) warn.push(`${r.e.name}：第${until}話で${ap.reason || '退場'}のはずが、第${ch}話に${n}回出てきます`);
+              if (before) warn.push(`${r.e.name}：初登場は第${from}話のはずが、第${ch}話に${n}回出てきます`);
+              const gone = until && ch > until && !n;
+              const k = n ? 0.15 + 0.85 * (n / max) : 0;
+              return h('td', {
+                class: 'cast-cell' + (after || before ? ' bad' : '') + (gone ? ' gone' : ''),
+                style: n && !(after || before) ? { background: `color-mix(in srgb, var(--accent) ${Math.round(k * 70)}%, transparent)` } : null,
+                title: `第${ch}話 ${p.chapters[i].title || ''}：${n}回` + (after ? `（第${until}話で${ap.reason || '退場'}）` : before ? `（初登場は第${from}話）` : ''),
+                tabindex: n ? 0 : null,
+                onclick: n ? () => NS.App.navigate('write', { id: p.chapters[i].id }) : null,
+                onkeydown: n ? (ev) => { if (ev.key === 'Enter') NS.App.navigate('write', { id: p.chapters[i].id }); } : null,
+              }, n ? String(n) : (gone ? '†' : ''));
+            }),
+            h('td', { class: 'cast-total' }, String(r.total)));
+        })));
+      wrap.appendChild(table);
+      // 気づいたこと：長く出てこない主要人物、一度も出てこない項目、設定との食い違い
+      const tips = [];
+      if (castType === 'character' && nCh >= 4) {
+        rows.forEach((r) => {
+          if (r.total < 3 || r.last < 0) return;
+          const until = +(r.e.appear && r.e.appear.until) || 0;
+          if (until) return;
+          const away = nCh - 1 - r.last;
+          if (away >= Math.max(3, Math.ceil(nCh * 0.3))) tips.push(`${r.e.name}：第${r.last + 1}話を最後に、${away}話出てきていません`);
+        });
+      }
+      const never = rows.filter((r) => !r.total).map((r) => r.e.name);
+      if (never.length) tips.push(`まだ本文に出てこない${TYPE_LABEL[castType]}：${never.slice(0, 8).join('・')}${never.length > 8 ? ` ほか${never.length - 8}` : ''}`);
+      if (warn.length) notes.appendChild(h('div', { class: 'cast-warn' }, h('strong', null, '設定と違う登場'), h('ul', null, warn.slice(0, 12).map((w) => h('li', null, w)))));
+      if (tips.length) notes.appendChild(h('div', { class: 'cast-tips' }, h('strong', null, '気づいたこと'), h('ul', null, tips.map((w) => h('li', null, w)))));
+    };
+    render();
+    box.append(h('div', { class: 'row wrap cast-bar' }, chips, sortSel), notes, wrap,
+      h('p', { class: 'muted small' }, '†：退場・死亡したあとの話。登場範囲は人物の「初登場」「退場・死亡」で決めます。'));
+    return box;
+  }
+
+  // ───── 設定資料集（印刷・PDF） ─────
+  const BOOK_SECTIONS = [
+    ['character', '人物'], ['place', '場所'], ['term', '用語・アイテム'], ['org', '組織'], ['creature', '生物'], ['rules', '世界観ルール'], ['timeline', '年表'],
+  ];
+  function printBook() {
+    const p = P();
+    const prefs = UI.lsGet('tsuzuri.loreBook', {}) || {};
+    const on = (k) => prefs[k] !== false;
+    const boxes = {};
+    const counts = { character: 0, place: 0, term: 0, org: 0, creature: 0 };
+    p.entries.forEach((e) => { if (counts[e.type] != null) counts[e.type]++; });
+    counts.timeline = p.timeline.length;
+    const list = h('div', { class: 'book-opts' }, BOOK_SECTIONS.map(([k, label]) => {
+      boxes[k] = h('input', { type: 'checkbox', checked: on(k) });
+      const n = counts[k];
+      return h('label', { class: 'check' }, boxes[k], label + (n != null ? `（${n}）` : ''));
+    }));
+    boxes.figures = h('input', { type: 'checkbox', checked: prefs.figures !== false });
+    UI.modal({
+      title: '設定資料集を印刷・PDF',
+      body: h('div', { class: 'stack' },
+        h('p', { class: 'small muted' }, '設定資料を、本のように読める形で印刷します。印刷画面で「PDFに保存」を選ぶとPDFになります。'),
+        list,
+        h('label', { class: 'check' }, boxes.figures, '生物の姿の図を入れる')),
+      actions: [{ label: 'キャンセル', ghost: true }, { label: '印刷する', primary: true, icon: 'printer', onClick: () => {
+        const sel = {};
+        Object.keys(boxes).forEach((k) => { sel[k] = boxes[k].checked; });
+        UI.lsSet('tsuzuri.loreBook', sel);
+        setTimeout(() => doPrintBook(sel), 80);
+      } }],
+    });
+  }
+  function bookRoot(p, sel) {
+    const root = h('div', { class: 'lore-book' });
+    const units = (p.rules.units && p.rules.units.list) || [];
+    root.appendChild(h('section', { class: 'book-cover' },
+      h('p', { class: 'book-kicker' }, '設定資料集'),
+      h('h1', null, p.title || '無題'),
+      p.synopsis ? h('p', { class: 'book-synopsis' }, p.synopsis) : null,
+      h('p', { class: 'book-date' }, UI.fmtDate(Date.now()))));
+    const kv = (rows) => h('dl', { class: 'book-kv' }, rows.filter((r) => r[1] && String(r[1]).trim()).map(([k, v]) => [h('dt', null, k), h('dd', null, String(v))]));
+    BOOK_SECTIONS.forEach(([type, label]) => {
+      if (!sel[type]) return;
+      if (TYPE_LABEL[type]) {
+        const items = p.entries.filter((e) => e.type === type);
+        if (!items.length) return;
+        const sec = h('section', { class: 'book-section' }, h('h2', null, label));
+        // 生物が2種以上なら、はじめに大きさくらべの図
+        if (type === 'creature' && sel.figures && NS.Creature && items.length >= 2) {
+          const fig = h('div', { class: 'book-figure book-lineup' });
+          try { UI.setHTML(fig, NS.Creature.lineup(items, { width: 1100, height: 560, units })); sec.appendChild(fig); } catch (err) { /* 図が描けなくても文章は出す */ }
+        }
+        items.forEach((e) => {
+          const rows = [];
+          if (e.aliases.length) rows.push(['別名', e.aliases.join('、')]);
+          (SCHEMA[type] || []).forEach((f) => {
+            if (!f.key) return;
+            let v = e.fields[f.key];
+            if (f.type === 'entry') v = entryName(p, v);
+            else if (f.type === 'select') v = v ? fieldText(f, v) : '';
+            rows.push([f.label, v]);
+          });
+          e.custom.forEach((c) => rows.push([c.k || '（項目）', c.v]));
+          e.relations.forEach((r) => {
+            const t = entryName(p, r.targetId);
+            if (t) rows.push(['→ ' + t, [r.note, r.calls ? `「${r.calls}」と呼ぶ` : ''].filter(Boolean).join('／') || '（関係あり）']);
+          });
+          if (type === 'creature') { const habs = habitatsOf(p, e); if (habs.length) rows.push(['地図のすみか', habs.map((x) => x.text).join('\n')]); }
+          if (e.appear.from || e.appear.until) rows.push(['登場', `${e.appear.from ? '第' + e.appear.from + '話から' : ''}${e.appear.until ? '　第' + e.appear.until + '話で' + (e.appear.reason || '退場') : ''}`]);
+          rows.push(['メモ', e.notes]);
+          const card = h('article', { class: 'book-entry' },
+            h('h3', null, e.name, e.reading ? h('span', { class: 'book-reading' }, e.reading) : null));
+          if (type !== 'creature' && sel.figures && e.art && NS.Creature && NS.Creature.ART_RE.test(e.art.src || '')) {
+            card.appendChild(h('img', { class: 'book-portrait' + (e.art.flip ? ' flip' : ''), src: e.art.src, alt: e.name + 'の絵' }));
+          }
+          if (type === 'creature' && sel.figures && NS.Creature) {
+            const fig = h('div', { class: 'book-figure' });
+            try { UI.setHTML(fig, NS.Creature.render(e, { width: 900, height: 520, units })); card.appendChild(fig); } catch (err) { /* 図が描けなくても文章は出す */ }
+            const notes = NS.Creature.pinsOf(e);
+            if (notes.length) card.appendChild(h('ol', { class: 'book-pins' }, notes.map((q) => h('li', null, String(q.t || '')))));
+          }
+          card.appendChild(kv(rows));
+          sec.appendChild(card);
+        });
+        root.appendChild(sec);
+      } else if (type === 'rules') {
+        const lines = [];
+        if (p.rules.world) lines.push('## 世界観', '', p.rules.world, '');
+        LoreFormat.worldLines(p).forEach((x) => lines.push(x));
+        if (p.rules.ng.length) { lines.push('## 作中で使わない言葉', ''); p.rules.ng.forEach((r) => lines.push(`- ${r.word}${r.reason ? '：' + r.reason : ''}${r.suggestion ? '（→' + r.suggestion + '）' : ''}`)); }
+        if (!lines.some((x) => x.trim())) return;
+        const sec = h('section', { class: 'book-section' }, h('h2', null, label));
+        let ul = null;
+        lines.forEach((ln) => {
+          if (/^## /.test(ln)) { ul = null; sec.appendChild(h('h3', null, ln.slice(3))); } else if (/^- /.test(ln)) {
+            if (!ul) { ul = h('ul'); sec.appendChild(ul); }
+            ul.appendChild(h('li', null, ln.slice(2)));
+          } else if (ln.trim()) { ul = null; sec.appendChild(h('p', null, ln)); }
+        });
+        root.appendChild(sec);
+      } else if (type === 'timeline') {
+        if (!p.timeline.length) return;
+        root.appendChild(h('section', { class: 'book-section' }, h('h2', null, label),
+          h('table', { class: 'book-table' }, h('tbody', null, p.timeline.map((t) => h('tr', null, h('th', null, t.when || ''), h('td', null, h('strong', null, t.title || ''), t.place && entryName(p, t.place) ? h('span', { class: 'book-reading' }, '（' + entryName(p, t.place) + '）') : null, t.desc ? h('div', null, t.desc) : null)))))));
+      }
+    });
+    return root;
+  }
+  function doPrintBook(sel) {
+    const root = bookRoot(P(), sel);
+    document.body.appendChild(root);
+    document.body.classList.add('printing-lore');
+    const done = () => {
+      document.body.classList.remove('printing-lore');
+      root.remove();
+      window.removeEventListener('afterprint', done);
+    };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => { window.print(); setTimeout(() => { if (document.body.classList.contains('printing-lore')) done(); }, 1000); }, 60);
+  }
+
+  NS.Lore = { TYPE_LABEL, TYPE_ICON, SCHEMA, newEntry, summaryList, printBook, bookRoot };
+  NS.LoreFormat = LoreFormat;
+  // 画像の取り込み（地図の「自分の素材」でも使う）
+  V.artFromBlob = artFromBlob;
+  NS.Views.lore = V;
+})(window.Tsuzuri = window.Tsuzuri || {});

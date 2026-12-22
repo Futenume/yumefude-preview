@@ -1,0 +1,10 @@
+/* 夢筆 お試し版の見た目（tools/ui.js） */
+.otameshi-badge { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 2147483000; padding: 0 12px; border-radius: 0 0 8px 8px; background: #8a4b00; color: #fff; font-size: 10px; font-weight: 700; line-height: 14px; letter-spacing: .08em; pointer-events: none; }
+.otameshi-note { margin: 0 0 14px; padding: 14px 16px; border: 2px solid #b26a00; border-radius: 12px; background: var(--surface, #fffdf8); }
+.otameshi-note h2 { margin: 0 0 6px; font-size: 17px; }
+.otameshi-note p { margin: 0 0 8px; line-height: 1.75; }
+.otameshi-warn { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.otameshi-warn .icon { flex: none; margin-top: 4px; color: #b26a00; }
+.otameshi-new span { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 4px; background: #8a4b00; color: #fff; font-size: 11.5px; font-weight: 700; line-height: 1.8; }
+.home-hero .btn[hidden] { display: none; }
+@media print { .otameshi-badge, .otameshi-note { display: none; } }

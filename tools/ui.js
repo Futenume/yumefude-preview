@@ -1,0 +1,74 @@
+/*
+ * 夢筆 お試し版 — 練習帳だけ使えるようにする・お試し版だと分かるようにする（アプリのほかのファイルのあとに読み込む）
+ *  ・新しい作品・取り込み・バックアップの読み込みは断る（お試し版で本当の作品を書いてしまい、本番で見つからない、とならないように）。
+ *    「新しい作品」のボタンは、案内の説明が指しているので出したままにし、押したら理由を知らせる。ほかの入口は一覧に出さない
+ *  ・作品の一覧の上に、ここが何か・自分の作品はどこか・今回の新しいところを書く
+ *  ・画面のいちばん上に「お試し版」の札をいつも出す（押す所はふさがない）
+ */
+(function (NS) {
+  'use strict';
+  const { UI, App, Store, Tour } = NS;
+  const { h, btn, toast } = UI;
+  const INFO = window.OTAMESHI_INFO || {};
+  const day = String(INFO.date || '').replace(/^\d+-0?(\d+)-0?(\d+)$/, '$1月$2日');
+  const SORRY = 'お試し版で使えるのは、練習帳だけです。作品は、いつもの夢筆で作ってください';
+  const refuse = async () => { toast(SORRY, 'info'); return null; };
+
+  // ───── 練習帳（と、見学ツアーが使うサンプル）のほかは、作らせない・保存させない ─────
+  const allowed = (p) => !!p && (p.practice === true || Tour.isPractice(p) || p.sample === true || /（サンプル）$/.test(p.title || ''));
+  const save = Store.saveProject;
+  Store.saveProject = function (p, ...rest) {
+    if (!allowed(p)) return Promise.reject(new Error(SORRY));
+    return save.call(this, p, ...rest);
+  };
+  Store.importProject = () => Promise.reject(new Error(SORRY));
+  App.createProject = refuse;
+  App.importBackup = refuse;
+  App.canInstall = () => false; // ホーム画面に入れるのは、本番だけ
+  if (NS.ImportDialog) {
+    const open = NS.ImportDialog.open;
+    NS.ImportDialog.open = function (opts, ...rest) { return opts && opts.mode === 'new' ? refuse() : open.call(this, opts, ...rest); };
+  }
+
+  // ───── 作品の一覧 ─────
+  const HIDE = ['サンプル作品を開く', 'バックアップから読み込む', 'テキストを取り込む', 'アプリとして入れる'];
+  const isNew = (b) => !!b && b.textContent.trim() === '新しい作品';
+  async function fresh() {
+    const ok = await UI.confirm('はじめて開いた人と同じ画面から始めます。いまの練習帳は、もう開けなくなります。いつもの夢筆の作品は変わりません。', { okLabel: 'はじめから試す' });
+    if (ok) window.OTAMESHI.fresh();
+  }
+  function note() {
+    return h('section', { class: 'otameshi-note', 'aria-label': 'お試し版について' },
+      h('h2', null, 'お試し版です'),
+      h('p', null, '新しい版を、本番に出す前にさわってみる所です。使えるのは練習帳だけです。'),
+      h('p', null, h('strong', null, 'あなたの作品は、いつもの夢筆にそのままあります。'), 'ここには出ません。ここで何を書いても、消しても、変わりません。'),
+      h('p', { class: 'otameshi-warn' }, UI.icon('alert', 16), h('span', null, 'ただし、ブラウザの設定から「このサイトのデータ」を消すことだけは、しないでください。いつもの夢筆の作品も、一緒に消えます。')),
+      INFO.label ? h('p', { class: 'otameshi-new' }, h('span', null, '今回の新しいところ'), INFO.label + (day ? `（${day}）` : '')) : null,
+      h('div', { class: 'row wrap' },
+        btn('1分で試す', { icon: 'play', primary: true, onClick: () => Tour.start(Tour.FIRST || 'basics') }),
+        btn('はじめて開いた画面から試す', { icon: 'rotate', onClick: fresh })));
+  }
+  function dress() {
+    const hero = document.querySelector('#view .home-hero');
+    if (!hero || hero.dataset.otameshi) return;
+    hero.dataset.otameshi = '1';
+    hero.querySelectorAll('button.btn').forEach((b) => { if (HIDE.includes(b.textContent.trim())) b.hidden = true; });
+    hero.parentNode.insertBefore(note(), hero);
+  }
+  function emptyText() {
+    const p = document.querySelector('#view .project-grid .empty p');
+    if (p && !p.dataset.otameshi) { p.dataset.otameshi = '1'; p.textContent = 'まだ練習帳がありません。「1分で試す」を押すと、作られます。'; }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const view = document.getElementById('view');
+    new MutationObserver(() => { dress(); emptyText(); }).observe(view, { childList: true, subtree: true });
+    // 「新しい作品」：作品名をたずねる前に断る（#view で先に受ける。案内とヒントが見ている document の合図は、そのまま届く）
+    view.addEventListener('click', (e) => {
+      if (!isNew(e.target.closest('.home-hero button'))) return;
+      e.preventDefault(); e.stopPropagation(); refuse();
+    }, true);
+    document.body.appendChild(h('div', { class: 'otameshi-badge', 'aria-hidden': 'true' }, 'お試し版'));
+  });
+  window.OTAMESHI_UI = 1; // ここまで来たら、練習帳だけになっている（guard.js が、アプリを始める前に確かめる）
+})(window.Tsuzuri);

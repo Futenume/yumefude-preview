@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>夢筆 プライバシーポリシー</title>
+<meta name="description" content="小説執筆アプリ「夢筆（ゆめふで）」が、作品や設定などのデータをどこに保存し、何をどこへ送るかの説明です。">
+<!-- 検索と共有のための情報（docs/search-console.md）。正式なアドレスは、公開中のサイトのもの -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="夢筆（ゆめふで）">
+<meta property="og:title" content="夢筆 プライバシーポリシー">
+<meta property="og:description" content="小説執筆アプリ「夢筆（ゆめふで）」が、作品や設定などのデータをどこに保存し、何をどこへ送るかの説明です。">
+<meta property="og:url" content="https://futenume.github.io/1843/privacy.html">
+<meta property="og:image" content="https://futenume.github.io/1843/icons/icon-maskable-512.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="夢筆のアイコン：紺の地に、生成り色の羽根ペンとスマートフォンと星">
+<meta property="og:locale" content="ja_JP">
+<meta name="theme-color" content="#fffdf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f1d1b" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icons/icon-small.png" type="image/png">
+<!--
+  夢筆 — プライバシーポリシー（アプリの設定 → 「データとバックアップ」から開く。オフラインでも開けるよう sw.js が保存する）
+  このページは、外のサービスに何も取りに行かない（書体も端末のものを使う）。中身を変えたら「最終更新」の日付も改める。
+  connect-src 'self' は、検査ツール（Lighthouse の SEO の検査）が、このページとして同じサイトの robots.txt を読めるようにするため。
+  スクリプトは default-src 'none' で一切動かないので、このページが自分で何かを読みに行くことはない（docs/search-console.md）。
+  書いてあることの根拠：
+   ・保存と通信の中身：js/store.js（作品の保存）、js/ai.js（AI・APIキー）、js/views/dict.js（辞書）、index.html の通信先の許可リスト
+   ・各サービスの扱い：下の各リンク先（Anthropic・ウィキメディア財団・Google Fonts・GitHub Pages の公式の説明）
+-->
+<style>
+  :root { color-scheme: light dark; --bg: #f4f1ea; --surface: #fffdf8; --ink: #2a2521; --muted: #6f665b; --line: #e4ddd0; --accent: #34528f; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #171513; --surface: #1f1d1b; --ink: #ece6dc; --muted: #a89f93; --line: #3a3631; --accent: #9db4e6; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.8; font-size: 16px;
+    font-family: "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", "Meiryo", sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 720px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 18px 8px; margin: 14px 0; }
+  h1 { font-size: 22px; margin: 8px 0 2px; }
+  h2 { font-size: 17px; margin: 0 0 6px; }
+  p, ul { margin: 0 0 12px; }
+  ul { padding-left: 1.3em; }
+  li { margin: 4px 0; }
+  a { color: var(--accent); overflow-wrap: anywhere; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .back { display: inline-block; margin: 4px 0 0; font-size: 15px; }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./index.html">← 夢筆に戻る</a>
+  <h1><ruby>夢筆<rt>ゆめふで</rt></ruby> プライバシーポリシー</h1>
+  <p class="muted">最終更新：2026年12月20日</p>
+
+  <section class="card">
+    <h2>まとめ</h2>
+    <ul>
+      <li>書いた作品や設定は、使っている端末のブラウザの中にだけ保存します。</li>
+      <li>夢筆の作者（運営者）は、あなたの作品や個人情報を受け取りません。夢筆には、アカウントを作るサーバーも、データを受け取るサーバーもありません（メールアドレスとパスワードのログインは、この端末の中だけのものです）。</li>
+      <li>広告・解析ツール・クッキーは使っていません。</li>
+      <li>インターネットへ送るのは、あなたが使った機能に必要なものだけです（下の「外へ送るもの」）。</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>端末に保存するもの</h2>
+    <ul>
+      <li><strong>作品</strong>（本文・設定資料・地図・アイデア・ごみ箱など）：ブラウザの保存領域（IndexedDB）に保存します。アプリのロックをかけているときは、パスワード（メールアドレスでログインするようにしたときは、メールアドレスとパスワード）から作った鍵で暗号化して保存します。</li>
+      <li><strong>ログインのメールアドレス</strong>（メールアドレスでログインするようにしたときだけ）：メールアドレスはどこにも送りません。そのままの形では保存せず、思い出すための一部（例：t•••@g•••.com）だけを、ロックの情報と一緒にこの端末に保存します。メールアドレスとパスワードは、作品を暗号化する鍵を作る材料にだけ使います。</li>
+      <li><strong>設定など</strong>（表示の設定・バックアップの記録・使い方の進み具合など）：ブラウザの保存領域（localStorage）に保存します。</li>
+      <li><strong>AI の APIキー</strong>（入れたときだけ）：この端末のブラウザに保存します。タブを閉じるまでだけ覚える方法や、アプリのロックで暗号化する方法も選べます。</li>
+      <li><strong>自分で選んだときだけ</strong>：書き出したファイル（バックアップなど）と、自動バックアップに選んだフォルダ。これらは、あなたの端末やクラウドの中で、あなたが管理します。</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>外へ送るもの（その機能を使ったときだけ）</h2>
+    <ul>
+      <li><strong>AI の機能</strong>（AI の添削・採点など）：あなたが入れた Anthropic の APIキーを使い、その機能に必要な本文や設定資料を、端末から Anthropic へ直接送ります。料金と扱いは、あなたの Anthropic のアカウントのものになります。Anthropic は、API で送られた内容を、標準では学習に使わず、30日以内に消すとしています（例外があります）。
+        <br><a href="https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training" target="_blank" rel="noopener noreferrer">学習に使うか（Anthropic）</a>・<a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data" target="_blank" rel="noopener noreferrer">保存する期間（Anthropic）</a></li>
+      <li><strong>辞書</strong>：調べた言葉だけを、Wikipedia とウィクショナリー（ウィキメディア財団）へ送ります。ウィキメディア財団には IP アドレスが届きます。
+        <br><a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy" target="_blank" rel="noopener noreferrer">ウィキメディア財団のプライバシーポリシー</a></li>
+      <li><strong>文字の形（フォント）</strong>：アプリの画面の書体を Google Fonts から読み込みます。文章は送りません。Google には IP アドレスやブラウザの種類などが届きますが、Google は、それを利用者のプロファイル作りや広告に使わず、クッキーも使わないとしています。
+        <br><a href="https://developers.google.com/fonts/faq/privacy" target="_blank" rel="noopener noreferrer">Google Fonts のプライバシーの説明</a></li>
+      <li><strong>アプリ本体</strong>：GitHub Pages（GitHub, Inc.）から配っています。アプリを開いたときや新しい版を確かめるとき、GitHub には IP アドレスが届き、安全のために記録されます。
+        <br><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages" target="_blank" rel="noopener noreferrer">GitHub Pages について（GitHub）</a></li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>データを消すには</h2>
+    <ul>
+      <li>作品は、作品の一覧から消せます。消した作品は、ごみ箱に30日入ったあとで消えます（ごみ箱から、すぐに消すこともできます）。</li>
+      <li>すべてを消すには、ブラウザの設定で、このサイトのデータを消します。消したデータは戻せないので、先にバックアップを書き出してください。</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>このポリシーを変えるとき</h2>
+    <p>このページを書き換え、上の「最終更新」の日付を改めます。</p>
+  </section>
+
+  <section class="card">
+    <h2>問い合わせ</h2>
+    <p>夢筆のリポジトリ（GitHub）の Issues で受け付けます。誰でも読める場所なので、個人情報は書かないでください。
+      <br><a href="https://github.com/Futenume/1843/issues" target="_blank" rel="noopener noreferrer">https://github.com/Futenume/1843/issues</a></p>
+  </section>
+
+  <a class="back" href="./index.html">← 夢筆に戻る</a>
+</main>
+</body>
+</html>
