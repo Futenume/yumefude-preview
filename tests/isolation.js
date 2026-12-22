@@ -79,6 +79,25 @@ async function main(browser, base, dev, name) {
     await same('年表のボタンを押して、書き直した');
   }
 
+  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('backup'))) {
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: 'バックアップを書き出してみる' }).click();
+    const plain = pv.getByRole('button', { name: 'かけずに書き出す' }); await plain.waitFor();
+    const ask = await pv.locator('.modal').last().textContent();
+    const [dl] = await Promise.all([pv.waitForEvent('download'), plain.click()]);
+    await pv.locator('.modal', { hasText: 'バックアップを書き出しました' }).waitFor();
+    const done = await pv.locator('.modal').last().textContent();
+    const file = JSON.parse(require('fs').readFileSync(await dl.path(), 'utf8'));
+    assert(/夢筆からは、どこにも送りません/.test(ask) && /送った先：なし/.test(done) && /見つけ方/.test(done) && /練習帳/.test(file.project.title), '「バックアップを書き出してみる」で、練習帳だけを書き出し、入った所と見つけ方が出る（' + file.project.title + '）');
+    await pv.keyboard.press('Escape');
+    await same('練習帳のバックアップを書き出した');
+  }
+  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('aikey'))) {
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: 'AI のキーの注意書きを見る' }).click();
+    await pv.waitForSelector('.modal .key-care');
+    assert(/人に見せないでください/.test(await pv.locator('.modal .key-care').textContent()), '「AI のキーの注意書きを見る」で、設定の「AI」が開く');
+    await pv.keyboard.press('Escape');
+  }
+
   // ── 作れるのは練習帳だけ
   const refused = await pv.evaluate(async () => {
     const T = Tsuzuri; const r = {}; const n0 = (await T.Store.listProjects()).length;

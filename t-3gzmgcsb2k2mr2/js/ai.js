@@ -251,6 +251,16 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return { Anthropic, client: new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true }) };
   }
 
+  /** エラーの細かい種類（無ければ空）。SDK は errorCode に入れてくれる。無いときは、返ってきた中身から読む */
+  function errorCode(e) {
+    const d = e && e.error && e.error.error && e.error.error.details;
+    return String((e && e.errorCode) || (d && d.error_code) || '');
+  }
+  /** 「また使えるようになる日」が文に入っていれば、それを言う（入っていなければ何も言わない） */
+  function resumeAt(e) {
+    const m = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec((e && e.message) || '');
+    return m ? `${+m[1]}年${+m[2]}月${+m[3]}日ごろに、また使えるようになります。` : '';
+  }
   function friendlyError(e, Anthropic) {
     if (!e) return '不明なエラー';
     if (Anthropic) {
@@ -258,6 +268,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (e instanceof Anthropic.AuthenticationError) return 'APIキーが正しくありません。設定を確認してください';
       if (e instanceof Anthropic.PermissionDeniedError) return 'このAPIキーではこのモデルを使えません';
       if (e instanceof Anthropic.NotFoundError) return 'モデルが見つかりません。設定でモデルを選び直してください';
+      // 今月使える金額の上限に達したとき。混み合っているときと違い、待ってもしばらくは使えないので、言い方を分ける
+      //  ・Anthropic の側の枠：429 で、error.details.error_code が enforced_spend_limit_reached（Claude Platform Docs「Errors」「Rate limits」）
+      //  ・自分で決めた上限（Claude Console の Spend limits）：400 で、文が「You have reached your specified (workspace) API usage limits」で始まる（同「Rate limits」）
+      if (errorCode(e) === 'enforced_spend_limit_reached') return '今月使える金額の上限に達しました（Anthropic が決めている枠です）。' + resumeAt(e) + '使っている金額は、Claude Console で確かめられます';
+      if (e instanceof Anthropic.BadRequestError && /reached your specified (?:workspace )?API usage limits/i.test(e.message || '')) return 'Claude Console で決めた、今月の上限に達しました。' + resumeAt(e) + '続けて使うときは、Claude Console の「Spend limits」で上限を変えてください';
       if (e instanceof Anthropic.RateLimitError) return '利用上限に達したか混み合っています。少し待ってからやり直してください';
       if (e instanceof Anthropic.BadRequestError) return 'リクエストが受け付けられませんでした：' + (e.message || '');
       if (e instanceof Anthropic.InternalServerError) return 'AIサーバーでエラーが起きました。少し待ってからやり直してください';
@@ -894,24 +909,37 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       MODELS.map(([v, l]) => h('option', { value: v, selected: st.aiModel === v }, l)));
     const effort = h('select', { class: 'input', onchange: (e) => { st.aiEffort = e.target.value; changed(); } },
       [['low', '速さ優先'], ['medium', '標準'], ['high', '丁寧']].map(([v, l]) => h('option', { value: v, selected: (st.aiEffort || 'medium') === v }, l)));
+    const SPEND_URL = 'https://platform.claude.com/spending/spend-limits';
+    const KEYS_URL = 'https://platform.claude.com/settings/keys';
     const testOut = h('span', { class: 'small muted' });
     const link = (href, label) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label);
+    // いちばん大事な注意（本人の要望：2026-12-22）。キーを入れる欄の前に置き、入れる前は開いておく。入れたあとは、題だけを残してたたむ。
+    // 画面を開いたときは、キーの欄ではなくここへ移る（autofocus）：先に欄へ移ると、スマホでは注意が画面の上へ隠れ、キーボードも出てしまうため
+    // 根拠：Anthropic「API Key Best Practices」（人と分け合わない・上限を決める・漏れたらすぐ消す）、Claude Platform Docs「Rate limits」の Spend limits（上限を決める場所）
+    const care = () => h('details', { class: 'key-care', open: !hasKey() || replacing },
+      h('summary', { class: 'key-care-title', autofocus: true }, icon('alert', 18), h('strong', null, 'APIキーは、人に見せないでください')),
+      h('ol', null,
+        h('li', null, 'キーを知っている人は、だれでも AI を使えます。料金は、キーの持ち主（あなた）にかかります。人に送ったり、画面の写真に写したりしないでください。夢筆の作者が、キーを聞くこともありません。'),
+        h('li', null, '1か月に使える金額の上限を、先に決めておいてください。上限に達すると AI が止まるので、使いすぎを防げます。決めるには、Claude Console の ', link(SPEND_URL, '「Spend limits」'), ' を開き、「Monthly spend limit」（1か月の上限）の「Set limit」を押して、金額を入れます（決めてあるときは「Adjust limit」と出ます）。'),
+        h('li', null, 'キーを人に知られたかもしれないときは、Claude Console の ', link(KEYS_URL, '「API keys」'), ' で、そのキーをすぐに消してください（消したキーは使えなくなります）。')));
     const tips = h('details', { class: 'small ai-key-tips' },
-      h('summary', null, 'APIキーを安全に使うために'),
+      h('summary', null, 'APIキーを、もっと安全に使うために'),
       h('ol', null,
         h('li', null, 'この夢筆専用のキーを作り、ほかのアプリと使い回さない（Claude Console の「API keys」で作れます。作るときに有効期限も選べます）。'),
-        h('li', null, 'Console で「ワークスペース」を作り、月の利用上限（Monthly limit）を決めて、そのワークスペースでキーを作る（もしキーが漏れても、使われる額に上限がかかります）。'),
-        h('li', null, '端末をなくした・キーが漏れたかもしれないときは、Console でそのキーを削除する（すぐに使えなくなります）。'),
+        h('li', null, 'ほかの用事でも Claude のAPIを使うなら、Console で夢筆用の「ワークスペース」を作り、そこにも月の上限（Monthly limit）を決めて、そのワークスペースでキーを作る（夢筆の分だけの上限になります。はじめからある「Default」のワークスペースには、上限を付けられません）。'),
+        h('li', null, 'クレジットの自動追加（Auto-reload）を使うときは、その上限も決めておく。'),
         h('li', null, '共用の端末では「このタブを閉じるまで」を選ぶか、使い終わったら消す。'),
         h('li', null, '管理用のキー（Admin key：sk-ant-admin…）や、ログイン情報は入れない（夢筆も受け付けません）。')),
       h('p', null, '参考：', link('https://support.claude.com/ja/articles/9767949', 'APIキーのベストプラクティス（Anthropic）'), '・',
         link('https://support.claude.com/ja/articles/9796807', 'ワークスペースと利用上限（Anthropic）'), '・',
-        link('https://platform.claude.com/settings/keys', 'Claude Console の API keys')));
+        link('https://platform.claude.com/docs/en/api/rate-limits', '利用上限の説明（英語・Anthropic）'), '・',
+        link(KEYS_URL, 'Claude Console の API keys')));
 
     function render() {
       clear(box);
       box.append(
         h('p', { class: 'small muted' }, 'Anthropic の Claude を使ってAI添削・設定チェック・相談を行います。APIキーは Claude Console（platform.claude.com）で作れます。キーは作品のバックアップに入らず、Anthropic（api.anthropic.com）以外には送られません。'),
+        care(),
         hasKey() && !replacing ? statusBox() : entryBox(),
         tips,
         h('div', { class: 'grid-2' }, UI.field('モデル', model), UI.field('考える深さ', effort)),

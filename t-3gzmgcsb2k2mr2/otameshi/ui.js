@@ -66,6 +66,12 @@
       if (NS.Tips) NS.Tips.hide();
       if (empty) toast('練習帳に、例の年表を入れました。自由に書き直せます', 'info');
     }],
+    backup: ['練習帳のバックアップを書き出してみる', 'download', async () => {
+      const p = await Tour.openPractice('write'); if (!p) return;
+      if (NS.Tips) NS.Tips.hide();
+      App.exportBackup(); // 書き出す前の画面 → ファイルができる → 入った所と見つけ方の画面
+    }],
+    aikey: ['AI のキーの注意書きを見る', 'alert', () => App.openSettings('ai')],
   };
   function note() {
     const news = String(INFO.label || '').split('|').map((x) => x.trim()).filter(Boolean);

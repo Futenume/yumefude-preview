@@ -419,6 +419,14 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // ───── バックアップの書き出し（パスワードをかけられる） ─────
   // クラウド（Google ドライブ・iCloud など）やメールに置くバックアップは、パスワードで暗号化できる（js/secure.js：PBKDF2＋AES-GCM）。
   // パスワードはどこにも保存しない。読み込むときに聞く。
+  // 「どこに入るか・どこへも送らないこと・見つけ方」の文は js/backupguide.js
+  const BG = () => NS.BackupGuide;
+  /** 書き出したことを知らせる：入った所と、見つけ方の画面（部品が無いときは、短い知らせ） */
+  function backupDone(filename, count, locked) {
+    if (BG()) BG().done({ filename, count, locked });
+    else toast('バックアップを書き出しました');
+    return true;
+  }
   function askBackupLock(count) {
     const S = NS.Secure;
     if (!S || !S.supported()) return Promise.resolve('plain');
@@ -429,8 +437,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       modal({
         title: 'バックアップを書き出す',
         body: h('div', { class: 'stack-sm' },
-          h('p', null, (count > 1 ? `${count}作品` : '作品') + 'のバックアップ（.tsuzuri.json）を書き出します。'),
-          h('p', { class: 'small muted' }, 'クラウド（Google ドライブ・iCloud など）やメールに置くなら、パスワードをかけるのがおすすめです。中身が暗号化され、パスワードを知らない人には読めなくなります。'),
+          h('p', null, (count > 1 ? `${count}作品` : '作品') + 'の写しを、1つのファイル（.tsuzuri.json）にします。'),
+          BG() ? h('p', { class: 'bk-line' }, icon('shield', 18), h('span', null, BG().place(BG().device()) + 'に入るだけです。', h('strong', null, '夢筆からは、どこにも送りません。'))) : null,
+          h('p', { class: 'small' }, 'パスワードをかけると、中身が暗号化され、パスワードを知らない人には読めなくなります。おすすめです。クラウド（Google ドライブ・iCloud など）やメールに置くときは、かけてください。'),
           h('p', { class: 'small warn-text' }, 'パスワードを忘れると、そのバックアップは誰にも（このアプリにも）開けません。パスワードを覚えるアプリなどに控えてください。')),
         onClose: () => { if (!done) resolve(null); },
         actions: [
@@ -445,7 +454,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const mode = await askBackupLock(count || 1);
     if (!mode) return false;
     const json = JSON.stringify(payload, null, 1);
-    if (mode === 'plain') { UI.download(filename, json, 'application/json'); return true; }
+    if (mode === 'plain') { UI.download(filename, json, 'application/json'); return backupDone(filename, count || 1, false); }
     const S = NS.Secure;
     const pw = await S.askNewPassword({
       title: 'バックアップにかけるパスワード',
@@ -456,14 +465,14 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     });
     if (!pw) return false;
     const box = await S.seal(json, pw, 'backup');
-    UI.download(filename.replace(/\.tsuzuri\.json$/, '') + '_パスワード付き.tsuzuri.json', JSON.stringify({ app: 'tsuzuri', version: 1, encrypted: box }), 'application/json');
-    return true;
+    const name = filename.replace(/\.tsuzuri\.json$/, '') + '_パスワード付き.tsuzuri.json';
+    UI.download(name, JSON.stringify({ app: 'tsuzuri', version: 1, encrypted: box }), 'application/json');
+    return backupDone(name, count || 1, true);
   };
   App.exportBackup = async function () {
     const p = App.project;
     if (!await App.writeBackup(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, project: p })) return;
     App.markBackup([p.id]);
-    toast('バックアップを書き出しました');
   };
 
   /** アプリのロックをかけた・やめたとき（js/lock.js から）：ロックのボタンを出し入れする */
@@ -687,9 +696,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
             h('li', null, '読み込んだバックアップは、中身を確かめてから使います。ほかのサイトに埋め込まれて開かれたときは、作品を開きません。')));
       },
       data: () => {
-        const info = h('p', { class: 'muted small' },
-          '作品データはこの端末のブラウザ内（' + ({ idb: 'IndexedDB', ls: 'localStorage', mem: 'メモリのみ・再読み込みで消えます' }[Store.mode]) +
-          '）に保存されます。ブラウザのデータ消去で消えるため、定期的にバックアップを書き出してください。' +
+        const info = h('p', { class: 'small' },
+          '作品は、この端末のブラウザの中（' + ({ idb: 'IndexedDB', ls: 'localStorage', mem: 'メモリのみ・再読み込みで消えます' }[Store.mode]) +
+          '）に保存しています。端末をなくしたり、ブラウザのデータを消したりすると、作品も消えます。ときどき、バックアップを書き出してください。バックアップは、作品の写しを1つのファイルにしたものです。' +
           (Store.mode === 'idb' ? (Store.persisted ? '（ブラウザに「消さないで」と頼んであります）' : '（このブラウザでは、容量が少なくなると消される場合があります）') : ''));
         const appInfo = App.standalone() ? 'アプリとして開いています。オフラインでも使えます。'
           : App.canInstall() ? 'このブラウザでは、アプリとして入れられます（ホーム画面やデスクトップから開け、オフラインでも使えます）。'
@@ -716,10 +725,16 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
                 h('span', { class: 'muted small' }, 'クラウドと同期しているフォルダでも、中身を読まれないように暗号化します。これまでに書き出したファイルはそのままです（日ごとの版は14日で消えます）。'))) : null]);
         };
         renderAB();
-        return h('div', { class: 'stack' }, info,
-          h('div', { class: 'row wrap' },
-            btn('すべての作品をバックアップ', { icon: 'save', onClick: App.exportAll }),
-            btn('バックアップから読み込む', { icon: 'upload', onClick: App.importBackup })),
+        const guide = BG() ? BG().section() : null;
+        return h('div', { class: 'stack' },
+          h('div', { class: 'stack-sm bk-section' },
+            h('h3', { class: 'form-section' }, 'バックアップ'),
+            info,
+            guide && guide.where,
+            h('div', { class: 'row wrap' },
+              btn('すべての作品をバックアップ', { icon: 'save', primary: true, onClick: App.exportAll }),
+              btn('バックアップから読み込む', { icon: 'upload', onClick: App.importBackup })),
+            guide && guide.more),
           abBox,
           h('h3', { class: 'form-section' }, 'アプリとして使う'),
           h('p', { class: 'muted small' }, appInfo),
@@ -746,7 +761,6 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     }
     if (!await App.writeBackup('yumefude_all_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, projects }, projects.length)) return;
     App.markBackup(projects.map((x) => x.id));
-    toast(projects.length + '作品をまとめてバックアップしました');
     if (App.route === 'home') render('home', {});
   };
 
@@ -867,7 +881,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           h('span', null, due.length === 1
             ? `「${due[0].title}」は${d.days == null ? 'まだ一度もバックアップしていません' : `最後のバックアップから${d.days}日たっています`}。ブラウザのデータが消えると作品も消えるので、書き出しておきましょう。`
             : `${due.length}つの作品が、しばらくバックアップされていません。ブラウザのデータが消えると作品も消えるので、書き出しておきましょう。`),
-          btn('すべての作品をバックアップ', { icon: 'save', small: true, primary: true, onClick: App.exportAll })));
+          btn('すべての作品をバックアップ', { icon: 'save', small: true, primary: true, onClick: App.exportAll }),
+          BG() ? btn('くわしく', { small: true, ghost: true, title: 'バックアップがどこに入るか・見つけ方・戻し方', onClick: () => BG().open() }) : null));
       }
       if (!list.length) {
         listEl.appendChild(h('div', { class: 'empty' }, h('p', null, 'まだ作品がありません。「新しい作品」か「サンプル作品を開く」から始めましょう。')));
