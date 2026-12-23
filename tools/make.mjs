@@ -1,6 +1,7 @@
 // 本番の夢筆（Futenume/1843）の写しから、お試し版を組み立てる。依存パッケージなし。
-//   node tools/make.mjs --src <夢筆のフォルダ> --out <お試し版を置くフォルダ> --label "今回の新しいところ" [--date 2026-12-22] [--try feedback]
-//   --label は「|」で区切ると、箇条書きになる。--try は、新しいところへすぐ行けるボタン（ui.js の TRY の名前を「,」で区切る）
+//   node tools/make.mjs --src <夢筆のフォルダ> --out <お試し版を置くフォルダ> --label "ほかに変わったこと" [--date 2026-12-22] [--show people,gift] [--try feedback]
+//   --show は、動かして見せる話（chapters.js の key を「,」で区切る）。--label は、そのほかに変わったこと（「|」で区切ると、箇条書きになる）。
+//   --try は、すぐ行けるボタン（ui.js の TRY の名前を「,」で区切る）
 //
 // すること
 //  ・アプリが使うファイル（本番の sw.js の一覧）だけを写す。manifest と sw.js は置かない（入れるアプリと、裏の更新は本番だけ）
@@ -21,6 +22,7 @@ const out = resolve(arg('out', ''));
 const label = arg('label', '');
 const date = arg('date', '');
 const tries = arg('try', '').split(',').filter(Boolean);
+const shows = arg('show', '').split(',').filter(Boolean);
 if (!arg('out')) throw new Error('--out を付けてください');
 if (out === src || src.startsWith(out + '/')) throw new Error('--out が、写しの元と重なっています');
 // 作り直すとき：前に自分で作ったフォルダ（otameshi/guard.js がある）だけを入れ替える
@@ -50,11 +52,11 @@ for (const f of Object.keys(list)) {
   copyFileSync(join(src, f), join(out, f));
   v[f] = hash(readFileSync(join(src, f)));
 }
-for (const f of ['guard.js', 'fresh.js', 'ui.js', 'ui.css']) { const t = readFileSync(join(here, f)); put('otameshi/' + f, t); v['otameshi/' + f] = hash(t); }
+for (const f of ['guard.js', 'fresh.js', 'show.js', 'chapters.js', 'ui.js', 'ui.css']) { const t = readFileSync(join(here, f)); put('otameshi/' + f, t); v['otameshi/' + f] = hash(t); }
 // build … 置いたもの全部の印。index.html の中（meta）と、info.js の両方に書く。開いているページの印と、置いてある info.js の印が
 // 違えば、新しい版がある（fresh.js）。印を index.html に書くのは、前の index.html だけがブラウザに残っていることがあるため
-const build = hash(JSON.stringify([v, html, label, date, tries]));
-const info = `window.OTAMESHI_INFO = Object.freeze(${JSON.stringify({ label, date, tries, build, version: /id: '([0-9a-f]+)'/.exec(readFileSync(join(src, 'js/version.js'), 'utf8'))[1] })});\n`;
+const build = hash(JSON.stringify([v, html, label, date, tries, shows]));
+const info = `window.OTAMESHI_INFO = Object.freeze(${JSON.stringify({ label, date, tries, shows, build, version: /id: '([0-9a-f]+)'/.exec(readFileSync(join(src, 'js/version.js'), 'utf8'))[1] })});\n`;
 put('otameshi/info.js', info); v['otameshi/info.js'] = hash(info);
 
 // index.html
@@ -69,7 +71,7 @@ html = once(html, /(<meta http-equiv="Content-Security-Policy"[^>]*>\n)/, (m) =>
 html = html.replace(/<script src="(js\/[^"]+)"><\/script>/g, (m, f) => `<script src="${f}?v=${v[f]}"></script>`);
 html = html.replace(/<link rel="stylesheet" href="(css\/[^"]+)">/g, (m, f) => `<link rel="stylesheet" href="${f}?v=${v[f]}">`);
 html = once(html, /<\/head>/, `<link rel="stylesheet" href="otameshi/ui.css?v=${v['otameshi/ui.css']}">\n</head>`, 'head の終わり');
-html = once(html, /<\/body>/, `<script src="otameshi/ui.js?v=${v['otameshi/ui.js']}"></script>\n</body>`, 'body の終わり');
+html = once(html, /<\/body>/, `${['show.js', 'chapters.js', 'ui.js'].map((f) => `<script src="otameshi/${f}?v=${v['otameshi/' + f]}"></script>\n`).join('')}</body>`, 'body の終わり');
 if (scripts.some((f) => !v[f]) || styles.some((f) => !v[f])) throw new Error('写していない js・css があります');
 if (html.indexOf('otameshi/guard.js') > html.search(/<script src="js\//)) throw new Error('guard.js が、アプリより先に入っていません');
 if (/futenume\.github\.io/.test(html)) throw new Error('index.html に、本番のアドレスが残っています');

@@ -1,0 +1,113 @@
+/*
+ * 夢筆 お試し版 — 動かして見せる話（章）の中身。動かし方は show.js、例を開く所は ui.js
+ *
+ *  1つの話：{ key, name（短い名前）, title, what（一覧に出す説明）, icon, own（自分でさわるボタンの名前。ui.js の TRY）, open, close, steps }
+ *  1つの場面：{ say 説明, at 見せる所, act 'tap'（押す）か、動かし方, then 押したあとに変わった所, ok うまく動いたか（テスト用）, wait 見せておく時間, slow 見せる所が出るまで待つ時間, below 下にあけておく高さ（下にメニューが開くボタン） }
+ *
+ *  ・説明は、3行に収まる長さ（56字まで）。場面は6つまで（長い案内は、さいごまで見てもらえないため）
+ *  ・場面は、どの端末（スマホの縦・横、パソコン）でも同じように動くこと
+ */
+window.OTAMESHI_CHAPTERS = function (ex) {
+  'use strict';
+  const NS = window.Tsuzuri; const { q, spot } = window.OTAMESHI_SHOW;
+  const all = (sel) => [...document.querySelectorAll('#view ' + sel)];
+  const by = (sel, word) => all(sel).find((e) => e.textContent.replace(/^＋/, '').trim().startsWith(word)) || null;
+
+  // ───── 人物 ─────
+  const cell = (key) => all(`.field-cell[data-field="${key}"]`)[0] || null;
+  const chip = (key, word) => by(`.field-cell[data-field="${key}"] .pick-chip`, word);
+  const written = (key) => { const el = cell(key); const box = el && el.querySelector('input'); return box ? box.value : ''; };
+  const gift = (word) => all('.gift').find((e) => { const n = e.querySelector('.gift-name'); return n && n.textContent === word; }) || null;
+
+  // ───── 地図 ─────
+  /** 地図の中の位置を、画面の位置に直す（置いてある2つの素材の、画面の位置から計算する） */
+  function onMap() {
+    const V = NS.Views.map; const m = V.current(); const s = (m && m.stamps) || []; if (s.length < 2) return null;
+    const a = s[0]; const b = s.reduce((x, y) => (Math.abs(y.x - a.x) > Math.abs(x.x - a.x) ? y : x), s[1]);
+    const [A, B] = [a, b].map((x) => V.stampRect(x.id)); const z = (B.cx - A.cx) / (b.x - a.x);
+    return ([x, y]) => [A.cx + (x - a.x) * z, A.cy + (y - a.y) * z];
+  }
+  // 例の地図（seed 11）の、東の半島の海岸をなぞる点（地図の中の位置）。海岸を一回りして、付け根で閉じる
+  const COAST = [[876, 170], [862, 184], [851, 202], [838, 220], [822, 238], [806, 252], [798, 266], [812, 276], [838, 282], [866, 286], [894, 284], [918, 278], [934, 264], [936, 244], [932, 224], [922, 208], [906, 196], [890, 186], [880, 176], [876, 170]];
+  /** 点と点の間を、細かく分ける（指でなめらかになぞるように） */
+  const fine = (pts) => pts.flatMap((p, i) => (i ? [1, 2, 3].map((k) => [0, 1].map((d) => pts[i - 1][d] + (p[d] - pts[i - 1][d]) * k / 3)) : [p]));
+  const peninsula = () => {
+    const to = onMap(); if (!to || !q('.map-canvas') || q('.map-progress')) return null; // 地図を描き終わってから
+    return spot(() => { const p = COAST.map(to); const [xs, ys] = [0, 1].map((d) => p.map((v) => v[d])); const [left, top, right, bottom] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; return { left, top, right, bottom, width: right - left, height: bottom - top }; });
+  };
+  const LAND = 'ミナト共和国';
+
+  // ───── 年表 ─────
+  const ball = (word) => all('.tlb-card').find((b) => (b.title || '').includes(word)) || null;
+  const size = (word) => all('.tlb-zoom').find((b) => b.textContent.trim() === word) || null;
+  const lit = (word) => { const b = size(word); return !!b && b.getAttribute('aria-pressed') === 'true'; };
+  const opened = (b) => !!b && b.getAttribute('aria-expanded') === 'true';
+  const cards = () => all('.tlb-cards .tlb-panel');
+  const kinds = () => document.querySelector('.tl-kind-menu');
+  /** 年表の見えている所の、まん中にいちばん近いもの */
+  const middle = (list) => { const wrap = list[0] && list[0].closest('.tlb'); if (!wrap) return null; const w = wrap.getBoundingClientRect(); const far = (b) => { const r = b.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - w.left - w.width / 2); }; return list.reduce((a, b) => (far(b) < far(a) ? b : a)); };
+
+  return [
+    {
+      key: 'people', name: '人物の新しい欄', title: '人物：種族・平均寿命・国籍の欄', icon: 'users', own: 'people',
+      what: '種族・平均寿命・人種・民族・国籍を書けるようになりました。言葉の意味も、その場で読めます。',
+      open: () => ex.people('ex-sylph', '種族・民族・国籍'), close: () => ex.seal('people'),
+      steps: [
+        { say: 'エルフのシルフィです。種族は、下の札を押すだけで入ります。「ドワーフ」を押してみます。', at: () => chip('race', 'ドワーフ'), act: 'tap', then: () => cell('race'), ok: () => written('race') === 'ドワーフ' },
+        { say: '「ドワーフ」に変わりました。もとの「エルフ」に戻します。', at: () => chip('race', 'エルフ'), act: 'tap', ok: () => written('race') === 'エルフ' },
+        { say: '平均寿命を書くと、いまの年齢が、人間なら何歳くらいかが下に出ます。', at: () => cell('lifespan'), ok: () => /人間なら/.test(cell('lifespan').textContent) },
+        { say: '種族・人種・民族・国籍のちがいは、ここを押すと読めます。', at: () => all('.word-help > summary')[0], act: 'tap', then: () => all('.word-list')[0], wait: 3200, ok: () => all('.word-help')[0].open },
+        { say: '国籍は、地図にある国が札になっています。「ガラン帝国」を押すと、2つめの国籍になります。', at: () => chip('nation', 'ガラン帝国'), act: 'tap', then: () => cell('nation'), ok: () => /エルミナ王国.*ガラン帝国/.test(written('nation')) },
+      ],
+    },
+    {
+      key: 'nation', name: '地図で国を足す', title: '地図で国を足して、そのまま国籍に', icon: 'map', own: 'people',
+      what: '人物の欄から地図へ行き、国を囲んで名前を付けると、そのまま国籍に入ります。',
+      open: () => ex.people('ex-mio', '種族・民族・国籍'), close: () => ex.seal('people'),
+      steps: [
+        { say: 'ミオの国籍は、まだ空です。「地図で国を足す」を押すと、地図が開きます。', at: () => by('.field-cell[data-field="nation"] .btn', '地図で国を足す'), act: 'tap', wait: 1500, ok: () => NS.App.route === 'map' },
+        { say: '国にしたい所を、指でぐるっと囲みます。ここでは、東の半島を囲みます。', at: peninsula, slow: 30000, more: 3500, act: (s, a) => a.trace(q('.map-canvas'), fine(COAST).map(onMap())), wait: 1500, ok: () => !!q('.area-new input') },
+        { say: `囲むと、名前を書く欄が出ます。「${LAND}」と書いてみます。`, at: () => q('.area-new input'), more: 800, act: (el, a) => a.type(el, LAND), ok: () => q('.area-new input').value === LAND },
+        { say: 'このボタンを押すと、国籍に入って、人物の画面に戻ります。', at: () => q('.area-new .btn-primary'), act: 'tap', then: () => cell('nation'), wait: 1500, ok: () => written('nation') === LAND },
+        { say: 'ミオの国籍に入りました。ほかの人物も、この国を札で選べるようになっています。', at: () => cell('nation'), ok: () => !!chip('nation', LAND) },
+      ],
+    },
+    {
+      key: 'gift', name: 'ギフトの欄', title: '人物：ギフト（特別な力）の欄', icon: 'star', own: 'gift',
+      what: '鑑定・言語理解のような力を、1つずつの札に書けます。よくある例から足すこともできます。',
+      open: () => ex.people('ex-ren', 'ギフト・特別な力'), close: () => ex.seal('people'),
+      steps: [
+        { say: '主人公レンの、特別な力です。「鑑定」の札を押すと、中身が開きます。', at: () => gift('鑑定').querySelector('summary'), act: 'tap', ok: () => gift('鑑定').open },
+        { say: 'できること・だれからもらったか・使う条件・代償を、分けて書けます。', at: () => gift('鑑定'), wait: 1500 },
+        { say: 'よくある力は、下の例から足せます。「アイテムボックス」を押してみます。', at: () => by('.gift-sugg .chip', 'アイテムボックス'), act: 'tap', then: () => gift('アイテムボックス'), ok: () => gift('アイテムボックス').open },
+        { say: '名前と、できることが入りました。あとは、物語に合わせて書き直すだけです。', at: () => gift('アイテムボックス').querySelector('.gift-body') },
+      ],
+    },
+    {
+      key: 'dots', name: '年表の丸と種類', title: '年表：丸を押すと内容が出る', icon: 'rows', own: 'timeline',
+      what: '丸には文字を書かず、押すと内容が出ます。「重要」「些細な事」などの種類で、丸の色と形が変わります。',
+      open: () => ex.timeline(), close: () => ex.seal('timeline'),
+      steps: [
+        { say: '内容は、丸を押したときだけ出ます。赤い星の丸を押してみます。', at: () => ball('交通事故にあう'), act: 'tap', then: cards, ok: () => opened(ball('交通事故にあう')) },
+        { say: '内容は、出したままになります。別の丸も押すと、いっしょに見られます。', at: () => ball('写本師の家に'), act: 'tap', then: cards, ok: () => opened(ball('交通事故にあう')) && opened(ball('写本師の家に')) },
+        { say: '同じ丸をもう一度押すと、しまえます。', at: () => ball('交通事故にあう'), act: 'tap', ok: () => !opened(ball('交通事故にあう')) },
+        { say: '丸の色と形は、出来事の「種類」です。見分け方は、ここに出ています。', at: () => all('.tlb-keys')[0] },
+        { say: '種類は、内容の下のボタンで変えられます。', at: () => all('.tlb-cards .tlb-kind')[0], below: 262, act: 'tap', then: kinds, ok: () => !!kinds() },
+        { say: '「重要」を選ぶと、ふつうの丸が、赤い星に変わります。', at: () => [...kinds().querySelectorAll('.popmenu-item')].find((b) => b.textContent.includes('重要')), act: 'tap', then: () => ball('写本師の家に'), wait: 2200, ok: () => NS.App.project.timeline.find((t) => t.title.startsWith('写本師の家に')).kind === 'major' },
+      ],
+    },
+    {
+      key: 'sizes', name: '年表の大きさ', title: '年表：1日ずつの丸と、まとまった丸', icon: 'clock', own: 'days',
+      what: '「最大」で1日が丸1つになり、「最小」で近い日が紫の丸にまとまります。',
+      open: () => ex.days(), close: () => ex.seal('days'),
+      steps: [
+        { say: '「最大」を押すと、1日が、丸1つになります。', at: () => size('最大'), act: 'tap', then: () => all('.tlb-main .tlb')[0] || all('.tlb')[0], wait: 2200, ok: () => lit('最大') && all('.tlb-blank').length > 0 },
+        { say: '何もない日の、小さい丸も押せます。その日の出来事を、ここから書けます。', at: () => middle(all('.tlb-blank')), act: 'tap', then: cards, ok: () => !!by('.tlb-cards .btn', 'この日に書く') },
+        { say: '「最小」を押すと、近い日の出来事が、紫の丸にまとまります。', at: () => size('最小'), act: 'tap', then: () => all('.is-some .tlb-card')[0], wait: 2200, ok: () => lit('最小') && all('.is-some .tlb-card').length > 0 },
+        { say: '紫の丸を押すと、中の出来事が、日の順に並びます。', at: () => all('.is-some .tlb-card')[0], act: 'tap', then: cards, ok: () => all('.tlb-each').length > 1 },
+        { say: '1つ押すと、その内容が開きます。', at: () => all('.tlb-each')[0], act: 'tap', then: () => all('.tlb-inside > li')[0], ok: () => opened(all('.tlb-each')[0]) },
+        { say: '「標準」で、ふだんの大きさに戻ります。「−」「＋」なら、少しずつ変えられます。', at: () => size('標準'), act: 'tap', ok: () => lit('標準') },
+      ],
+    },
+  ];
+};

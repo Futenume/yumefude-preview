@@ -145,7 +145,7 @@
   /**
    * 例を開く。例は、いつも「はじめの形」で出す。前に開いたときに書き直していたら、それは残したまま、新しい例をもう1冊作る
    * （前に変えたものが最初に出て、直っていないように見えることがないように）。
-   * key … 覚えておく名前・title … 練習帳の題・fill … 例を入れる・go … 開く所・say … はじめて作ったときの知らせ
+   * key … 覚えておく名前・title … 練習帳の題・fill … 例を入れる・go … 開く所・say … はじめて作ったときの知らせ（なければ、何も知らせない）
    */
   async function openExample(key, title, fill, go, say) {
     const KEY = 'tsuzuri.otameshiExample.' + key;
@@ -160,38 +160,45 @@
     if (!p) {
       const n = (await Store.listProjects()).filter((m) => String(m.title || '').replace(/（\d+）$/, '') === title).length;
       p = Store.newProject(title + (n ? `（${n + 1}）` : '')); p.practice = true; fill(p); await Store.saveProject(p);
-    } else if (rec.sign !== sign) { // 例を新しくした。前のものは、作ったときのまま（書き直していない）なので、入れ替える
+    } else if (rec.sign !== sign || rec.shown) { // 例を新しくした・動かして見せる案内が動かした。どちらも、本人は書き直していないので、はじめの形に入れ替える
       fill(p); await Store.saveProject(p); made = true;
     }
     await App.openProject(p.id, 'lore');
     UI.lsSet(KEY, { id: p.id, sign, v: 3, body: contents(await Store.loadProject(p.id), 3) });
-    go();
+    await go();
     if (NS.Tips) NS.Tips.hide();
+    if (!say) return;
     if (changed) toast('例を、はじめの形で開きました。前に書き直したものは、作品の一覧に残っています', 'info');
     else if (made) toast(say, 'info');
   }
+  /** 動かして見せる案内が終わったとき：ここまでに変わった所は案内が動かしたもの、と覚える（次に開くと、はじめの形に戻る。このあと本人が書き直したら、残す） */
+  async function seal(key) {
+    const KEY = 'tsuzuri.otameshiExample.' + key; const rec = UI.lsGet(KEY, null);
+    if (!rec || !App.project || App.project.id !== rec.id) return;
+    if (App.saveState !== 'saved') await App.saveNow();
+    UI.lsSet(KEY, Object.assign(rec, { shown: true, v: 3, body: contents(await Store.loadProject(rec.id), 3) }));
+  }
   const toTimeline = () => App.navigate('lore', { tab: 'timeline' });
+  /** f() が何かを返すまで、描き直しのたびに待つ（1.5秒くらいまで） */
+  const until = async (f) => { for (let i = 0; i < 90; i++) { const v = f(); if (v) return v; await new Promise(requestAnimationFrame); } return null; };
   /** 年表を開いて、大きさのボタン（「最大」など）を押し、「今」の丸をまん中に出しておく */
-  const toSize = (word) => () => {
-    toTimeline(); let left = 90;
-    const press = () => {
-      const b = [...document.querySelectorAll('#view .tlb-zoom')].find((e) => e.textContent.trim() === word); if (!b) { if (left--) requestAnimationFrame(press); return; }
-      if (b.getAttribute('aria-pressed') !== 'true') b.click();
-      requestAnimationFrame(() => { const at = document.querySelector('#view .tlb-now'); const wrap = at && at.closest('.tlb'); if (wrap) { const [r, w] = [at, wrap].map((e) => e.getBoundingClientRect()); wrap.scrollLeft += r.left + r.width / 2 - w.left - w.width / 2; } });
-    };
-    press();
+  const toSize = (word) => async () => {
+    toTimeline();
+    const b = await until(() => [...document.querySelectorAll('#view .tlb-zoom')].find((e) => e.textContent.trim() === word)); if (!b) return;
+    if (b.getAttribute('aria-pressed') !== 'true') b.click();
+    await new Promise(requestAnimationFrame);
+    const at = document.querySelector('#view .tlb-now'); const wrap = at && at.closest('.tlb'); if (wrap) { const [r, w] = [at, wrap].map((e) => e.getBoundingClientRect()); wrap.scrollLeft += r.left + r.width / 2 - w.left - w.width / 2; }
   };
   /** 人物を開いて、その見出しの所まで送る（keep … 開いておくカードの名前） */
-  const toPerson = (id, word, keep) => () => {
-    App.navigate('lore', { id }); let left = 90;
-    const find = () => {
-      const el = [...document.querySelectorAll('#view .form-section')].find((e) => e.textContent.startsWith(word)); if (!el) { if (left--) requestAnimationFrame(find); return; }
-      const g = keep && [...document.querySelectorAll('#view .gift')].find((e) => e.textContent.includes(keep)); if (g) g.open = true;
-      el.scrollIntoView({ block: 'start' });
-    };
-    requestAnimationFrame(find);
+  const toPerson = (id, word, keep) => async () => {
+    App.navigate('lore', { id }); await new Promise(requestAnimationFrame);
+    const el = await until(() => [...document.querySelectorAll('#view .form-section')].find((e) => e.textContent.startsWith(word))); if (!el) return;
+    const g = keep && [...document.querySelectorAll('#view .gift')].find((e) => e.textContent.includes(keep)); if (g) g.open = true;
+    el.scrollIntoView({ block: 'start' });
   };
   const PEOPLE = ['people', '練習帳：異世界に生まれ変わった人たち', examplePeople];
+  const ROWS = ['timeline', '練習帳：現代と異世界の年表', exampleTimeline];
+  const DAYS = ['days', '練習帳：何日かおきの年表', exampleDays];
   /** 地図のある例は、作るのに少し時間がかかる。押したボタンに「用意しています…」と出してから作る */
   const slowly = (run) => async (e) => {
     const b = e && e.currentTarget; const t = b && b.querySelector('span'); const was = t && t.textContent;
@@ -206,11 +213,12 @@
       if (NS.Tips) NS.Tips.hide(); // 下に出るヒントが、ボタンに重ならないように
       a.scrollIntoView({ block: 'center' }); const b = a.querySelector('a'); if (b) b.focus({ preventScroll: true });
     }],
-    timeline: ['段に分けた年表を見る', 'rows', () => openExample('timeline', '練習帳：現代と異世界の年表', exampleTimeline, toTimeline, '例の年表を、別の練習帳に作りました。丸を押すと内容が出て、もう一度押すとしまえます')],
-    days: ['1日ずつの丸と、まとまった丸を見る', 'clock', () => openExample('days', '練習帳：何日かおきの年表', exampleDays, toSize('最大'), '1日が、丸1つになっています。「最小」を押すと、近い日の出来事が、紫の丸にまとまります')],
+    timeline: ['段に分けた年表を見る', 'rows', () => openExample(...ROWS, toTimeline, '例の年表を、別の練習帳に作りました。丸を押すと内容が出て、もう一度押すとしまえます')],
+    days: ['1日ずつの丸と、まとまった丸を見る', 'clock', () => openExample(...DAYS, toSize('最大'), '1日が、丸1つになっています。「最小」を押すと、近い日の出来事が、紫の丸にまとまります')],
     pace: ['時間の進み方が違う世界の例を見る', 'hourglass', () => openExample('pace', '練習帳：時間の進み方が違う世界', examplePace, toTimeline, '例の年表を、別の練習帳に作りました。自由に書き直せます')],
     glyph: ['造語の文字を整えて、書き順を見る', 'feather', () => openExample('glyph', '練習帳：造語の文字', exampleGlyphs, toGlyphs, '手で描いた文字を4つ入れました。「整える」→「きれいに整える」を押してみてください')],
     people: ['種族・民族・国籍の欄を見る', 'users', slowly(() => openExample(...PEOPLE, toPerson('ex-sylph', '種族・民族・国籍'), '国籍は、下の札を押すと変わります。「地図で国を足す」も試せます'))],
+    nation: ['地図で国を足してみる', 'map', slowly(() => openExample(...PEOPLE, toPerson('ex-mio', '種族・民族・国籍'), 'ミオの国籍が空けてあります。「地図で国を足す」を押して、国を囲んでみてください'))],
     gift: ['ギフト（特別な力）の欄を見る', 'star', slowly(() => openExample(...PEOPLE, toPerson('ex-ren', 'ギフト・特別な力', '鑑定'), '札を押すと、中身が開いたり、しまえたりします。「もう1つ足す」で増やせます'))],
     shape: ['画面の形と向きを選ぶ', 'turn', () => {
       App.openSettings('view');
@@ -225,17 +233,44 @@
     aikey: ['AI のキーの注意書きを見る', 'alert', () => App.openSettings('ai')],
     login: ['ログインの選び方を見る', 'lock', () => App.openSettings('security')],
   };
+  // ───── 変わった所を、動かして見せる案内（show.js・chapters.js） ─────
+  const SHOW = window.OTAMESHI_SHOW;
+  const CHAPTERS = window.OTAMESHI_CHAPTERS({
+    seal,
+    people: (id, word) => openExample(...PEOPLE, toPerson(id, word)),
+    timeline: () => openExample(...ROWS, toSize('標準')),
+    days: () => openExample(...DAYS, toSize('標準')),
+  }).filter((c) => (INFO.shows || []).includes(c.key));
+  /** 今回の新しいところの一覧：1つずつ「動かして見る」「自分でさわる」を選べる */
+  function chapterList() {
+    const seen = SHOW.seen(); const sum = CHAPTERS.reduce((n, c) => n + SHOW.length(c), 0);
+    const next = Math.max(0, CHAPTERS.findIndex((c) => !seen.includes(c.key))); const some = seen.length && CHAPTERS.some((c) => seen.includes(c.key)) && CHAPTERS.some((c) => !seen.includes(c.key));
+    return [
+      h('p', null, '画面がひとりでに動いて、使い方を見せます。動くのは、例の練習帳の中だけです。'),
+      btn(some ? `つづきから、動かして見る` : `変わった所を、順番に動かして見る（${CHAPTERS.length}つ・${SHOW.span(sum)}）`, { icon: 'play', primary: true, class: 'show-all', onClick: () => SHOW.start(CHAPTERS, next) }),
+      h('ol', { class: 'show-list' }, CHAPTERS.map((c, i) => h('li', { 'data-show': c.key },
+        h('p', { class: 'show-name' }, UI.icon(c.icon, 17), h('strong', null, c.title), seen.includes(c.key) ? h('span', { class: 'show-seen' }, UI.icon('check', 13), '見ました') : h('span', { class: 'show-seen' }, SHOW.span(SHOW.length(c)))),
+        h('p', { class: 'show-what' }, c.what),
+        h('div', { class: 'row wrap' },
+          btn('動かして見る', { icon: 'play', small: true, class: 'show-go', onClick: () => SHOW.start(CHAPTERS, i) }),
+          TRY[c.own] ? btn('自分でさわる', { icon: 'pen', small: true, ghost: true, class: 'show-own', title: TRY[c.own][0], onClick: TRY[c.own][2] }) : null)))),
+    ];
+  }
   function note() {
     const news = String(INFO.label || '').split('|').map((x) => x.trim()).filter(Boolean);
+    const own = CHAPTERS.map((c) => c.own);
+    const tries = (INFO.tries || []).filter((k) => TRY[k] && !own.includes(k) && (!TRY[k][3] || TRY[k][3]()));
     return h('section', { class: 'otameshi-note', 'aria-label': 'お試し版について' },
       h('h2', null, 'お試し版です'),
       h('p', null, '新しい版を、本番に出す前にさわってみる所です。使えるのは練習帳だけです。'),
       h('p', null, h('strong', null, 'あなたの作品は、いつもの夢筆にそのままあります。'), 'ここには出ません。ここで何を書いても、消しても、変わりません。'),
       h('p', { class: 'otameshi-warn' }, UI.icon('alert', 16), h('span', null, 'ただし、ブラウザの設定から「このサイトのデータ」を消すことだけは、しないでください。いつもの夢筆の作品も、一緒に消えます。')),
-      news.length ? h('div', { class: 'otameshi-new' }, h('span', null, '今回の新しいところ' + (day ? `（${day}）` : '')), h('ul', null, news.map((t) => h('li', null, t)))) : null,
-      h('div', { class: 'row wrap' },
-        (INFO.tries || []).filter((k) => TRY[k] && (!TRY[k][3] || TRY[k][3]())).map((k) => btn(TRY[k][0], { icon: TRY[k][1], onClick: TRY[k][2] })),
-        btn('1分で試す', { icon: 'play', primary: true, onClick: () => Tour.start(Tour.FIRST || 'basics') }),
+      CHAPTERS.length || news.length ? h('div', { class: 'otameshi-new' }, h('span', { class: 'otameshi-tag' }, '今回の新しいところ' + (day ? `（${day}）` : '')),
+        CHAPTERS.length ? chapterList() : null,
+        news.length ? h('div', { class: 'otameshi-more' }, CHAPTERS.length ? h('p', null, h('strong', null, 'ほかに変わったこと')) : null, h('ul', null, news.map((t) => h('li', null, t)))) : null) : null,
+      h('div', { class: 'row wrap otameshi-tries' },
+        tries.map((k) => btn(TRY[k][0], { icon: TRY[k][1], onClick: TRY[k][2] })),
+        btn('1分で試す', { icon: 'play', primary: !CHAPTERS.length, title: '夢筆の使い方の、はじめの練習です', onClick: () => Tour.start(Tour.FIRST || 'basics') }),
         btn('はじめて開いた画面から試す', { icon: 'rotate', onClick: fresh })));
   }
   function dress() {
