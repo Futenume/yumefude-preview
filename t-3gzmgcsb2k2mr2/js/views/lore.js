@@ -1965,7 +1965,6 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // ・並んだ世界は、1つずつの段（レーン）にし、名前を段の頭に書く（vis-timeline の groups）
   // ・縦と横の両方で読む表は、表だけを横に動かせるようにし、まわりの文は画面の幅に収める（WCAG 2.2「1.4.10 リフロー」の解説）
   const TL_VIEW = 'tsuzuri.timelineView'; // 段に分けた年表の見方（この端末だけの好み）：'rows' … 段で見る、'list' … 一覧で書く
-  const TL_ZOOM = 'tsuzuri.timelineZoom'; // 段の表の大きさ（この端末だけの好み）：数 … ふつうの何倍か、'fit' … 全体が入る大きさ
   // 段の名前の例（はじめて分けるとき）。home … いまある出来事を入れる段（書いていなければ、年の書き方から見当づける）
   const ROW_EXAMPLES = [{ names: ['現代', '異世界'] }, { names: ['過去', '現在'], home: 1 }, { names: ['人間界', '魔界'], home: 0 }, { names: ['主人公', '敵'], home: 0 }];
   const eventName = (t) => String(t.title || t.when || '').trim() || '名前なし';
@@ -1983,7 +1982,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** 段に分けた年表の並び（書き出し・印刷・画面で同じものを使う） */
   const timelineLayout = (p) => NS.Timeline.arrange(p.timeline, NS.Timeline.rowsOf(p), calendarMonths(p));
   let tlLeave = null; // 年表を離れるときにすること（画面の向きを元に戻し、向きの見張りをやめる）
-  let tlSeen = { id: '', left: 0 }; // 段の表で、横のどこを見ていたか・どの出来事の中身を出していたか（open。'' … 閉じていた）。ほかの画面から戻っても、元に戻しても、同じ所から見られるように
+  let tlSeen = { id: '', left: 0 }; // 段の表で、横のどこを（left）、どの大きさで（size）見ていたか・どの出来事の中身を出していたか（open。'' … 閉じていた）。ほかの画面から戻っても、元に戻しても、同じ所から見られるように。アプリを開き直したら、忘れる（いつも、いちばん大きくして始める）
 
   function timelinePane() {
     const p = P();
@@ -2138,6 +2137,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     // ・どの段も、同じ1本の時間の軸に置く。線は、ものさし。長さが時間の長さで、目もりと年の数も付ける（「16年後」は「15年後」より、ちょうど1年分だけ長い）
     // ・長さをそのままにできないのは、丸がくっつくほど近い所（広げる）と、飛びぬけて長い所（途中を切り、波の形のしるしを付ける）だけ（js/timeline.js の LINE）
     // ・線の上は「16年後」の矢印、下は小さな札（時期と題）だけ。くわしい中身は、丸か札を押すと、表の下（横画面では右）に出す
+    // ・矢印を書く長さもないほど近い出来事（「3日後」）は、丸を大きくして、言葉を中に収める。札は付けない（押せば、中身が出る）
+    // ・開いた最初は、いちばん大きくして、「物語の今」をまん中に。「全体」で、端から端までを1つの画面に入れる
     // ・札が入りきらない所は、丸だけにする。出来事は減らさない（押せば、中身が出る）
     // ・中身を出している出来事からは、全部の段を通る点線を引き、ほかの段ではいつかを、中身の所に書く
     // ・同じ時期の出来事は、上の見出しから全部の段を通る、色の付いた帯で囲む
@@ -2151,7 +2152,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const legend = h('p', { class: 'tlb-legend' }); // 目もりの読み方
       const zoomBtn = (label, body, onclick) => h('button', { type: 'button', class: 'tlb-zoom', title: label, 'aria-label': label, onclick }, body);
       const outBtn = zoomBtn('年表を小さくする', icon('minus', 18), () => zoomBy(1 / TL.ZOOM.step));
-      const allBtn = zoomBtn('全体が入る大きさにする', '全体', () => { if (allBtn.getAttribute('aria-disabled') === 'true') return; resize(allBtn.getAttribute('aria-pressed') === 'true' ? 1 : 'fit'); keepSize(); });
+      const allBtn = zoomBtn('全体が入る大きさにする', '全体', () => { if (allBtn.getAttribute('aria-pressed') === 'true') resize(back); else { back = size; resize('fit'); } seen(); });
       const inBtn = zoomBtn('年表を大きくする', icon('plus', 18), () => zoomBy(TL.ZOOM.step));
       // 「横画面で見る」で横にしている間だけ（横画面では、上の道具が表の下に回るので、戻るボタンは、いつも見える所に置く）
       const backBtn = btn('縦に戻す', { icon: 'turn', small: true, class: 'tlb-back', title: '画面の向きを、元に戻します', onClick: () => NS.Shape.release() });
@@ -2168,31 +2169,52 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       let dots = []; let hops = []; let bands = []; let lanes = []; // 丸・「16年後」の矢印・「同じ時期」の帯・段
       let nameW = 44; let total = 0; // 段の名前の幅・その右の、中身の幅
       let span = 0; let max = 0; // 全体の図の枠が動ける幅と、表を横に動かせる幅（max が 0 … 入りきっている）
-      let size = UI.lsGet(TL_ZOOM, 1); // 'fit' か、ふつうの何倍か
+      let size = (tlSeen.id === p.id && tlSeen.size) || TL.ZOOM.max; // 'fit' か、ふつうの何倍か。開いた最初は、いちばん大きく
+      let back = TL.ZOOM.max; // 「全体」をもう一度押したときに、戻る大きさ
       let z = 0; let usual = 1; let K = null; // いまの倍率・ふつうの大きさの倍率・字や余白の大きさ
       let drawn = null; // 目もりを描いてある範囲
       let opened = p.timeline.find((t) => tlSeen.id === p.id && t.id === tlSeen.open) || null; // 中身を出している出来事
       let shut = tlSeen.id === p.id && tlSeen.open === ''; // 中身を閉じている
       const small = () => NS.Shape.low() || !!(window.matchMedia && window.matchMedia('(max-width: 759px)').matches);
       // unit … 札1枚分の長さ、tags … 札のいちばん広い幅（混んでいる段では、だんだん狭くしてみる）、now … 「今」のしるしの幅、left・right … 線の両端の余白、top … 線のまん中から札まで、when・title・gap … 字の大きさ
-      const kindOf = () => (small() ? { id: 's', unit: 96, wide: 1, tags: [88, 82, 76, 70, 64], now: 21, left: 26, right: 54, top: 17, when: 11, title: 12.5, gap: 11 } : { id: 'w', unit: 164, wide: 1.35, tags: [152, 138, 124, 110, 98], now: 24, left: 42, right: 74, top: 19, when: 12.5, title: 14, gap: 12 });
+      // ball … 字を収める丸の大きさ、bead … その中の字の大きさ（大きいほうから、入るものを使う）、low … その丸がある段で、札を下げる長さ
+      const kindOf = () => (small() ? { id: 's', unit: 96, wide: 1, tags: [88, 82, 76, 70, 64], now: 21, left: 26, right: 54, top: 17, when: 11, title: 12.5, gap: 11, ball: 40, bead: [12, 11.5, 11, 10.5, 10], low: 7 }
+        : { id: 'w', unit: 164, wide: 1.35, tags: [152, 138, 124, 110, 98], now: 24, left: 42, right: 74, top: 19, when: 12.5, title: 14, gap: 12, ball: 44, bead: [13.5, 13, 12.5, 12, 11.5, 11], low: 8 });
       const X = (k) => K.left + pos.xs[k]; // 列の、画面の中での場所（段の名前の右の端から）
+      const half = (o) => (o.big ? o.bead.w / 2 : TL.LINE.ball); // 丸の、まん中から左右の端まで
 
       // 字の幅は、実際の書体で測る（札・矢印の字・目もりの数。どれも太字）
       const pen = document.createElement('canvas').getContext('2d'); const sized = new Map();
       const widthOf = (text, px) => { const key = px + text; let w = sized.get(key); if (w == null) { pen.font = `700 ${px}px ${K.font}`; w = pen.measureText(text).width; sized.set(key, w); } return w; };
       const PAD = 13; // 札の、左右の余白とふち
-      /** 札の幅と、題の行の数。時期が1行に収まるときは、題を2行まで。収まらなければ1行 */
+      /**
+       * すぐあとの出来事（「3日後」）の字を、丸の中に収める：{ lines: 1行か2行, px: 字の大きさ, w: 丸の幅 }。
+       * 1行で入る大きさがあれば「3日後」、なければ「3か月／後」の2行に。それでも入らない長い言葉は、丸を横に伸ばす
+       */
+      const beadOf = (text) => {
+        const room = (y) => 2 * Math.sqrt(Math.max(0, (K.ball / 2 - 4) ** 2 - y * y)); // 丸のまん中から、上か下に y 離れた所の、内側の幅
+        const m = /^(.+?)(後|のち|あと|年|月|日)$/.exec(text); const two = m && m[1].length > 1 ? [m[1], m[2]] : null;
+        const one = K.bead.slice(0, 4).find((px) => widthOf(text, px) <= room(px * 0.44)); if (one) return { lines: [text], px: one, w: K.ball };
+        const px = (two && K.bead.find((q) => widthOf(two[0], q) <= room(q * 0.92))) || K.bead[K.bead.length - 1]; const lines = two || [text];
+        return { lines, px, w: Math.ceil(K.ball + Math.max(0, widthOf(lines[0], px) - room(px * (two ? 0.92 : 0.44)))) };
+      };
+      /** 時期を2行にしたときに要る幅。年・月・日の切れ目の、いちばん狭くてすむ所で分ける（切れ目のない言葉は、字の間で） */
+      const twoLines = (s, now) => {
+        const q = whenLines(s).map((x) => widthOf(x, K.when)); const sum = (l) => l.reduce((n, x) => n + x, 0);
+        return q.length > 1 ? Math.min(...q.slice(1).map((_, i) => Math.max(now + sum(q.slice(0, i + 1)), sum(q.slice(i + 1))))) : (now + q[0]) / 2 + K.when;
+      };
+      /** 札の幅と、題の行の数。時期が1行に収まるときは、題を2行まで。収まらなければ、時期を2行、題を1行（それより長い時期は「…」で縮める。中身には、全部出す） */
       const tagSize = (o, most) => {
         const now = o.t.now ? K.now : 0; const when = widthOf(o.when, K.when) + now; const title = widthOf(o.t.title || '名前なし', K.title);
-        const tall = when + PAD > most;
-        const w = Math.max(46, (tall ? Math.max(...whenLines(o.when).map((q) => widthOf(q, K.when))) + now : when) + PAD, Math.min(title, Math.max(title / 2 + K.title * 0.8, K.title * 4)) + PAD);
-        return { w: Math.ceil(Math.min(most, w)), tall };
+        const tall = when + PAD > most; const need = (tall ? twoLines(o.when, now) : when) + PAD;
+        const w = Math.max(46, need, Math.min(title, Math.max(title / 2 + K.title * 0.8, K.title * 4)) + PAD);
+        return { w: Math.ceil(Math.min(Math.max(most, Math.min(K.tags[0], need)), w)), tall };
       };
       /** 札に書く時期。すぐ前の出来事と同じ暦の名前は、くり返さない（「王国暦312年 春」→「312年 春」。中身の欄には、書いたとおりに出す） */
       const tagWhen = (t, was) => { const era = /^\s*([^0-9０-９]*[^0-9０-９\s])\s*(?=[0-9０-９]+\s*年)/.exec(t.when || ''); return era && was && !/前|後|約|頃|その|BC/i.test(era[1]) && String(was.when || '').trim().startsWith(era[1]) && /^\s*[0-9０-９]/.test(String(was.when).trim().slice(era[1].length)) ? t.when.slice(era[0].length) : t.when || ''; };
       show = () => {
         const left = wrap.scrollLeft;
+        if (tipOff) tipOff();
         clear(wrap); clear(mini); clear(guide); dots = []; hops = []; bands = []; lanes = []; drawn = null;
         a = TL.arrange(p.timeline, rows, months()); ax = TL.axis(a, rows);
         mini.style.setProperty('--rows', String(rows.length));
@@ -2227,13 +2249,15 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
             let from = rel ? was : g && !g.back ? g.from : null; const text = rel || (from ? g.text : '');
             // 間に「3日後」の出来事があるときは、そこから引く（3日後と1年後のように、けたが違うときだけ。そうでなければ引かない）
             if (from && !rel && from !== was) { const [t0, t1, t2] = [from, was, t].map((x) => ax.cols[col.get(x)].t); if (ax.cols[col.get(was)].soft) from = t0 != null && t2 != null && t1 - t0 < (t2 - t0) * 0.1 ? was : null; }
+            let hop = null;
             if (from && col.get(from) < m.x) {
-              const hop = { from: col.get(from), to: m.x, text, short: text.replace(/後$/, ''), chip: h('b', { class: 'tlb-gap' }) };
+              hop = { from: col.get(from), to: m.x, text, short: text.replace(/後$/, ''), chip: h('b', { class: 'tlb-gap' }), src: dots.find((q) => q.t === from) };
               hop.el = h('li', { class: 'tlb-hop', 'aria-hidden': 'true' }, hop.chip);
               line.appendChild(hop.el); lane.hops.push(hop); hops.push(hop);
             }
             const about = thenText(thenOf(a, t));
-            const o = { t, r: k, col: m.x, same: q.same, bad, text, when: tagWhen(t, was), mini: h('i', { class: 'tlb-mini-dot tone-' + tones[k] + (t.now ? ' now' : '') , style: { '--r': String((k + 0.5) / rows.length) } }) };
+            // at … すぐ前の出来事からの間が、ax.hops の何番目か（その間が短いときは、言葉を丸の中に書く）
+            const o = { t, r: k, col: m.x, same: q.same, bad, text, when: tagWhen(t, was), hop, at: hop && from === was ? ax.hops.findIndex((e) => e.r === k && e.to === m.x) : -1, ball: h('span', { class: 'tlb-bead', 'aria-hidden': 'true' }), mini: h('i', { class: 'tlb-mini-dot tone-' + tones[k] + (t.now ? ' now' : '') , style: { '--r': String((k + 0.5) / rows.length) } }) };
             o.tag = h('span', { class: 'tlb-tag' },
               t.now || t.when ? h('span', { class: 'tlb-when' }, t.now ? h('b', { class: 'tlb-now' }, '今') : null, whenText(o.when)) : null,
               h('strong', { class: 'tlb-title' + (t.title ? '' : ' muted') }, t.title || '名前なし'));
@@ -2241,7 +2265,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
               type: 'button', class: 'tlb-card' + (t.now ? ' is-now' : '') + (bad.length ? ' is-bad' : ''), 'aria-expanded': 'false', 'aria-controls': panel.id,
               'aria-label': [t.when, t.title || '（名前なし）', t.now ? '物語の今' : '', text && text !== t.when && `前の出来事から${text}`, about, ...bad].filter(Boolean).join('。'),
               onclick: () => pick(t, { toggle: true }),
-            }, bad.length ? h('span', { class: 'tlb-warn' }, icon('alert', 12)) : null, o.tag);
+            }, o.ball, bad.length ? h('span', { class: 'tlb-warn' }, icon('alert', 12)) : null, o.tag);
             o.el = h('li', { class: 'tlb-at' + (q.same ? ' is-same' : '') + (was ? '' : ' is-first'), 'data-col': m.x }, o.card);
             line.appendChild(o.el); mini.appendChild(o.mini); dots.push(o); lane.dots.push(o);
             was = t;
@@ -2250,10 +2274,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           line.appendChild(lane.more);
           const mark = TL.markOf(r);
           const chars = Array.from(name); // 長い名前は、小さくして2列に。それでも入らなければ「…」（読み上げと吹き出しには、全部出す）
-          inner.appendChild(h('section', { class: 'tlb-row tone-' + tones[k] + (lane.hops.length ? ' has-hops' : ''), 'aria-label': name },
-            h('button', { type: 'button', class: 'tlb-name' + (chars.length > 9 ? ' is-long' : ''), style: { '--n': String(Math.ceil(Math.min(24, chars.length) / 2)) }, title: `段「${name}」の名前・色・順番を変える`, 'aria-label': chars.length > 24 ? name : null, onclick: () => rowsDialog(k) }, mark ? icon(mark, 18) : null, h('span', null, chars.length > 24 ? chars.slice(0, 23).join('') + '…' : name)),
-            h('div', { class: 'tlb-lane' }, lane.then, TL.paceOf(r) ? h('button', { type: 'button', class: 'tlb-pace', title: `「${name}」の時間の進み方を変える`, onclick: () => paceDialog(k) }, icon('hourglass', 13), h('span', null, paceText(rows, k))) : null,
-              lane.track = h('div', { class: 'tlb-track' }, lane.rule, lane.stems, line))));
+          lane.low = lane.dots.some((o) => o.at >= 0 && ax.hops[o.at].own != null && ax.hops[o.at].own < 0.98); // 字を収めた丸になることがある段。大きさを変えている間に、段の高さが変わらないように、いつも同じだけ札を下げる
+          inner.appendChild(h('section', { class: 'tlb-row tone-' + tones[k] + (lane.low ? ' has-beads' : ''), 'aria-label': name },
+            h('div', { class: 'tlb-label' },
+              h('button', { type: 'button', class: 'tlb-name' + (chars.length > 9 ? ' is-long' : ''), style: { '--n': String(Math.ceil(Math.min(24, chars.length) / 2)) }, title: `段「${name}」の名前・色・順番を変える`, 'aria-label': chars.length > 24 ? name : null, onclick: () => rowsDialog(k) }, mark ? icon(mark, 18) : null, h('span', null, chars.length > 24 ? chars.slice(0, 23).join('') + '…' : name)),
+              TL.paceOf(r) ? paceMark(k) : null),
+            h('div', { class: 'tlb-lane' }, lane.then, lane.track = h('div', { class: 'tlb-track' }, lane.rule, lane.stems, line))));
           lanes.push(lane);
         });
         mini.appendChild(view); wrap.appendChild(inner);
@@ -2262,6 +2288,23 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         K = null; z = 0; resize(size);
         wrap.scrollLeft = left;
         mark(); follow();
+      };
+
+      // ── 時間の進み方 ──
+      let tipOff = null; // 開いている「1日＝1年」を閉じる
+      /** 時間の進み方が違う段のしるし：ふだんは砂時計だけ。押すと、「「現代」の1日 ＝ この段の1年」が、となりに出る（もう一度押す・ほかの所を押す・Esc で閉じる） */
+      const paceMark = (k) => {
+        const text = paceText(rows, k); const id = UI.uid();
+        const tip = h('div', { class: 'tlb-tip', id, hidden: true }, h('span', null, text), btn('変える', { small: true, title: `「${TL.rowName(rows, k)}」の時間の進み方を変える`, onClick: () => { tipOff(); mark.focus({ preventScroll: true }); paceDialog(k); } }));
+        const mark = h('button', { type: 'button', class: 'tlb-pace', title: text, 'aria-label': `時間の進み方：${text}`, 'aria-expanded': 'false', 'aria-controls': id, onclick: () => {
+          const open = tip.hidden; if (tipOff) tipOff(); if (!open) return;
+          tip.style.maxWidth = wrap.clientWidth - nameW - 18 + 'px'; tip.hidden = false; mark.setAttribute('aria-expanded', 'true'); tip.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          const out = (ev) => { if (!tip.contains(ev.target) && !mark.contains(ev.target)) tipOff(); };
+          const key = (ev) => { if (ev.key !== 'Escape') return; ev.stopPropagation(); tipOff(); mark.focus({ preventScroll: true }); };
+          document.addEventListener('pointerdown', out, true); el.addEventListener('keydown', key);
+          tipOff = () => { tipOff = null; tip.hidden = true; mark.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', out, true); el.removeEventListener('keydown', key); };
+        } }, icon('hourglass', 16));
+        return [mark, tip];
       };
 
       // ── 中身を出す ──
@@ -2275,7 +2318,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         layThen(); layRules(true);
         fill(o ? { a, t: opened, bad: o.bad, tone: tones[o.r], text: o.text } : null, step, pick, () => { const c = o.card; opened = null; shut = true; mark(); seen(); c.focus({ preventScroll: true }); });
       };
-      const seen = () => { tlSeen = { id: p.id, left: wrap.scrollLeft, open: shut ? '' : opened ? opened.id : undefined }; };
+      const seen = () => { tlSeen = { id: p.id, left: wrap.scrollLeft, size, open: shut ? '' : opened ? opened.id : undefined }; };
       /** 出来事の中身を出す。how … { toggle: もう一度押したら閉じる, show: 丸の見える所まで動かす, focus: 丸へ戻る } */
       function pick(t, how = {}) {
         const off = how.toggle && opened === t;
@@ -2294,19 +2337,20 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         const L = !ev.target.closest('button') && lanes.find((l) => l.track.contains(ev.target)); if (!L) return;
         const r = L.track.getBoundingClientRect(); const x = ev.clientX - r.left; const far = (o) => Math.abs(X(o.col) - x);
         const near = L.dots.reduce((m, o) => (m && far(m) <= far(o) ? m : o), null);
-        if (near && far(near) <= 26 && Math.abs(ev.clientY - r.top - K.axis) <= 24) pick(near.t, { toggle: true });
+        if (near && far(near) <= 18 + half(near) && Math.abs(ev.clientY - r.top - K.axis) <= 24) pick(near.t, { toggle: true });
       });
       /** 前（-1）・次（1）の出来事へ。段をまたいで、見えている順（左から右）に */
       const step = (dir) => { const t = a.order[a.order.indexOf(opened) + dir]; if (t) pick(t, { show: true }); };
 
       // ── 描く ──
-      /** 札を置く。入りきらない札は隠す（丸だけになる）。中身を出している出来事の札は、いつも見せる */
+      /** 札を置く。入りきらない札は隠す（丸だけになる）。中身を出している出来事の札は、いつも見せる。字を丸の中に収めた出来事には、札を付けない（押せば、中身が出る） */
       const layTags = () => lanes.forEach((L) => {
+        const top = K.top + (L.low ? K.low : 0); // 大きな丸に、となりの札がかからないように
         // 混んでいて隠れる札があるときは、札を狭くしてみる。隠れる札がいちばん少ない幅の中で、いちばん広いもの
         const ask = (step) => { // step … 札ごとに、どの幅を使うか
-          const list = L.dots.map((o, i) => { const { w } = o.size[step[i]]; return { x: X(o.col), w, lim: w / 2 + 14, p: o.t === opened ? 900 : o.t.now ? 60 : o.same ? 40 : !i || i === L.dots.length - 1 ? 30 : 20 }; });
+          const list = L.dots.map((o, i) => { const { w } = o.size[step[i]]; return { x: X(o.col), w, lim: o.big ? -1 : w / 2 + 14, p: o.big ? 0 : o.t === opened ? 900 : o.t.now ? 60 : o.same ? 40 : !i || i === L.dots.length - 1 ? 30 : 20 }; });
           const at = TL.seats(list, { gap: 5, lo: 3, hi: total - 3 });
-          return { step, list, at, gone: at.filter((q) => q == null).length };
+          return { step, list, at, gone: at.filter((q, i) => q == null && !L.dots[i].big).length };
         };
         let best = null;
         for (let n = 0; n < K.tags.length && !(best && !best.gone); n++) { const q = ask(L.dots.map(() => n)); if (!best || q.gone < best.gone) best = q; }
@@ -2321,21 +2365,25 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           const s = best.at[i]; const { x, w } = best.list[i];
           const c = s != null ? s : Math.min(total - 3 - w / 2, Math.max(3 + w / 2, x)); // 隠した札も、場所は決めておく（マウスを乗せたときと、キーで選んだときに出す）
           o.tag.classList.toggle('off', s == null); o.tag.classList.toggle('tall', o.size[best.step[i]].tall);
-          o.tag.style.width = w + 'px'; o.tag.style.transform = `translate(${(c - w / 2 - x).toFixed(1)}px, ${K.top}px)`;
-          if (s != null) d += `M${x.toFixed(1)} 8L${Math.min(c + w / 2 - 9, Math.max(c - w / 2 + 9, x)).toFixed(1)} ${K.top + 1}`; // 丸から、札の上のふちの、いちばん近い所へ
+          o.tag.style.width = w + 'px'; o.tag.style.transform = `translate(${(c - w / 2 - x).toFixed(1)}px, ${top}px)`;
+          if (s != null) d += `M${x.toFixed(1)} 8L${Math.min(c + w / 2 - 9, Math.max(c - w / 2 + 9, x)).toFixed(1)} ${top + 1}`; // 丸から、札の上のふちの、いちばん近い所へ
         });
         L.stem.setAttribute('d', d);
       });
       /** 「16年後」の字を、矢印のまん中に置く。入りきらなければ「16年」に縮め、それでも入らなければ書かない（年は、札と中身に書いてある） */
       const layHops = () => lanes.forEach((L) => {
         const wide = (text) => widthOf(text, K.gap) + 13;
-        const list = L.hops.map((o) => {
-          const [x1, x2] = [X(o.from), X(o.to)]; const full = wide(o.text) <= x2 - x1 - 4;
-          o.el.style.transform = `translateX(${x1.toFixed(1)}px)`; o.el.style.width = (x2 - x1).toFixed(1) + 'px';
-          return { x: (x1 + x2) / 2, x1, w: wide(full ? o.text : o.short), lim: full ? 0 : 13, p: 10, full };
-        });
+        const shown = L.hops.filter((o) => { o.el.hidden = o.off; return !o.off; }); // off … 言葉を丸の中に収めた間。矢印は書かない
+        // 大きな丸の上のふちに付く「今」と、知らせの印の所は、空けておく
+        const marks = L.dots.filter((q) => q.big && (q.t.now || q.bad.length)).map((q) => { const [l, r] = [q.t.now ? -11 : half(q) - 11, q.bad.length ? half(q) + 5 : 11]; return { x: X(q.col) + (l + r) / 2, w: r - l, lim: 0, p: 99 }; });
+        const list = shown.map((o) => {
+          const [x1, x2] = [X(o.from) + (o.src.big ? half(o.src) - K.ball / 2 + K.ball * 0.36 : 0), X(o.to)]; const full = wide(o.text) <= x2 - x1 - 4; // 大きな丸からの矢印は、丸の右肩から
+          o.el.style.left = x1.toFixed(1) + 'px'; o.el.style.width = (x2 - x1).toFixed(1) + 'px';
+          return { o, x: (x1 + x2) / 2, x1, w: wide(full ? o.text : o.short), lim: full ? 0 : 13, p: 10, full };
+        }).concat(marks).sort((p, q) => p.x - q.x);
         const at = TL.seats(list, { gap: 2, lo: 1, hi: total - 1 });
-        L.hops.forEach((o, i) => {
+        list.forEach(({ o }, i) => {
+          if (!o) return;
           let x = at[i]; o.chip.hidden = x == null; if (x == null) return;
           let { full } = list[i];
           if (!full && o.text !== o.short) { // となりが空いていれば、縮めずに書く
@@ -2359,7 +2407,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           const t = TL.ticksOf(ax, pos, L.r, ends, drawn[0] - K.left, drawn[1] - K.left);
           const d = ['', '', '', '']; const H = K.rule;
           const at = opened && spot(opened); // 数を書かない所：丸・点線・切った所・＋
-          const free = L.dots.map((o) => pos.xs[o.col]).concat(pos.cuts.map((c) => c.x), at ? pos.xs[at.col] : [], [-9, 0, 9].map((e) => L.moreX - K.left + e));
+          const free = L.dots.map((o) => [pos.xs[o.col], half(o) + 1]).concat(pos.cuts.map((c) => [c.x, 9]), at ? [[pos.xs[at.col], 9]] : [], [-9, 0, 9].map((e) => [L.moreX - K.left + e, 9]));
           while (L.ink.nextSibling) L.ink.nextSibling.remove();
           let end = -Infinity; // すぐ左の数の、右の端
           t.list.forEach((q) => {
@@ -2367,7 +2415,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
             d[q.big ? 2 : q.mid ? 1 : 0] += `M${x} ${H}V${q.big ? 0 : q.mid ? H * 0.5 : H * 0.72}`;
             if (!q.big) return;
             const w = widthOf(q.text, 10) + 5; // 数は、目もりのすぐ右に。右が空いていなければ、すぐ左に。どちらもだめなら書かない
-            const from = [q.x, q.x - w].find((l, side) => l >= Math.max(s[0], side ? end + 4 : -Infinity) && l + w <= s[1] && !free.some((c) => c > l - 9 && c < l + w + 9));
+            const from = [q.x, q.x - w].find((l, side) => l >= Math.max(s[0], end + (side ? 4 : 0)) && l + w <= s[1] && !free.some(([c, e]) => c > l - e && c < l + w + e));
             if (from == null) return;
             end = from + w;
             L.rule.appendChild(h('span', { class: 'tlb-no', style: { left: (from - s[0]).toFixed(1) + 'px' } }, q.text));
@@ -2385,13 +2433,19 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const draw = () => {
         const part = (k) => `${((X(k) / total) * 100).toFixed(2)}%`;
         inner.style.width = nameW + total + 'px';
-        dots.forEach((o) => { o.el.style.transform = `translateX(${X(o.col).toFixed(1)}px)`; o.mini.style.left = part(o.col); });
-        lanes.forEach((L) => { const e = L.dots[L.dots.length - 1]; L.moreX = e ? X(e.col) + (K.id === 's' ? 31 : 44) : 14; L.more.style.transform = `translateX(${L.moreX.toFixed(1)}px)`; });
+        dots.forEach((o) => {
+          o.big = o.at >= 0 && pos.beads[o.at] > 0; o.el.classList.toggle('is-bead', o.big); if (o.hop) o.hop.off = o.big;
+          o.el.style.transform = `translateX(${X(o.col).toFixed(1)}px)`; o.mini.style.left = part(o.col);
+        });
+        lanes.forEach((L) => {
+          const e = L.dots[L.dots.length - 1]; L.moreX = e ? X(e.col) + half(e) + (K.id === 's' ? 23 : 36) : 14; L.more.style.transform = `translateX(${L.moreX.toFixed(1)}px)`;
+        });
         const [wide, thin] = [90, 33]; const mid = (o) => (X(o.from) + X(o.to)) / 2;
         const heads = (w) => TL.seats(bands.map((o, i) => ({ x: mid(o), w: w[i], lim: w[i] / 2 - 9 })), { gap: 2, lo: -wide, hi: total + wide });
         const full = heads(bands.map(() => wide)); const names = full.every((x) => x != null) ? full : heads(full.map((x) => (x == null ? thin : wide)));
         bands.forEach((o, i) => {
-          const [x1, x2] = [X(o.from) - 17, X(o.to) + 17];
+          const wide1 = (k) => Math.max(...dots.filter((q) => q.col === k).map(half)) + 9; // 帯は、中の丸より、少し広く
+          const [x1, x2] = [X(o.from) - wide1(o.from), X(o.to) + wide1(o.to)];
           o.el.style.transform = `translateX(${x1.toFixed(1)}px)`; o.el.style.width = (x2 - x1).toFixed(1) + 'px';
           o.el.classList.toggle('short', full[i] == null); o.label.hidden = names[i] == null;
           o.label.style.marginLeft = names[i] == null ? '' : (names[i] - mid(o)).toFixed(1) + 'px';
@@ -2435,7 +2489,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         if (!K || K.id !== kind.id) {
           const css = getComputedStyle(wrap);
           K = kind; K.rule = parseFloat(css.getPropertyValue('--rule')) || 16; K.axis = parseFloat(css.getPropertyValue('--axis')) || 42; K.font = css.fontFamily;
-          dots.forEach((o) => { o.size = K.tags.map((most) => tagSize(o, most)); });
+          dots.forEach((o) => {
+            o.size = K.tags.map((most) => tagSize(o, most));
+            if (o.at < 0) return;
+            o.bead = beadOf(o.hop.text); ax.hops[o.at].bead = o.bead.w;
+            clear(o.ball); UI.append(o.ball, [o.t.now ? h('b', { class: 'tlb-now' }, '今') : null, ...o.bead.lines.map((s) => h('span', null, s))]);
+            o.ball.style.fontSize = o.bead.px + 'px'; o.el.style.setProperty('--w', o.bead.w + 'px');
+          });
         }
         const n = wrap.querySelector('.tlb-name'); if (n && n.offsetWidth) nameW = n.offsetWidth;
         const room = wrap.clientWidth - nameW - K.left - K.right; const opt = { unit: K.unit, wide: K.wide };
@@ -2450,13 +2510,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         if (at && (was || hold)) wrap.scrollLeft = pxOf(at) - (x - nameW);
         measure();
         const dim = (b, on) => b.setAttribute('aria-disabled', String(on));
-        const least = z <= low * 1.001; const plain = Math.abs(z - usual) < usual * 0.002; // 「全体」：いま、ちょうど全体が入る大きさなら、押した形。もう一度押すと、ふつうの大きさへ。ふつうの大きさで全部入るなら、することがない
-        dim(outBtn, least); dim(inBtn, z >= high * 0.999); dim(allBtn, least && plain);
-        allBtn.setAttribute('aria-pressed', String(least && !plain));
+        const least = z <= low * 1.001; // 「全体」：いま、ちょうど全体が入る大きさなら、押した形。もう一度押すと、前の大きさへ
+        dim(outBtn, least); dim(inBtn, z >= high * 0.999); allBtn.setAttribute('aria-pressed', String(least));
         wrap.dataset.zoom = (z / usual).toFixed(3);
       };
-      const keepSize = () => UI.lsSet(TL_ZOOM, size === 'fit' ? size : Math.round(size * 1000) / 1000);
-      const zoomBy = (k, hold) => { resize((z * k) / usual, hold); keepSize(); };
+      const zoomBy = (k, hold) => { resize((z * k) / usual, hold); seen(); };
       show();
       // 指2本で、広げたり縮めたり（1本の指は、これまでどおり、横に動かす）。指と指のまん中にある時期が、指について動く
       let pinch = null;
@@ -2473,7 +2531,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         const q = pinch; q.now = spread(ev);
         if (!q.frame) q.frame = requestAnimationFrame(() => { q.frame = 0; resize((q.z * q.now.d) / q.d / usual, { x: q.now.x, at: q.at }); });
       }, { passive: false });
-      ['touchend', 'touchcancel'].forEach((n) => wrap.addEventListener(n, (ev) => { if (pinch && ev.touches.length < 2) { pinch = null; setTimeout(keepSize, 50); } }));
+      ['touchend', 'touchcancel'].forEach((n) => wrap.addEventListener(n, (ev) => { if (pinch && ev.touches.length < 2) { pinch = null; setTimeout(seen, 50); } }));
       // パソコンでは、Ctrl（⌘）を押しながらホイール（タッチパッドの指2本も、これで届く）。表を選んでいるときは、＋ − 0 のキーでも
       let keepLater = 0;
       wrap.addEventListener('wheel', (ev) => {
@@ -2481,11 +2539,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         ev.preventDefault();
         const d = Math.max(-25, Math.min(25, ev.deltaY * (ev.deltaMode ? 20 : 1)));
         resize((z * Math.exp(-d * 0.009)) / usual, { x: ev.clientX - wrap.getBoundingClientRect().left });
-        clearTimeout(keepLater); keepLater = setTimeout(keepSize, 300);
+        clearTimeout(keepLater); keepLater = setTimeout(seen, 300);
       }, { passive: false });
       wrap.addEventListener('keydown', (ev) => {
         if (ev.target !== wrap || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-        if (ev.key === '+' || ev.key === '=') zoomBy(TL.ZOOM.step); else if (ev.key === '-') zoomBy(1 / TL.ZOOM.step); else if (ev.key === '0') { resize(1); keepSize(); } else return;
+        if (ev.key === '+' || ev.key === '=') zoomBy(TL.ZOOM.step); else if (ev.key === '-') zoomBy(1 / TL.ZOOM.step); else if (ev.key === '0') { resize(TL.ZOOM.max); seen(); } else return; // 0 … 最初の大きさ
         ev.preventDefault();
       });
       // 全体の図：枠の外を押すと、そこが真ん中に来る。枠をつかんだら、つかんだ所のまま動かす（指でも押しやすいように、下の「古い → 新しい」の所も、図と同じに使える）
@@ -2508,12 +2566,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (document.fonts) document.fonts.addEventListener('loadingdone', function done() { if (alive() && wrap.isConnected) again(false); else document.fonts.removeEventListener('loadingdone', done); }); // 書体が届いたら、字の幅を測り直す
       requestAnimationFrame(() => {
         again(true);
-        if (tlSeen.id === p.id) wrap.scrollLeft = tlSeen.left;
-        else if (max) {
-          // はじめて開いたとき：最初の「同じ時期」の帯が、右の端で切れていたら、全部見える所まで動かす
-          const band = wrap.querySelector('.tlb-band'); const over = band ? band.getBoundingClientRect().right + 28 - wrap.getBoundingClientRect().right : 0;
-          if (over > 0 && over < band.offsetWidth + 60 && band.offsetWidth < wrap.clientWidth - nameW) wrap.scrollLeft = over;
-        }
+        // はじめて開いたとき：中身を出している出来事（「物語の今」）を、まん中に
+        const o = opened && spot(opened);
+        if (tlSeen.id === p.id) wrap.scrollLeft = tlSeen.left; else if (o) wrap.scrollLeft = X(o.col) - (wrap.clientWidth - nameW) / 2;
         wrap.addEventListener('scroll', seen, { passive: true });
       });
       /** 出来事の丸が見える所まで横に動かして、中身を出し、そこへ戻る（ダイアログを閉じたあとなど） */
@@ -2930,7 +2985,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       btn('段を編集', { icon: 'pen', small: true, ghost: true, title: '段の名前・色・順番を変える、段を足す・なくす', onClick: () => rowsDialog() }))));
     // 段の表は、スマホでは、最初の画面に2段とも入るように、上の説明を1行にして、使い方は表の下に書く
     const narrow = !!(window.matchMedia && window.matchMedia('(max-width: 759px)').matches);
-    const howTo = touchUI() ? '表は、指で横に動かせます。指2本で広げたり縮めたりすると、大きさが変わります。丸か札を押すと、出来事の中身が出ます。「書き直す」で、直せます。' : '丸か札を押すと、出来事の中身が出ます。「書き直す」で、直せます。';
+    const howTo = (touchUI() ? '表は、指で横に動かせます。指2本で広げたり縮めたりすると、大きさが変わります。「全体」を押すと、端から端までが見えます。' : '「全体」を押すと、端から端までが見えます。')
+      + '丸か札を押すと、出来事の中身が出ます。「書き直す」で、直せます。「3日後」のような、すぐあとの出来事は、丸の中に書きます。' + (rows.some(TL.paceOf) ? '砂時計を押すと、時間の進み方が出ます。' : '');
     box.appendChild(h('p', { class: 'muted small' }, inRows
       ? (asList ? '段に分けた年表を、縦の一覧で書きます。「段」で、どの世界の出来事かを選びます。' : narrow ? '線の長さが、時間の長さ。丸を押すと、中身が出ます。' : `左から右へ、時間が進みます。線の長さが、時間の長さです。縦にならぶ所は、どの段も同じころです。${howTo}`)
       : '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。「今」の印を付けた出来事を物語の今として、ほかの出来事のときの人物の年齢を出します。'));

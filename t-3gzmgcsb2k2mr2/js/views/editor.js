@@ -417,6 +417,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   // ───── 集中モード ─────
+  let focusFull = false; // 集中モードが、全画面にしたか
   function setFocusMode(on) {
     const root = document.documentElement;
     if (!on) {
@@ -424,9 +425,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       root.classList.remove('focus-writing');
       if (S && S.focusBar) S.focusBar.hidden = true;
       if (S && S.panelStale && panelShown()) renderPanel();
-      // スマホ・タブレットで全画面を使う設定（js/immersive.js）のときは、集中モードを終えても全画面のまま
+      // 集中モードが全画面にしたときだけ、全画面をやめる（前から全画面だったとき・全画面で使う設定（js/immersive.js）のときは、そのまま）
+      const mine = focusFull; focusFull = false;
       const keep = NS.Immersive && NS.Immersive.wanted();
-      if (!keep && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      if (mine && !keep && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
       if (S) requestAnimationFrame(fitTextarea);
       return;
     }
@@ -434,7 +436,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     S.focusStart = T.countChars(S.textarea.value);
     renderFocusBar();
     S.focusBar.hidden = false;
-    try { if (document.documentElement.requestFullscreen && !NS.Shape.drawers()) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) { /* 全画面にできなくても続ける */ }
+    try {
+      if (document.documentElement.requestFullscreen && !NS.Shape.drawers() && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().then(() => { focusFull = root.classList.contains('focus-writing'); }).catch(() => {});
+      }
+    } catch (e) { /* 全画面にできなくても続ける */ }
     requestAnimationFrame(() => { fitTextarea(); S.textarea.focus({ preventScroll: true }); typewriter(true); });
   }
   function renderFocusBar() {

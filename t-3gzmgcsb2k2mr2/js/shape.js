@@ -15,6 +15,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
  *   （MDN「ScreenOrientation: lock()」。Chromium の screen_orientation_delegate_android.cc の FullScreenRequired）。
  *   全画面をやめると、ブラウザが自動で元に戻す。
  *   設定で選んだときは、その場で全画面にして向きを変える（setKeep。設定の画面に触れている間は、自動では全画面にならないため）。
+ *   選んだ向きを次からも使うのは、自分から全画面になる開き方のときだけ（js/immersive.js の wanted）。ブラウザで開いたときや、
+ *   設定の「全画面」が「しない」のときは、その全画面の間だけにする（向きを保つために全画面を続けると、設定で全画面を切れなくなる）。
  *   パソコンの形は全画面と両立しないので、向きを決めるときはスマホの形に戻し、パソコンの形にするときは向きを端末に任せる。
  * <head> で、画面を描く前に読み込む（ページの幅は、最初の描画の前に決める）。
  */
@@ -46,6 +48,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const android = /Android/i.test(n.userAgent || '') || !!(n.userAgentData && n.userAgentData.mobile);
     return android && (n.maxTouchPoints || 0) > 0;
   }
+
+  /** 全画面 API で全画面にしている要素（なければ null） */
+  const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  /** ほかのアプリの中のブラウザ（Android の WebView。名乗りに「; wv」が入る）か */
+  const webView = () => /;\s*wv\)/.test((window.navigator || {}).userAgent || '');
+  /** ほかのアプリの中のブラウザが、画面いっぱいに出しているか。そのアプリの作りなので、ページからは変えられない
+   *  （Chromium の AwDisplayModeController.java：WebView が窓と画面の全部を占めていると、display-mode は fullscreen になる） */
+  const hostFull = () => webView() && mq('(display-mode: fullscreen)') && !fsElement();
+  /** ホーム画面に入れたアプリが、manifest の指定で全画面に開いているか（前に入れたアプリ。今の manifest は standalone） */
+  const appFullscreen = () => mq('(display-mode: fullscreen)') && !fsElement() && !webView();
+  // ホーム画面に入れたアプリとして開いているか。全画面 API で全画面にしたブラウザのタブは含めない。
+  // 全画面 API で全画面にしている間は display-mode が fullscreen に変わるので、開いたとき（まだ全画面 API を使っていないとき）の様子も覚えておく
+  const appNow = () => mq('(display-mode: standalone)') || appFullscreen() || (window.navigator || {}).standalone === true;
+  const openedAsApp = appNow();
+  const asApp = () => openedAsApp || appNow();
 
   // ───── パソコンの形 ─────
   const DEVICE = 'width=device-width, initial-scale=1, viewport-fit=cover';
@@ -97,7 +114,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   let turning = 0; // 向きを変えている途中（全画面になった知らせで、もう一度頼まないように）
   const listeners = new Set();
   const emit = () => listeners.forEach((fn) => { try { fn(); } catch (e) { /* 何もしない */ } });
-  const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement) || mq('(display-mode: fullscreen)');
+  const fsOn = () => !!fsElement() || appFullscreen();
   /** 向きを決められる端末か（指で触る端末で、向きを決めるしくみと、全画面のしくみがある） */
   function lockable() {
     const o = window.screen && window.screen.orientation;
@@ -140,6 +157,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (keep) Promise.resolve().then(() => lock(keep)).catch(() => { /* できない端末 */ });
     else unlock();
   }
+  /** 自分から全画面にならないとき（ブラウザで開いたとき・設定の「全画面」が「しない」のとき）は、選んだ向きは、その全画面の間だけ。
+   *  全画面が終わったら「端末に合わせる」に戻す */
+  function settle() {
+    const I = NS.Immersive;
+    if (!keep || turning || fsOn() || (I && I.wanted())) return;
+    keep = ''; emit();
+  }
   /** 設定の「画面の向き」を変える（押した操作の中で呼ぶ）。その場で向きを変え、できたら true。
    *  全画面でなければ、全画面にしてから決める。できなかったときは、前の設定のまま */
   async function setKeep(to) {
@@ -173,6 +197,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (fsOn()) { if (keep && !turned && !turning) applyKeep(); return; }
     entered = false;
     if (turned) { turned = ''; emit(); } // 全画面をやめると、ブラウザが向きを元に戻す
+    settle();
   }
   document.addEventListener('fullscreenchange', fsChanged);
   document.addEventListener('webkitfullscreenchange', fsChanged);
@@ -190,8 +215,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   NS.Shape = {
     LOW, WIDE, low, drawers, navBottom, isWide, touchDevice,
+    asApp, appFullscreen, webView, hostFull,
     canPc, setPc, asPc, get pc() { return pc; },
-    canTurn, turn, release, canKeep, setKeep, get turned() { return turned; }, get keep() { return keep; },
+    canTurn, turn, release, canKeep, setKeep, settle, get turned() { return turned; }, get keep() { return keep; },
     /** 向きが変わったときに知らせる。戻り値を呼ぶと、やめる */
     onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
   };

@@ -790,6 +790,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const yy = Math.floor(n / mpy); const mo = n % mpy;
       const dd = total === 0 && a.d && b.d ? b.d - a.d : 0;
       if (total === 0) return dd ? { text: `${Math.abs(dd)}日${dd > 0 ? '後' : '前'}`, back: dd < 0 } : { text: '同じ月', back: false };
+      if (n < mpy && a.d && b.d) { // 日まで分かるとき。月の日数は、12か月の暦ならふつうの月、ほかは1年を月の数で割った日数
+        const [p, q] = total > 0 ? [a, b] : [b, a]; const len = mpy === 12 ? [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][p.m - 1] || 30 : Math.round(365 / mpy); const days = len - p.d + q.d;
+        // 月をまたいでいても、1か月に満たなければ、日で（7月30日 → 8月2日 は「3日後」）。それより長ければ、いちばん近い月の数で（7月30日 → 9月2日 は「1か月後」）
+        const text = n === 1 && days > 0 && days < len ? `${days}日` : Math.round(n + (q.d - p.d) / len) + 'か月';
+        return { text: text + (total > 0 ? '後' : '前'), back: total < 0 };
+      }
       const t = `${yy ? yy + '年' : ''}${mo ? mo + 'か月' : ''}`;
       return { text: t + (total > 0 ? '後' : '前'), back: total < 0 };
     }

@@ -25,7 +25,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     keepAwake: true, // 書く画面では、画面を暗くしない（最後に触れてから 5 分まで。js/keepawake.js）
     backupLock: true,
     netDict: true,
-    immersive: true,
+    immersive: true, // 全画面：true はホーム画面のアプリで開いたとき・'always' はいつも・false はしない（js/immersive.js の mode）
     lockIdle: 15, // アプリのロック：使わない時間がこれだけ続いたら自動でロック（分。0 は自動ではロックしない）
   };
 
@@ -550,48 +550,67 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         h('span', { class: 'rule-text' }, h('strong', null, r.name), h('span', { class: 'muted small' }, r.desc || '')));
     }));
 
+    /** いくつかから1つを選ぶ欄（画面の形・向き・全画面） */
+    const pick = (label, value, opts, hint, on) => h('div', { class: 'field' },
+      h('span', { class: 'field-label' }, label),
+      h('div', { class: 'chips', role: 'group', 'aria-label': label }, opts.map(([v, l]) => h('button', {
+        type: 'button', class: 'chip' + (v === value ? ' active' : ''), 'aria-pressed': String(v === value), dataset: { v: String(v) },
+        onclick: () => on(v, v === value),
+      }, l))),
+      h('span', { class: 'field-hint' }, hint));
+    /** 中身を描き直す。押したボタンを描き直しても、選んでいる所（フォーカス）はそのまま */
+    const redraw = (box, parts) => {
+      const btns = () => [...box.querySelectorAll('button')];
+      const had = btns().indexOf(document.activeElement);
+      clear(box); UI.append(box, parts);
+      if (had >= 0 && btns()[had]) btns()[had].focus({ preventScroll: true });
+    };
+    /** 全画面になった・解けた・設定が変わったときに描き直す。画面から外れたら、知らせを受けるのをやめる（最初の 1 回は画面に入る前に描く） */
+    const live = (box, fill) => {
+      let drawn = false;
+      const on = () => { if (drawn && !box.isConnected) { NS.Immersive.offChange(on); return; } drawn = true; fill(); };
+      NS.Immersive.onChange(on); on();
+      return box;
+    };
     // 全画面（ゲームのアプリのように、スマホの下のボタンや上のバーを隠す）：js/immersive.js
     const immersiveSection = () => {
       const I = NS.Immersive;
       if (!I) return null;
       const box = h('div', { class: 'stack-sm immersive-settings' });
-      let drawn = false;
-      const fill = () => {
-        // 設定を閉じたり別のタブに移ったりして画面から外れたら、知らせを受けるのをやめる（最初の 1 回は画面に入る前に描く）
-        if (drawn && !box.isConnected) { I.offChange(fill); return; }
-        drawn = true;
-        clear(box);
+      const setMode = async (v, same) => {
+        if (same && (I.wanted() || !I.element)) return;
+        const kept = NS.Shape.keep;
+        s.immersive = v === 'app' ? true : v === 'never' ? false : 'always';
+        // 向きを決められるのは、全画面の間だけ。自分から全画面になるときは、いま出ている向きを、次からも使う
+        if (v === 'never') s.orient = ''; else if (I.wanted()) s.orient = kept;
+        changed();
+        await I.apply();
+        if (v === 'never' && kept) toast('全画面をやめました。画面の向きは「端末に合わせる」に戻しました', 'success');
+      };
+      return live(box, () => {
         const fsNow = !!I.element;
-        const canToggle = I.supported() && !I.appFullscreen();
-        UI.append(box, [
+        const can = I.supported() && !I.appFullscreen() && !NS.Shape.hostFull();
+        redraw(box, [
           h('h3', { class: 'form-section' }, '全画面'),
-          h('label', { class: 'rule-row' },
-            h('input', { type: 'checkbox', checked: s.immersive !== false, onchange: (e) => { s.immersive = e.target.checked; changed(); I.apply(); } }),
-            h('span', { class: 'rule-text' }, h('strong', null, 'スマホ・タブレットでは全画面で使う（ゲームのアプリのように、下のボタンや上のバーを隠す）'),
-              h('span', { class: 'muted small' }, '画面に触れると全画面になります。隠れたボタン（ホーム・戻るなど）やバーは、画面の下の端から上へスワイプすると、画面の上に重なってしばらく出ます（ホーム画面に入れたアプリも同じです）。'))),
+          can && I.touchDevice() ? pick('触れたら全画面にする', I.mode(), [['app', 'アプリで開いたとき'], ['always', 'いつも'], ['never', 'しない']],
+            '全画面では、ゲームのアプリのように、下のボタン（ホーム・戻るなど）や上のバーが隠れます。画面の下の端から上へスワイプすると、しばらく出ます。「アプリで開いたとき」は、ホーム画面に入れた夢筆で開いたときだけ、という意味です。',
+            setMode) : null,
           h('p', { class: 'small muted immersive-state', 'aria-live': 'polite' }, I.describe()),
           App.oldInstall() ? h('div', { class: 'row' }, btn('下の帯の色を直す方法', { small: true, onClick: () => App.showBarHelp() })) : null,
-          canToggle && !I.touchDevice() ? h('div', { class: 'row' },
+          // 触れれば全画面になるときは出さない（やめても、次に触れるとまた全画面になるため）
+          can && !I.wanted() && !NS.Shape.asPc() ? h('div', { class: 'row' },
             btn(fsNow ? '全画面をやめる' : '今すぐ全画面にする', { small: true, icon: fsNow ? 'shrink' : 'expand', onClick: () => (fsNow ? I.exit() : I.enter()) })) : null]);
-      };
-      I.onChange(fill);
-      fill();
-      return box;
+      });
     };
     // 画面の形と向き（スマートフォン・タブレットだけ）：js/shape.js
     const shapeSection = () => {
       const S = NS.Shape;
       if (!S || (!S.canPc() && !S.canKeep())) return null;
+      const I = NS.Immersive;
       const box = h('div', { class: 'stack-sm shape-settings' });
-      const pick = (label, value, opts, hint, on) => h('div', { class: 'field' },
-        h('span', { class: 'field-label' }, label),
-        h('div', { class: 'chips', role: 'group', 'aria-label': label }, opts.map(([v, l]) => h('button', {
-          type: 'button', class: 'chip' + (v === value ? ' active' : ''), 'aria-pressed': String(v === value), dataset: { v: String(v) },
-          onclick: () => on(v, v === value),
-        }, l))),
-        h('span', { class: 'field-hint' }, hint));
-      // 選んだものを、設定に残す（向きと形は、片方を選ぶと、もう片方が戻ることがある：js/shape.js）
-      const keepShape = () => { s.pcForm = S.pc; s.orient = S.keep; changed(); fill(); };
+      // 選んだものを、設定に残す（向きと形は、片方を選ぶと、もう片方が戻ることがある：js/shape.js）。
+      // 自分から全画面にならない開き方（ブラウザなど）で選んだ向きは、その場だけのものなので、残さない
+      const keepShape = () => { s.pcForm = S.pc; if (!S.keep || I.wanted()) s.orient = S.keep; changed(); fill(); };
       const setForm = async (v, same) => {
         if (same) return;
         const kept = S.keep;
@@ -611,22 +630,17 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         if (!okay) toast(`この端末では、ここから${v === 'portrait' ? '縦' : '横'}にできませんでした。端末の「自動回転」を入れて、本体を${v === 'portrait' ? '縦' : '横'}にしてください`, 'error');
         else if (wasPc && !S.pc) toast(`${v === 'portrait' ? '縦' : '横'}画面にしました。向きを決めている間は、スマホの形で表示します`, 'success');
       };
-      const chips = () => [...box.querySelectorAll('.chip')];
-      const fill = () => {
-        const had = chips().indexOf(document.activeElement); // 押したボタンを描き直しても、選んでいる所（フォーカス）はそのまま
-        clear(box);
-        UI.append(box, [
+      const fill = () => redraw(box, [
           h('h3', { class: 'form-section' }, '画面の形と向き'),
           S.canPc() ? pick('画面の形', S.pc, [[false, 'スマホの形'], [true, 'パソコンの形']],
             'パソコンの形では、一覧と中身が横に並びます。字は小さくなるので、2本の指で広げて見ます。端末の「自動回転」を入れて、本体を横にすると、もっと見やすくなります。',
             setForm) : null,
           S.canKeep() ? pick('画面の向き', S.keep, [['', '端末に合わせる'], ['portrait', '縦のまま'], ['landscape', '横のまま']],
             S.pc ? '「横のまま」「縦のまま」を選ぶと、スマホの形に戻して、その場で向きを変えます。'
-              : '「横のまま」を押すと、その場で横画面になります（端末の自動回転を切っていても、横になります）。次に開いたときは、はじめに画面に触れると、この向きになります。',
+              : I.wanted() ? '「横のまま」を押すと、その場で横画面になります（端末の自動回転を切っていても、横になります）。次に開いたときは、はじめに画面に触れると、この向きになります。'
+                : '「横のまま」を押すと、その場で全画面になって、横に変わります（端末の自動回転を切っていても、横になります）。この向きは、全画面の間だけです。戻る操作で全画面をやめると、元に戻ります。',
             setTurn) : null]);
-        if (had >= 0 && chips()[had]) chips()[had].focus({ preventScroll: true });
-      };
-      fill();
+      live(box, fill);
       // 画面が回ると、見えている高さが変わる。いま押した所が、画面の外へ行かないようにする
       let shown = false;
       const off = S.onChange(() => {
@@ -655,6 +669,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         UI.field('本文の文字サイズ（px）', number(s.fontSize, 12, 32, 1, (v) => { s.fontSize = v; changed(); })),
         UI.field('行間', number(s.lineHeight, 1.3, 3, 0.1, (v) => { s.lineHeight = v; changed(); })),
         shapeSection(),
+        immersiveSection(),
         h('h3', { class: 'form-section' }, '入力'),
         h('label', { class: 'rule-row' },
           h('input', { type: 'checkbox', checked: s.fullSpace !== false, onchange: (e) => { s.fullSpace = e.target.checked; changed(); } }),
@@ -664,8 +679,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         NS.Tips ? h('label', { class: 'rule-row' },
           h('input', { type: 'checkbox', class: 'tips-toggle', checked: NS.Tips.enabled(), onchange: (e) => NS.Tips.setEnabled(e.target.checked) }),
           h('span', { class: 'rule-text' }, h('strong', null, 'その場のヒントを出す'),
-            h('span', { class: 'muted small' }, '画面をはじめて開いたときに、使い方を短いヒントで知らせます（その所は輪で囲みます。1回に1つ。キーボードが出ている間や、練習の間は出しません）。もう一度はじめから出すときは「使い方」から。'))) : null,
-        immersiveSection()),
+            h('span', { class: 'muted small' }, '画面をはじめて開いたときに、使い方を短いヒントで知らせます（その所は輪で囲みます。1回に1つ。キーボードが出ている間や、練習の間は出しません）。もう一度はじめから出すときは「使い方」から。'))) : null),
       rules: () => h('div', { class: 'stack' },
         h('div', { class: 'grid-3' },
           UI.field('一文の最大文字数', number(s.maxSentenceLength, 30, 400, 5, (v) => { s.maxSentenceLength = v; changed(); })),
@@ -1035,15 +1049,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   // ───── アプリとして入れる（PWA） ─────
   let installEvent = null;
-  // ホーム画面に入れたアプリとして開いているか。manifest の指定で全画面（fullscreen）に開いたときも含める
-  // （全画面 API で全画面にしたブラウザのタブは含めない）。全画面 API で全画面にしている間は display-mode が fullscreen に
-  // 変わるので、開いたとき（まだ全画面 API を使っていないとき）の様子も覚えておく
-  const appNow = () => {
-    const mm = (q) => typeof window.matchMedia === 'function' && window.matchMedia(q).matches;
-    return mm('(display-mode: standalone)') || (mm('(display-mode: fullscreen)') && !(document.fullscreenElement || document.webkitFullscreenElement)) || window.navigator.standalone === true;
-  };
-  const openedAsApp = appNow();
-  App.standalone = () => openedAsApp || appNow();
+  // ホーム画面に入れたアプリとして開いているか（js/shape.js）
+  App.standalone = () => NS.Shape.asApp();
   App.canInstall = () => !!installEvent && !App.standalone();
   App.install = async function () {
     if (!installEvent) return false;

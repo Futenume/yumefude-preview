@@ -105,7 +105,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // ───── 段の表の線（ものさし） ─────
   // 線の長さが、時間の長さ。どの段も同じものさしを使うので、「16年後」は「15年後」より、ちょうど1年分だけ長い。
   // 長さをそのままにできないのは、次の2つだけ：
-  // ・近すぎて丸が重なる所（「3日後」など）は、丸がくっつかない間（least）まで広げる
+  // ・近すぎて丸が重なる所（「3日後」など）は、丸がくっつかない間（least）まで広げる。1年に満たない間なら、丸を大きくして、「3日後」の字を丸の中に収める（bead）
   // ・ほかの間とくらべて、飛びぬけて長い所（300年など）は、途中を切って短くする（切った所には、画面でしるしを付ける）
   // unit … 札1枚分の長さ（px）。ふつうの大きさ（1倍）のとき、この作品でよくある間が、これくらいになるように、1年の長さを決める
   const LINE = {
@@ -115,6 +115,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     dot: 18, // 同じ段の丸と丸の間の、いちばん短い長さ（px）。丸だけでは押しにくいほど近いので、下の札でも、前へ・後ろへのボタンでも、同じ出来事を開けるようにする（WCAG 2.2「2.5.8 押す所の大きさ」の「同等のもの」）
     cross: 6, // 違う段の、違う時期の丸を、縦にそろって見えないように、ずらす長さ（px）
     band: 25, // 「同じ時期」の帯と、帯の外の丸との間（px）
+    ball: 8, // ふつうの丸の、半径（px）
+    bead: 5, // 字を収めた大きな丸と、となりの丸との間（px。中身を出している丸に付く、外側の輪の分も）
   };
   const ZOOM = { min: 0.15, max: 3, step: 1.25 }; // 大きさ（ふつうの何倍か）
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -173,13 +175,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
   /**
    * 丸の場所を決める。z … ふつうの何倍か、opt … { unit: 札1枚分の長さ, wide: 丸の間を少し広く取る割合（パソコン） }
-   * 戻り値：{ xs: 列ごとの場所（最初の列が 0）, u: 1年の長さ, cuts: 途中を切った所 [{ from, to, x }], end: いちばん右の丸 }
+   * ax.hops の bead … その間の言葉（「3日後」）を中に収めた丸の、幅（px。画面の側で、字の幅から決めて入れておく。なければ、ふつうの丸）
+   * 戻り値：{ xs: 列ごとの場所（最初の列が 0）, u: 1年の長さ, cuts: 途中を切った所 [{ from, to, x }], end: いちばん右の丸（大きな丸なら、その分も）, beads: 間（hops）ごとの、字を収めた丸の幅（ふつうの丸なら 0） }
    */
   function lay(ax, z, opt) {
     const { cols, hops } = ax; const n = cols.length;
     const u = yearWidth(ax, opt.unit) * z; const cap = LINE.cut * opt.unit * z; const free = opt.unit * Math.max(z, 0.45);
     const near = (y) => Math.max(LINE.dot, least(y) * (opt.wide || 1) * z ** 0.6);
     const into = cols.map(() => []); hops.forEach((o) => into[o.to].push(o));
+    // 字を丸に収める間：1年に満たなくて、本当の長さのままでは、前の丸にくっつく間。小さく見ているとき（1倍より小さいとき）は、場所がないので、ふつうの丸にする
+    const beads = hops.map((o) => (o.bead && z >= 1 && o.own != null && o.own < 0.98 && o.y * u < LINE.ball + LINE.bead + o.bead / 2 ? o.bead : 0));
+    const half = new Map(); const more = cols.map(() => 0); // half … 丸の半径（列と段ごと。ふつうの丸は入れない）、more … その列の丸が、ふつうの丸より、左右にどれだけ大きいか
+    beads.forEach((w, i) => { if (w) { half.set(hops[i], w / 2); more[hops[i].to] = Math.max(more[hops[i].to], w / 2 - LINE.ball); } });
+    const big = beads.some(Boolean); const before = new Map(); if (big) { const last = []; hops.forEach((o) => { before.set(o, last[o.r]); last[o.r] = o; }); } // before … 同じ段の、1つ前の間
+    /** 前の丸との間に、少なくとも空ける長さ。字を収めた丸は、どれだけたったかが読めるので、広げて見ているときも、前の丸のすぐとなりに置く */
+    const space = (o) => { const a = big && half.get(before.get(o)); const b = big && half.get(o); return a || b ? Math.max(b ? least(o.own) * (opt.wide || 1) : near(o.own), (a || LINE.ball) + LINE.bead + (b || LINE.ball)) : near(o.own); };
     /** 左の列から順に置く。most … 切らない間の、いちばん長い長さ（px）。切った間は、それより少し長くする */
     const put = (most) => {
       const xs = Array(n).fill(0); const cuts = []; const known = new Map(); let wait = [];
@@ -187,7 +197,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const floor = (k, loose) => {
         if (!k) return 0;
         const step = cols[k].q === cols[k - 1].q ? 0 : cols[k].band || cols[k - 1].band ? LINE.band : LINE.cross;
-        return Math.max(xs[k - 1] + step, ...into[k].map((o) => xs[o.from] + (loose ? free : near(o.own))));
+        let low = Math.max(xs[k - 1] + step, ...into[k].map((o) => xs[o.from] + (loose ? Math.max(free, space(o)) : space(o))));
+        // 大きな丸は、「同じ時期」の帯（全部の段を通る）にも、かからないように
+        if (big) for (let c = k - 1; c >= 0 && xs[c] > low - 3 * LINE.band; c--) if (cols[c].q !== cols[k].q && (cols[c].band || cols[k].band)) low = Math.max(low, xs[c] + LINE.band + more[c] + more[k]);
+        return low;
       };
       for (let k = 0; k < n; k++) {
         const c = cols[k];
@@ -214,7 +227,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       at = put(most);
     }
     const { xs, cuts } = at; cuts.forEach((o) => { o.x = (xs[o.from] + xs[o.to]) / 2; });
-    return { xs, u, cuts, end: n ? Math.max(...xs) : 0 };
+    return { xs, u, cuts, end: n ? Math.max(...xs.map((x, k) => x + more[k])) : 0, beads };
   }
   /** 丸が全部、room（px）に入る大きさ（何倍か）。lo から hi まで。入りきらなければ lo */
   function fitZoom(ax, room, opt, lo, hi) {
@@ -234,7 +247,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** その段の1年が、画面で何 px か。時間の進み方が違う段は、丸の間を広げてあるので、よくある間から数える */
   function pace(ax, pos, r) {
     const v = pos.u * ax.speed[r];
-    const own = ax.plain[r] ? [] : ax.hops.filter((o) => o.r === r && o.own > 0).map((o) => (pos.xs[o.to] - pos.xs[o.from]) / o.own).sort((p, q) => p - q);
+    const mine = ax.plain[r] ? [] : ax.hops.filter((o) => o.r === r && o.own > 0); const far = mine.filter((o) => !pos.beads[ax.hops.indexOf(o)]);
+    const own = (far.length ? far : mine).map((o) => (pos.xs[o.to] - pos.xs[o.from]) / o.own).sort((p, q) => p - q);
     return own.length ? Math.max(v, own[own.length >> 1]) : v;
   }
   /** 段 r の線のうち、長さの分かる所 [左の端, 右の端]（px）。いつか分からない出来事が外側にあれば、そこまでは伸ばさない。どこも分からなければ null */
@@ -535,6 +549,24 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     }
     // 4. 目盛りの上の前後
     const S = scale(row, time, all, rows, months || [], g);
+    /** 同じ時期の出来事の中で、いちばん細かく書いてあるものの、目盛りの上の場所 */
+    const surest = (ids) => { const i = ids.filter((j) => S.on[j]).sort((a, b) => S.on[a].w - S.on[b].w || (speed(a) !== 1) - (speed(b) !== 1))[0]; return i == null ? null : S.on[i]; };
+    /** 古い順の出来事 list を、ほかの段の、すぐ前の出来事より後ろに置く（on … 出来事ごとの場所） */
+    const queue = (list, on) => {
+      const past = Array.from({ length: R }, () => []); // 段ごとの、もう見た出来事（古い順）
+      for (let k = 0; k < list.length;) {
+        let e = k;
+        while (e < list.length && on(list[e]).t - on(list[k]).t < 1e-7 && on(list[e]).w === on(list[k]).w) e++;
+        const now = list.slice(k, e);
+        // 段の中の順番が年の順でなくて食い違うときは、もう少し前の出来事と比べる
+        now.forEach((i) => past.forEach((ids, r) => {
+          if (r === row[i]) return;
+          for (let q = ids.length - 1; q >= 0 && q >= ids.length - 12; q--) if (g.find(ids[q]) === g.find(i) || g.before(ids[q], i)) break;
+        }));
+        now.forEach((i) => past[row[i]].push(i));
+        k = e;
+      }
+    };
     const lists = new Map();
     all.forEach((i) => { const o = S.on[i]; if (o) { if (!lists.has(o.c.group)) lists.set(o.c.group, []); lists.get(o.c.group).push(i); } });
     lists.forEach((list) => {
@@ -547,20 +579,19 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           if (row[i] !== row[j] && on(i).c !== on(j).c && Math.max(a, b) < 1.5 * Math.min(a, b) && on(i).t - on(j).t < Math.min(a, b) / 2) g.join(j, i);
         }
       });
-      const past = Array.from({ length: R }, () => []); // 段ごとの、もう見た出来事（古い順）
-      for (let k = 0; k < list.length;) {
-        let e = k;
-        while (e < list.length && on(list[e]).t - on(list[k]).t < 1e-7 && on(list[e]).w === on(list[k]).w) e++;
-        const now = list.slice(k, e);
-        // ほかの段の、すぐ前の出来事より後ろ。段の中の順番が年の順でなくて食い違うときは、もう少し前の出来事と比べる
-        now.forEach((i) => past.forEach((ids, r) => {
-          if (r === row[i]) return;
-          for (let q = ids.length - 1; q >= 0 && q >= ids.length - 12; q--) if (g.find(ids[q]) === g.find(i) || g.before(ids[q], i)) break;
-        }));
-        now.forEach((i) => past[row[i]].push(i));
-        k = e;
-      }
+      queue(list, on);
     });
+    // 「3日後」のような、年のない出来事も、すぐ前の出来事から数えれば、いつごろか分かる。ほかの段の出来事との前後を、それで決める（年で決めた順番と食い違うときは、年のほうを守る）
+    const soft = new Map();
+    lanes.forEach((lane) => lane.forEach((i, k) => {
+      const y = k && !S.on[i] ? laterBy(events[i].when) : null; if (y == null) return;
+      const o = soft.get(lane[k - 1]) || surest(g.members[g.find(lane[k - 1])]);
+      if (o) soft.set(i, { c: o.c, t: o.t + y * speed(i), w: 0 });
+    }));
+    if (soft.size) {
+      const on = (i) => soft.get(i) || S.on[i]; const tick = (i) => Math.round(on(i).t * 1e6);
+      lists.forEach((list, group) => queue(list.concat(all.filter((i) => soft.has(i) && soft.get(i).c.group === group)).sort((a, b) => tick(a) - tick(b) || on(b).w - on(a).w), on));
+    }
     // 5. 前後の決まりを守りながら、年表に並んでいる順に取り出す
     const heads = [];
     const waits = new Map(); const after = new Map(); const firstAt = new Map();
@@ -589,8 +620,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const times = Array(x).fill(null); const before = Array(R).fill(null);
     periods.forEach((q) => {
       const ids = q.items.map((m) => index.get(m.t));
-      const sure = ids.filter((i) => S.on[i]).sort((i, j) => S.on[i].w - S.on[j].w || (speed(i) !== 1) - (speed(j) !== 1))[0];
-      let o = sure == null ? null : { t: S.on[sure].t, w: S.on[sure].w, g: S.on[sure].c.group, soft: false };
+      const sure = surest(ids);
+      let o = sure && { t: sure.t, w: sure.w, g: sure.c.group, soft: false };
       if (!o) ids.some((i) => { const y = laterBy(events[i].when); const p = before[row[i]]; if (y != null && p) o = { t: p.t + y * speed(i), w: 0, g: p.g, soft: true }; return !!o; });
       for (let k = q.x; k < q.x + q.w; k++) times[k] = o;
       ids.forEach((i) => { before[row[i]] = o; });
