@@ -475,7 +475,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       // 段（世界ごと）と、「同じ時期」の印
       if (t.row != null && !okId(t.row)) delete t.row;
       if (t.sync != null && !okId(t.sync)) delete t.sync;
+      // 種類（「重要」など。丸の色と形）
+      if (t.kind != null && !okId(t.kind)) delete t.kind;
     });
+    // 出来事の種類の一覧（js/timeline.js）。無ければ、はじめから用意してある種類を使う
+    if (Array.isArray(p.timelineKinds)) p.timelineKinds = NS.Timeline.cleanKinds(p.timelineKinds, okId, () => UI.uid('tk')); else delete p.timelineKinds;
     // 年表の段（js/timeline.js）。timelineRows が空なら、段に分けていない。timelineRowsOld … 分けるのをやめたときの段（また分けるときに使う）
     ['timelineRows', 'timelineRowsOld'].forEach((key) => {
       const seen = new Set();

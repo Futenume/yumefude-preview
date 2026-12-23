@@ -37,20 +37,45 @@
     const ok = await UI.confirm('はじめて開いた人と同じ画面から始めます。いまの練習帳は、もう開けなくなります。いつもの夢筆の作品は変わりません。', { okLabel: 'はじめから試す' });
     if (ok) window.OTAMESHI.fresh();
   }
+  const event = ([row, when, title, desc, sync, nowAt, kind]) => Object.assign({ id: UI.uid('t'), when, title, desc: desc || '', row }, sync ? { sync } : {}, nowAt ? { now: true } : {}, kind ? { kind } : {});
+  /** 例の種類：はじめからある「重要」「些細な事」に、「伏線」を足したもの */
+  const KINDS = () => NS.Timeline.DEFAULT_KINDS.concat(Object.assign({ id: 'hint' }, NS.Timeline.KIND_EXAMPLES[0])).map((k) => Object.assign({}, k));
   /** 練習帳に入れる、例の年表（上の段が現代、下の段が異世界） */
   function exampleTimeline(p) {
     const now = UI.uid('tr'); const other = UI.uid('tr'); const same = UI.uid('ts');
     p.timelineRows = [{ id: now, name: '現代' }, { id: other, name: '異世界' }];
     p.timeline = [
-      [other, '王国暦297年', '魔王が封じられる'],
-      [now, '2010年', '佐藤蓮、生まれる'],
-      [now, '2026年4月', '交通事故にあう', '高校の入学式の帰り道。', same],
+      [other, '王国暦297年', '魔王が封じられる', '北の塔に、7つの鍵で閉じこめた。', '', false, 'major'],
+      [now, '2010年', '佐藤蓮、生まれる', '港町の、小さな本屋の長男。'],
+      [now, '2026年4月', '交通事故にあう', '高校の入学式の帰り道。', same, false, 'major'],
       [other, '王国暦312年 春', '写本師の家に生まれ変わる', '前世の記憶を持ったまま、リオとして生まれる。', same],
-      [now, '2030年', '友人たちが墓参りをする'],
-      [other, '王国暦327年 秋', '王都の写本工房に弟子入り', '', '', true],
-      [other, '王国暦330年', '封印がゆるむ'],
-      [other, '3日後', '封印の間へ向かう'],
-    ].map(([row, when, title, desc, sync, nowAt]) => Object.assign({ id: UI.uid('t'), when, title, desc: desc || '', row }, sync ? { sync } : {}, nowAt ? { now: true } : {}));
+      [now, '2030年', '友人たちが墓参りをする', '1人だけ、来なかった友人がいる。', '', false, 'hint'],
+      [other, '王国暦327年 秋', '王都の写本工房に弟子入り', '朝が早くて、つらい。', '', true, 'minor'],
+      [other, '王国暦330年', '封印がゆるむ', '塔の鍵が、1つ割れていた。', '', false, 'major'],
+      [other, '3日後', '封印の間へ向かう', '師匠と、2人で。'],
+    ].map(event);
+    p.timelineKinds = KINDS();
+  }
+  /** 何日かおきの出来事がならぶ、例の年表（「最大」で1日ずつの丸、「最小」でまとまった丸になる） */
+  function exampleDays(p) {
+    const now = UI.uid('tr'); const other = UI.uid('tr'); const same = UI.uid('ts');
+    p.timelineRows = [{ id: now, name: '現代' }, { id: other, name: '異世界' }];
+    p.timeline = [
+      [now, '2026年4月7日', '入学式', '桜が、もう散りはじめていた。', same],
+      [now, '2026年4月8日', '部活の見学', '文芸部は、部員が1人だけ。', '', false, 'minor'],
+      [now, '2026年4月10日', '図書室で、古い本を見つける', '読めない文字で書いてある。', '', true, 'hint'],
+      [now, '2026年4月21日', '本の中から、声がする', '「だれか、いるのか」', '', false, 'major'],
+      [now, '2026年6月11日', '消えた先輩の日記を読む', '最後の日付は、4月7日。', '', false, 'hint'],
+      [now, '2026年6月13日', '先輩の家をたずねる', '部屋は、4月のままだった。'],
+      [now, '2026年7月20日', '図書室から、消える', '夏休みの初日。', '', false, 'major'],
+      [now, '2026年7月21日', '家族が捜しはじめる'],
+      [other, '王国暦312年4月7日', '先輩が、城の前で目をさます', '手に、古い本を持っていた。', same, false, 'major'],
+      [other, '翌日', '騎士に助けられる', '言葉が、通じない。'],
+      [other, '3日後', '言葉を習いはじめる', '最初に覚えたのは「水」。', '', false, 'minor'],
+      [other, '10日後', '本に、声をかける', '「だれか、いるのか」', '', false, 'hint'],
+      [other, '王国暦312年7月20日', '城の前に、だれかが現れる', '', '', false, 'major'],
+    ].map(event);
+    p.timelineKinds = KINDS();
   }
   /** 時間の進み方が違う世界の、例の年表（現代の1日＝異世界の1年。図書室と王都で、2回つながる） */
   function examplePace(p) {
@@ -65,7 +90,7 @@
       [other, '王国暦319年', '王女の近衛騎士になる', '', '', true],
       [now, '2026年7月30日', '図書室で見つかる', '10日しかたっていない。', back],
       [other, '王国暦322年', '元の世界へ帰る', '10年がすぎていた。', back],
-    ].map(([row, when, title, desc, sync, nowAt]) => Object.assign({ id: UI.uid('t'), when, title, desc: desc || '', row }, sync ? { sync } : {}, nowAt ? { now: true } : {}));
+    ].map(event);
   }
   /** 造語の文字の例：手で描いた、少しゆがんだ文字（[読み, 意味, 線の点]）。読みをつなぐと「ほしぞら」と書ける */
   const HAND = [
@@ -79,7 +104,7 @@
   }
 
   // ───── 例の入った練習帳（ふだんの練習帳には、手を付けない）─────
-  const contents = (p) => JSON.stringify([p.timelineRows || [], p.timeline || [], p.glyphs || []]);
+  const contents = (p, v) => JSON.stringify([p.timelineRows || [], p.timeline || [], p.glyphs || []].concat(v >= 2 ? [p.timelineKinds || []] : [])); // v … 覚え方の版（1 … 種類を見ていなかったころ）
   /**
    * 例を開く。例は、いつも「はじめの形」で出す。前に開いたときに書き直していたら、それは残したまま、新しい例をもう1冊作る
    * （前に変えたものが最初に出て、直っていないように見えることがないように）。
@@ -92,7 +117,7 @@
     const sample = {}; fill(sample);
     const sign = JSON.stringify(sample).replace(/"(id|row|sync)":"[^"]*"/g, '"$1"'); // 例そのものの印（番号は毎回変わるので除く）
     let p = rec.id ? await Store.loadProject(rec.id).catch(() => null) : null;
-    const changed = !!p && contents(p) !== rec.body;
+    const changed = !!p && contents(p, rec.v || 1) !== rec.body;
     let made = !p;
     if (changed) p = null;
     if (!p) {
@@ -102,13 +127,23 @@
       fill(p); await Store.saveProject(p); made = true;
     }
     await App.openProject(p.id, 'lore');
-    UI.lsSet(KEY, { id: p.id, sign, body: contents(await Store.loadProject(p.id)) });
+    UI.lsSet(KEY, { id: p.id, sign, v: 2, body: contents(await Store.loadProject(p.id), 2) });
     go();
     if (NS.Tips) NS.Tips.hide();
     if (changed) toast('例を、はじめの形で開きました。前に書き直したものは、作品の一覧に残っています', 'info');
     else if (made) toast(say, 'info');
   }
   const toTimeline = () => App.navigate('lore', { tab: 'timeline' });
+  /** 年表を開いて、大きさのボタン（「最大」など）を押し、「今」の丸をまん中に出しておく */
+  const toSize = (word) => () => {
+    toTimeline(); let left = 90;
+    const press = () => {
+      const b = [...document.querySelectorAll('#view .tlb-zoom')].find((e) => e.textContent.trim() === word); if (!b) { if (left--) requestAnimationFrame(press); return; }
+      if (b.getAttribute('aria-pressed') !== 'true') b.click();
+      requestAnimationFrame(() => { const at = document.querySelector('#view .tlb-now'); const wrap = at && at.closest('.tlb'); if (wrap) { const [r, w] = [at, wrap].map((e) => e.getBoundingClientRect()); wrap.scrollLeft += r.left + r.width / 2 - w.left - w.width / 2; } });
+    };
+    press();
+  };
   const toGlyphs = () => { const M = NS.SigilView && NS.SigilView._mem; if (M) { M.mode = 'glyph'; M.glyph = null; } App.navigate('lore', { tab: 'sigil' }); };
   // 今回の新しいところへ、すぐ行けるボタン（make.mjs の --try で選ぶ）。4つめがあれば、それが true のときだけ出す
   const TRY = {
@@ -117,8 +152,9 @@
       if (NS.Tips) NS.Tips.hide(); // 下に出るヒントが、ボタンに重ならないように
       a.scrollIntoView({ block: 'center' }); const b = a.querySelector('a'); if (b) b.focus({ preventScroll: true });
     }],
-    timeline: ['段に分けた年表を見る', 'rows', () => openExample('timeline', '練習帳：現代と異世界の年表', exampleTimeline, toTimeline, '例の年表を、別の練習帳に作りました。丸を押すと、中身が出ます')],
-    pace: ['時間の進み方が違う世界の例を見る', 'clock', () => openExample('pace', '練習帳：時間の進み方が違う世界', examplePace, toTimeline, '例の年表を、別の練習帳に作りました。自由に書き直せます')],
+    timeline: ['段に分けた年表を見る', 'rows', () => openExample('timeline', '練習帳：現代と異世界の年表', exampleTimeline, toTimeline, '例の年表を、別の練習帳に作りました。丸を押すと内容が出て、もう一度押すとしまえます')],
+    days: ['1日ずつの丸と、まとまった丸を見る', 'clock', () => openExample('days', '練習帳：何日かおきの年表', exampleDays, toSize('最大'), '1日が、丸1つになっています。「最小」を押すと、近い日の出来事が、紫の丸にまとまります')],
+    pace: ['時間の進み方が違う世界の例を見る', 'hourglass', () => openExample('pace', '練習帳：時間の進み方が違う世界', examplePace, toTimeline, '例の年表を、別の練習帳に作りました。自由に書き直せます')],
     glyph: ['造語の文字を整えて、書き順を見る', 'feather', () => openExample('glyph', '練習帳：造語の文字', exampleGlyphs, toGlyphs, '手で描いた文字を4つ入れました。「整える」→「きれいに整える」を押してみてください')],
     shape: ['画面の形と向きを選ぶ', 'turn', () => {
       App.openSettings('view');
@@ -146,6 +182,22 @@
         btn('1分で試す', { icon: 'play', primary: true, onClick: () => Tour.start(Tour.FIRST || 'basics') }),
         btn('はじめて開いた画面から試す', { icon: 'rotate', onClick: fresh })));
   }
+  // ───── 年表の「3年後」の線の形を、見くらべる（お試し版だけ。決まったら、アプリは片方だけにする）─────
+  const HOP = NS.Timeline && NS.Timeline.HOP; const HOP_KEY = 'tsuzuri.otameshiHop';
+  const HOPS = [['square', 'A 角ばった線', 'M3 15V5H33V15'], ['round', 'B 丸い線', 'M3 15V12Q3 5 10 5H26Q33 5 33 12V15']];
+  if (HOP && HOPS.some((o) => o[0] === UI.lsGet(HOP_KEY, ''))) HOP.shape = UI.lsGet(HOP_KEY, '');
+  function compare() {
+    const box = HOP && document.querySelector('#view .tlb-box'); if (!box || box.classList.contains('none')) return;
+    if (box.previousElementSibling && box.previousElementSibling.matches('.otameshi-hop')) return;
+    const draw = (d) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 36 18'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.appendChild(p); return s; };
+    box.before(h('div', { class: 'otameshi-hop', role: 'group', 'aria-label': '「3年後」の線の形（お試し版だけの切り替え）' },
+      h('span', null, '「3年後」の線の形をくらべる'),
+      ...HOPS.map(([shape, name, d]) => h('button', { type: 'button', class: 'chip' + (HOP.shape === shape ? ' active' : ''), 'data-shape': shape, 'aria-pressed': String(HOP.shape === shape), onclick: () => {
+        if (HOP.shape === shape) return;
+        HOP.shape = shape; UI.lsSet(HOP_KEY, shape); toTimeline(); // 描き直す（見ている所・大きさ・出していた内容は、そのまま）
+        const again = () => { const b = document.querySelector(`.otameshi-hop [data-shape=${shape}]`); if (b) b.focus({ preventScroll: true }); }; setTimeout(again, 60);
+      } }, draw(d), h('span', null, name)))));
+  }
   function dress() {
     const hero = document.querySelector('#view .home-hero');
     if (!hero || hero.dataset.otameshi) return;
@@ -160,7 +212,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const view = document.getElementById('view');
-    new MutationObserver(() => { dress(); emptyText(); }).observe(view, { childList: true, subtree: true });
+    new MutationObserver(() => { dress(); emptyText(); compare(); }).observe(view, { childList: true, subtree: true });
     // 「新しい作品」：作品名をたずねる前に断る（#view で先に受ける。案内とヒントが見ている document の合図は、そのまま届く）
     view.addEventListener('click', (e) => {
       if (!isNew(e.target.closest('.home-hero button'))) return;

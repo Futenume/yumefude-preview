@@ -408,9 +408,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     items.forEach((it) => {
       if (!it) { m.appendChild(h('div', { class: 'popmenu-sep' })); return; }
       m.appendChild(h('button', {
-        type: 'button', role: 'menuitem', class: 'popmenu-item' + (it.danger ? ' danger' : ''),
+        type: 'button', role: it.on == null ? 'menuitem' : 'menuitemradio', class: 'popmenu-item' + (it.danger ? ' danger' : ''), 'aria-checked': it.on == null ? null : String(!!it.on),
         onclick: () => { m.remove(); it.onClick && it.onClick(); },
-      }, it.icon ? icon(it.icon, 16) : h('span', { class: 'icon-spacer' }), it.label));
+      }, it.icon instanceof Node ? it.icon : it.icon ? icon(it.icon, 16) : h('span', { class: 'icon-spacer' }), it.label, it.on ? icon('check', 16) : null));
     });
     document.body.appendChild(m);
     closeOnBack(m, () => m.remove());
@@ -427,7 +427,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', off, true); }
     };
     setTimeout(() => document.addEventListener('mousedown', off, true), 0);
-    const first = m.querySelector('button');
+    const first = m.querySelector('[aria-checked=true]') || m.querySelector('button');
     if (first) first.focus();
     m.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); m.remove(); } });
     return m;

@@ -68,6 +68,13 @@ async function main(browser, base, dev, name) {
   // 例は、いつもはじめの形で開く。書き直したものは消さずに残し、新しい例をもう1冊作る
   const EXAMPLES = [
     ['timeline', '段に分けた年表を見る', '年表', '.tlb-card', () => ({ n: document.querySelectorAll('.tlb-card').length, first: Tsuzuri.App.project.timeline[0].title, look: [...document.querySelectorAll('.tlb-name')].map((e) => e.textContent).join() + '・同じ時期' + document.querySelectorAll('.tlb-band').length }), 8, '現代,異世界・同じ時期1', () => { Tsuzuri.App.project.timeline[0].title = '書き直した出来事'; }],
+    ['days', '1日ずつの丸と、まとまった丸を見る', '何日かおきの例', '.tlb-blank', async () => {
+      // 開くと「最大」（1日が丸1つ）になっている。「最小」を押すと、近い日の出来事が1つの丸にまとまる
+      const z = [...document.querySelectorAll('.tlb-zoom')]; const on = () => (z.find((b) => b.getAttribute('aria-pressed') === 'true') || { textContent: '' }).textContent.trim(); const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const first = on() + '：まだ書いていない日' + (document.querySelectorAll('.tlb-day').length > 20 ? 'も丸' : 'なし'); z.find((b) => b.textContent.trim() === '最小').click(); await wait(200);
+      const some = document.querySelectorAll('.tlb-at.is-some').length; const small = on() + '：まとまった丸' + (some >= 3 ? 'あり' : some); z.find((b) => b.textContent.trim() === '標準').click(); await wait(200);
+      return { n: document.querySelectorAll('.tlb-at:not([hidden]) > .tlb-card').length, first: Tsuzuri.App.project.timeline[0].title, look: first + '・' + small + '・種類' + Tsuzuri.App.project.timelineKinds.map((k) => k.name).join('と') };
+    }, 13, '最大：まだ書いていない日も丸・最小：まとまった丸あり・種類重要と些細な事と伏線', () => { Tsuzuri.App.project.timelineKinds.pop(); }],
     ['pace', '時間の進み方が違う世界の例を見る', '時間の進み方の例', '.tlb-pace', async () => {
       // 段の頭には砂時計だけが見え、押したときだけ、となりに速さが出る
       const all = [...document.querySelectorAll('.tlb-pace')]; const seen = all.map((e) => e.textContent.trim()).join('') + (document.querySelector('.tlb-tip:not([hidden])') ? '（はじめから出ている）' : '');
@@ -97,6 +104,17 @@ async function main(browser, base, dev, name) {
     assert(c.id !== a.id && c.n === n && c.look === look && c.first === a.first && c.list === a.list + 1 && /（2）$/.test(c.title) && old.length > 50, `書き直したあとに押しても、最初からはじめの形の${what}が出る。書き直したほうは、作品の一覧に残る`);
     await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); Tsuzuri.App.navigate('home'); });
     await same(what + 'を開いて、書き直した');
+  }
+  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('timeline') && !!(Tsuzuri.Timeline && Tsuzuri.Timeline.HOP))) {
+    // 「3年後」の線の形（A・B）を、年表の上で切り替えて見くらべる。開き直しても、選んだほうのまま
+    const hop = () => pv.evaluate(() => { const box = document.querySelector('.otameshi-hop'); const d = [...document.querySelectorAll('.tlb-hop')].map((e) => e.getAttribute('d')).join(''); return { shown: document.querySelectorAll('.otameshi-hop').length, on: [...box.querySelectorAll('[aria-pressed=true]')].map((b) => b.textContent.trim()).join(), round: /Q/.test(d), any: d.length > 20, open: document.querySelectorAll('.tlb-panel').length, over: document.documentElement.scrollWidth - innerWidth, focus: document.activeElement.dataset.shape || '' }; });
+    const show = async () => { await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: '段に分けた年表を見る' }).click(); await pv.waitForSelector('.otameshi-hop'); await pv.waitForSelector('.tlb-hop'); await pv.waitForTimeout(300); };
+    await show(); const a1 = await hop(); await pv.locator('.tlb-card').first().evaluate((e) => e.click()); await pv.waitForTimeout(200);
+    await pv.locator('.otameshi-hop .chip', { hasText: 'B 丸い線' }).click(); await pv.waitForTimeout(400); const b1 = await hop();
+    assert(a1.shown === 1 && a1.on === 'A 角ばった線' && !a1.round && a1.any && b1.shown === 1 && b1.on === 'B 丸い線' && b1.round && b1.open === 1 && b1.focus === 'round' && a1.over <= 1 && b1.over <= 1, '年表の上の「A 角ばった線・B 丸い線」で、「3年後」の線の形を見くらべられる（出していた内容は、出たまま）');
+    await pv.reload(); await boot(pv); await show(); const b2 = await hop(); await pv.locator('.otameshi-hop .chip', { hasText: 'A 角ばった線' }).click(); await pv.waitForTimeout(400); const a2 = await hop();
+    assert(b2.on === 'B 丸い線' && b2.round && a2.on === 'A 角ばった線' && !a2.round, '開き直しても、選んだ線の形のまま。もう一度 A にも戻せる');
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('線の形を見くらべた');
   }
   if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('shape'))) {
     await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.waitForSelector('.otameshi-note');

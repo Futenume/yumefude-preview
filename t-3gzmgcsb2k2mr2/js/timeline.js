@@ -8,6 +8,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
  *                     pace … 時間の進み方が違う段だけにある（下の「目盛り」）
  *   出来事の row   … 段の id。無い・知らない id のときは、いちばん上の段として見せる（出来事を隠さない）
  *   出来事の sync  … 「同じ時期」の印。同じ印の出来事は、暦が違っても、段をまたいでそろえる
+ *   p.timelineKinds … 出来事の種類（「重要」「些細な事」など。本人が決める）[{ id, name, color, shape, line }]。無ければ、はじめから用意してある種類（DEFAULT_KINDS）
+ *   出来事の kind  … 種類の id。無い・知らない id のときは「ふつう」
  *
  * 目盛り（どの段も、同じ1本の時間の軸）
  *   ・何も決めていなければ、どの段も同じ速さで時間が進む。だから「同じ時期」が1組あれば、暦の違う段の年どうしも比べられる
@@ -102,34 +104,96 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return hit ? hit[0] : '';
   }
 
+  // ───── 出来事の種類（丸の色と形） ─────
+  // 丸の中に字を書かない代わりに、色と形で見分ける。並べ方には使わない
+  // 色の値は css/app.css の --kind-…（明るい・暗い・セピア）。たがいに、段の色とも、まとまった丸の紫とも見分けられるように、離れ方を計算して選んだ（赤と緑が見分けにくい人の見え方でも。tests/timeline.test.js）
+  // 似て見える色どうしでも、形で見分けられるように、色だけの種類は、はじめからは作らない（WCAG 2.2「1.4.1 色の使用」）
+  const KIND_COLORS = [['red', '赤'], ['orange', 'だいだい'], ['green', '緑'], ['sky', '水色'], ['blue', '青'], ['pink', '桃'], ['gray', '灰'], ['', '段と同じ色']];
+  // [名前, 呼び名, 形]。まん中が 0 で、半径 12 の丸と同じくらいの大きさ。横へは 13 まで（となりの丸にかからないように）
+  const KIND_SHAPES = [
+    ['round', '丸', 'M-11 0A11 11 0 1 1 11 0A11 11 0 1 1 -11 0Z'],
+    ['square', '四角', 'M-9.4 -9.4H9.4V9.4H-9.4Z'],
+    ['diamond', 'ひし形', 'M0 -12.6L12.2 0L0 12.6L-12.2 0Z'],
+    ['tri', '三角', 'M0 -11.6L12 9.2H-12Z'],
+    ['star', '星', 'M0 -12.4L3.6 -4.3L12.7 -3.5L5.9 2.4L7.8 11.3L0 6.7L-7.8 11.3L-5.9 2.4L-12.7 -3.5L-3.6 -4.3Z'],
+    ['heart', 'ハート', 'M0 11.2C-4.4 7.4 -12 3 -12 -3.6C-12 -7.8 -9 -10.2 -6 -10.2C-3.4 -10.2 -1.2 -8.6 0 -6.4C1.2 -8.6 3.4 -10.2 6 -10.2C9 -10.2 12 -7.8 12 -3.6C12 3 4.4 7.4 0 11.2Z'],
+    ['flower', '花', 'M3.9 -5.3A5.1 5.1 0 1 1 6.3 2A5.1 5.1 0 1 1 0 6.6A5.1 5.1 0 1 1 -6.3 2A5.1 5.1 0 1 1 -3.9 -5.3A5.1 5.1 0 1 1 3.9 -5.3Z'],
+    ['burst', 'ギザギザ', 'M0 -12.4L2.9 -7L8.8 -8.8L7 -2.9L12.4 0L7 2.9L8.8 8.8L2.9 7L0 12.4L-2.9 7L-8.8 8.8L-7 2.9L-12.4 0L-7 -2.9L-8.8 -8.8L-2.9 -7Z'],
+    ['shield', '盾', 'M0 -11.8L10 -8.6V-0.6C10 5.6 5.6 9.6 0 12C-5.6 9.6 -10 5.6 -10 -0.6V-8.6Z'],
+    ['drop', 'しずく', 'M0 -12.6C3.6 -7 9.2 -2.2 9.2 3.4A9.2 8.6 0 0 1 -9.2 3.4C-9.2 -2.2 -3.6 -7 0 -12.6Z'],
+    ['cross', '十字', 'M-4.2 -11.4H4.2V-4.2H11.4V4.2H4.2V11.4H-4.2V4.2H-11.4V-4.2H-4.2Z'],
+    ['moon', '月', 'M3.2 -11.2A11.6 11.6 0 1 0 11.2 4.4A9.4 9.4 0 0 1 3.2 -11.2Z'],
+  ];
+  // line … 中を塗らずに、ふちだけ（「重要」より目立たせたくない種類に）
+  const DEFAULT_KINDS = [{ id: 'major', name: '重要', color: 'red', shape: 'star' }, { id: 'minor', name: '些細な事', color: 'gray', shape: 'diamond', line: true }];
+  // 種類を足すときの例
+  const KIND_EXAMPLES = [
+    { name: '伏線', color: 'sky', shape: 'square' }, { name: '戦い', color: 'orange', shape: 'burst' }, { name: '出会い', color: 'pink', shape: 'heart' },
+    { name: '別れ', color: 'blue', shape: 'drop' }, { name: '旅', color: 'green', shape: 'tri' }, { name: '秘密', color: '', shape: 'moon' },
+  ];
+  const KIND_NAME = 20; // 名前の長さ（字）
+  const PLAIN_KIND = 'ふつう'; // 種類を決めていない出来事の呼び名（丸は、段の色の輪）
+  const kindsOf = (p) => (p && Array.isArray(p.timelineKinds) ? p.timelineKinds : DEFAULT_KINDS);
+  const kindOf = (kinds, t) => (t && t.kind && kinds.find((k) => k.id === t.kind)) || null;
+  const kindName = (k) => (k ? String(k.name || '').trim() || '名前なし' : PLAIN_KIND);
+  /** 保存してある種類を、正しい形だけにする（知らない色は段と同じ色に、知らない形は丸に）。newId … id が無い・重なっているときに付ける */
+  function cleanKinds(list, okId, newId) {
+    const seen = new Set();
+    return (Array.isArray(list) ? list : []).filter((k) => k && typeof k === 'object').slice(0, 40).map((k) => {
+      const id = okId(k.id) && !seen.has(k.id) ? k.id : newId(); seen.add(id);
+      const out = { id, name: (typeof k.name === 'string' || typeof k.name === 'number' ? String(k.name) : '').slice(0, KIND_NAME), color: KIND_COLORS.some((c) => c[0] === k.color) ? k.color : '', shape: KIND_SHAPES.some((c) => c[0] === k.shape) ? k.shape : 'round' };
+      if (k.line === true) out.line = true;
+      return out;
+    });
+  }
+  /** 新しく足す種類の、色と形：まだ使っていない色と形から（使いきったら、いちばん少ないもの。ただし、同じ組にはしない） */
+  function freshLook(kinds) {
+    const used = (key, v) => kinds.filter((k) => k[key] === v).length; const same = (c, s) => kinds.some((k) => k.color === c && k.shape === s);
+    const colors = KIND_COLORS.map((c) => c[0]); const shapes = KIND_SHAPES.map((c) => c[0]).filter((s) => s !== 'round'); let best = null;
+    shapes.forEach((shape, i) => colors.forEach((color, j) => { const n = (same(color, shape) ? 1000 : 0) + (used('shape', shape) + used('color', color)) * 10 + (color ? 0 : 5) + i * 0.1 + j * 0.01; if (!best || n < best.n) best = { n, color, shape }; }));
+    return { color: best.color, shape: best.shape };
+  }
+
   // ───── 段の表の線（ものさし） ─────
   // 線の長さが、時間の長さ。どの段も同じものさしを使うので、「16年後」は「15年後」より、ちょうど1年分だけ長い。
   // 長さをそのままにできないのは、次の2つだけ：
-  // ・近すぎて丸が重なる所（「3日後」など）は、丸がくっつかない間（least）まで広げる。1年に満たない間なら、丸を大きくして、「3日後」の字を丸の中に収める（bead）
+  // ・近すぎて丸が重なる所（「3日後」など）は、丸がくっつかない間まで広げる。広げた所でも、長い間ほど少し長くして、「3日」と「3年」が同じ長さにならないようにする
   // ・ほかの間とくらべて、飛びぬけて長い所（300年など）は、途中を切って短くする（切った所には、画面でしるしを付ける）
-  // unit … 札1枚分の長さ（px）。ふつうの大きさ（1倍）のとき、この作品でよくある間が、これくらいになるように、1年の長さを決める
+  // unit … ふつうの大きさ（1倍）のときに、この作品でよくある間を、何 px にするか。これで、1年の長さを決める
+  // 丸の大きさは、どの丸も同じ。年表を小さくしたときは、たくさん入るように、全部の丸が、そろって少し小さくなる（ballAt）
+  // 大きさで、見せ方が変わる（merged・daily）：
+  // ・標準より小さくしていくと、近い出来事が、1週間・1か月の丸にまとまる（いつかが、はっきり分かるものだけ。出来事は減らさず、押せば中が見られる）
+  // ・標準より大きくしていくと、伸びるのは1年の長さだけ。長い間は、まん中を縮めたまま、両側を本当の長さで見せる。1日が丸1つ分の長さになったら、書いていない日にも丸を置く
   const LINE = {
-    long: 2.1, // いちばん長い間（飛びぬけたものは除く）は、札何枚分までにするか
-    cut: 2.4, // 札何枚分より長くなったら、途中を切るか
+    long: 2.1, // いちばん長い間（飛びぬけたものは除く）は、unit の何倍までにするか
+    cut: 2.4, // unit の何倍より長くなったら、途中を切るか
     apart: 5.5, // 次に長い間の何倍を超えたら、「飛びぬけて長い」とみなすか
-    dot: 18, // 同じ段の丸と丸の間の、いちばん短い長さ（px）。丸だけでは押しにくいほど近いので、下の札でも、前へ・後ろへのボタンでも、同じ出来事を開けるようにする（WCAG 2.2「2.5.8 押す所の大きさ」の「同等のもの」）
-    cross: 6, // 違う段の、違う時期の丸を、縦にそろって見えないように、ずらす長さ（px）
-    band: 25, // 「同じ時期」の帯と、帯の外の丸との間（px）
-    ball: 8, // ふつうの丸の、半径（px）
-    bead: 5, // 字を収めた大きな丸と、となりの丸との間（px。中身を出している丸に付く、外側の輪の分も）
+    ball: 24, // 丸の大きさ（直径。px）。指で押せて、形の違いも分かる大きさ（WCAG 2.2「2.5.8 押す所の大きさ」の 24px）
+    dot: 18, // 同じ段の、続いた丸のまん中からまん中までの、いちばん短い長さ（px。1倍のとき。標準では、その2倍くらい）
   };
-  const ZOOM = { min: 0.15, start: 3, max: 12, step: 1.25 }; // 大きさ（ふつうの何倍か）。start … 標準（開いた最初の大きさ）。ここから、大きくも小さくもできる
+  const ZOOM = { min: 0.03, start: 3, step: 1.25 }; // 大きさ（ふつうの何倍か）。start … 標準（開いた最初の大きさ）。ここから、大きくも小さくもできる
+  // まとまり [何日までか, どれだけはっきり分かっている間だけか（2 … 日まで、1 … 月まで）, 標準の何倍より小さくしたら, 何日分が丸1つより狭くなったら]。1週間・1か月の順
+  const BUNCH = [[7, 2, 0.85, 7], [31, 1, 0.55, 30.4]];
+  // 1日ずつの丸（日の数と px）：plain … 標準の大きさでは、1日を、これより長くしない、from … 1日がこの長さになったら置く、most … いちばん大きくしたとき、side … 長い間の、出来事のあと・前に見せる日、all … この日数までの間は、全部の日を見せる
+  const DAY = { plain: 36, from: 36, most: 48, side: 8, all: 31 };
+  // 丸から丸へかける橋（「16年後」）の形：square … まっすぐ上がって、横に渡り、まっすぐ降りる。round … 同じ流れを、角を丸めて
+  const HOP = { shape: 'square' };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  /** 同じ段の、続いた丸と丸の間に、少なくとも空ける長さ（px）。y … 間の年の数（分からなければ null）。長い間ほど少しだけ広くして、「3日」と「3年」が同じ長さにならないようにする */
-  function least(y) {
+  /** 大きさ z のときの、丸の大きさ（px）。std … 標準の大きさ。標準の3分の1（ふつうの大きさ）より小さくしていくと、少しずつ小さくなる（いちばん小さくて3分の2） */
+  const ballAt = (z, std, ball) => (ball || LINE.ball) * clamp((std ? (z * ZOOM.start) / std : z) ** 0.25, 2 / 3, 1);
+  const touch = (ball) => 1.375 * ball - 4; // 丸と丸のまん中どうしの間が、これより短くはならない（すき間は、大きい丸で 5px、小さい丸で 2px）
+  /** 広げた所で、長い間ほど少しだけ広くする分（px。1倍のとき）。y … 間の年の数（分からなければ null） */
+  function longer(y) {
     const k = y == null ? 0.5 : clamp(Math.log(Math.max(y, 3 / 365) / (3 / 365)) / Math.log(365 / 3), 0, 1);
-    return LINE.dot + 8 * k + (y > 1 ? Math.min(8, 4 * Math.log10(y)) : 0);
+    return 8 * k + (y > 1 ? Math.min(8, 4 * Math.log10(y)) : 0);
   }
   /**
    * 並べた結果（arrange）を、長さの計算に使う形にする。
    *   cols … 列ごと { t: 時刻（もとになる段の年の数。分からなければ null）, g: 比べられるまとまり, band: 「同じ時期」の列か, q: 何番目の時期か, lanes: 出来事のある段 }
    *   hops … 同じ段の、続いた2つの丸 { r, from, to, y: もとになる段の年でどれだけ, own: その段の年でどれだけ }（分からなければ null）
    *   rules … 段ごとの、目もりを付けられる所 { parts: [{ from, to, a, b }], first, last }（from 列から to 列まで。その段の年の数で a から b）。年の書いてある出来事がない段は null
+   *   seq  … 段ごとの、出来事の並び [{ k: 列, d: 前の出来事から何日か（その段の日の数。分からなければ null）, sure: その間が、どれだけはっきりしているか（2 … 日まで、1 … 月まで、0 … それより粗い）, w: その出来事の時期の細かさ（その段の年の数。前の出来事から数えるときは、数える元の細かさ。読めなければ Infinity） }]
+   *   ruleOf(cols) … 別の列の並びでの rules、years … 段ごとの、年の数え方（arrange の yearsIn）
    */
   function axis(a, rows) {
     const cols = []; const later = [];
@@ -145,8 +209,14 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     // 「3日後」のような時期は、次の、年の書いてある出来事を追いこさないように
     const next = new Map(); const last = new Map();
     for (let k = cols.length - 1; k >= 0; k--) { const o = a.times[k]; if (cols[k].t != null) next.set(cols[k].g, cols[k].t); else if (o && o.soft) Object.assign(cols[k], { t: Math.min(o.t, next.has(o.g) ? next.get(o.g) : Infinity), g: o.g, soft: true }); }
-    cols.forEach((c) => { if (c.t == null) return; if (c.soft && last.has(c.g)) c.t = Math.max(c.t, last.get(c.g)); last.set(c.g, c.t); });
     const speed = rows.map(speedOf);
+    // 年の分からない出来事のあとの「3日後」「2年後」は、その出来事を 0 として数える（いつかは分からなくても、間の長さは分かるので）
+    const seen = []; cols.forEach((c, k) => c.lanes.forEach((r) => {
+      const p = seen[r]; seen[r] = k; if (c.t != null || p == null || later[k][r] == null) return;
+      if (cols[p].t == null) cols.forEach((o) => { if (o.q === cols[p].q) Object.assign(o, { t: 0, g: 'v' + p }); });
+      Object.assign(c, { t: cols[p].t + later[k][r] * speed[r], g: cols[p].g, soft: true });
+    }));
+    cols.forEach((c) => { if (c.t == null) return; if (c.soft && last.has(c.g)) c.t = Math.max(c.t, last.get(c.g)); last.set(c.g, c.t); });
     const hops = []; const prev = [];
     cols.forEach((c, k) => c.lanes.forEach((r) => {
       const p = prev[r]; prev[r] = k;
@@ -154,16 +224,159 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const y = c.t != null && cols[p].t != null && cols[p].g === c.g ? c.t - cols[p].t : later[k][r] == null ? null : later[k][r] * speed[r];
       hops.push({ r, from: p, to: k, y, own: y == null ? null : y / speed[r] });
     }));
-    const rules = rows.map((_, r) => {
-      const y = a.yearsIn(r); if (!y) return null;
+    // どれだけ細かく分かっているか。「3日後」のような出来事は、数える元の出来事と同じ
+    const into = new Map(hops.map((o) => [o.r + '|' + o.to, o])); const seq = rows.map(() => []);
+    a.periods.forEach((q) => q.items.forEach(({ t, r, x: k }) => {
+      const o = into.get(r + '|' + k); const was = seq[r][seq[r].length - 1]; const on = a.on(t); const rel = !on && was && later[k][r] != null ? laterSure(t.when) : null;
+      const w = on ? on.w / speed[r] : rel != null ? Math.max(was.w, [1, 1 / 12, 1 / 365][rel]) : Infinity;
+      const both = was ? Math.max(was.w, w) : Infinity;
+      seq[r].push({ k, d: o && o.own != null ? o.own * 365 : null, sure: !o || o.own == null ? 0 : rel != null ? rel : both <= 1.01 / 365 ? 2 : both < 0.13 ? 1 : 0, w });
+    }));
+    // 日まで分かっている列：日付のある出来事の列（「同じ時期」で結んだ相手の日付でもよい）と、そこから「3日後」のように数えた出来事の列
+    cols.forEach((c, k) => { c.fine = c.lanes.some((r) => { const i = seq[r].findIndex((o) => o.k === k); const o = seq[r][i]; return o.w <= 1.01 / 365 || (i > 0 && o.sure === 2 && cols[seq[r][i - 1].k].fine); }); });
+    const years = rows.map((_, r) => a.yearsIn(r));
+    const ruleOf = (cols) => years.map((y) => {
+      if (!y) return null;
       const ks = cols.map((c, k) => k).filter((k) => cols[k].t != null && cols[k].g === y.g);
       if (!ks.length) return null;
       const part = (from, to) => { const [ta, tb] = [cols[from].t, cols[to].t]; const c = y.cal(ta); return { from, to, c, a: y.at(c, ta), b: y.at(c, tb) }; };
       return { first: part(ks[0], ks[0]), last: part(ks[ks.length - 1], ks[ks.length - 1]), parts: ks.slice(1).map((k, n) => part(ks[n], k)), text: y.text, day: y.day };
     });
-    return { cols, hops, rules, speed, plain: rows.map((r) => !paceOf(r)) };
+    return { cols, hops, rules: ruleOf(cols), ruleOf, years, seq, speed, plain: rows.map((r) => !paceOf(r)) };
   }
-  /** ふつうの大きさのときの、1年の長さ（px）。よくある間（長いほうから3分の1くらいの所）を札1枚分にし、いちばん長い間も、長くしすぎない */
+
+  const NEAR_DAY = 0.02; // 日の数を整数にするときに、計算のずれを見こむ分（日）
+  /** 段 r の出来事 o（seq の1つ）が、その段の暦で何日目か { cal, day, t0: その日の初めの時刻 }。日まで書いていなければ null */
+  function dayAt(ax, r, o) {
+    const c = ax.cols[o.k]; const y = ax.years[r]; if (!y || c.t == null || c.g !== y.g || o.w > 1.01 / 365) return null;
+    const cal = y.cal(c.t); const v = y.at(cal, c.t) * 365; const day = Math.floor(v + NEAR_DAY); return { cal, day, t0: c.t - (Math.max(0, v - day) * ax.speed[r]) / 365 };
+  }
+  /** 段 r の、列 k の出来事の日付 { c: 暦, y, m, d }。「3日後」も、数える元の日付が分かれば出す。分からなければ null */
+  function dateOf(ax, r, k) { const o = ax.seq[r].find((q) => q.k === k); const q = o && dayAt(ax, r, o); return q ? ax.years[r].date(q.cal, q.day) : null; }
+
+  // ───── 小さくしたとき：近い出来事を、1週間・1か月の丸にまとめる ─────
+  /**
+   * 段の出来事の並び（seq）を、まとまりに分ける。level … 1 なら1週間まで、2 なら1か月まで
+   * 近いものどうしから順にまとめる。先に1週間のまとまりを作り、それを合わせて1か月にするので、大きさを変えても、まとまりが組み直されない
+   * まとめないもの：間がはっきり分からない出来事・「同じ時期」の帯2つ（帯は、どれも見えたままにする）
+   * 戻り値：[{ a: 何番目から, b: 何番目まで, days: 端から端までの日の数 }]（1つだけのものも入る）
+   */
+  function bunches(list, level, bandAt) {
+    let out = list.map((o, i) => ({ a: i, b: i, days: 0, band: bandAt(o.k) ? 1 : 0 }));
+    BUNCH.slice(0, level).forEach(([most, sure]) => {
+      const gap = (i) => list[out[i].a]; const fits = (i) => gap(i).d != null && gap(i).sure >= sure && out[i - 1].band + out[i].band < 2 && out[i - 1].days + gap(i).d + out[i].days <= most + 0.05;
+      for (;;) {
+        let best = 0; for (let i = 1; i < out.length; i++) if (fits(i) && (!best || gap(i).d < gap(best).d - 1e-9)) best = i;
+        if (!best) return;
+        const [p, q] = [out[best - 1], out[best]]; out.splice(best - 1, 2, { a: p.a, b: q.b, days: p.days + gap(best).d + q.days, band: p.band + q.band });
+      }
+    });
+    return out;
+  }
+  /**
+   * まとめたあとの軸。levels … 段ごとの level（0 … まとめない）
+   * 戻り値：{ ax: lay に渡す軸, at: もとの列 → この軸の列, groups: まとまり [{ r, k: 丸を置くもとの列, ks: 中の出来事のもとの列, days, kind: 1（1週間）か 2（1か月） }] }。まとまるものがなければ null
+   * 丸は、いちばん前の出来事の所に置く（「同じ時期」の出来事が入っていれば、帯の所に）
+   */
+  function merged(ax, levels) {
+    const groups = []; const gone = new Set(); const id = (r, k) => r + '|' + k;
+    ax.seq.forEach((list, r) => { if (levels[r]) bunches(list, levels[r], (k) => ax.cols[k].band).forEach((b) => {
+      if (b.a === b.b) return;
+      const some = list.slice(b.a, b.b + 1); const k = (some.find((o) => ax.cols[o.k].band) || some[0]).k;
+      groups.push({ r, k, ks: some.map((o) => o.k), days: b.days, kind: b.days > BUNCH[0][0] + 0.05 || some.slice(1).some((o) => o.sure < BUNCH[0][1]) ? 2 : 1 });
+      some.forEach((o) => { if (o.k !== k) gone.add(id(r, o.k)); });
+    }); });
+    if (!groups.length) return null;
+    const cols = []; const at = [];
+    ax.cols.forEach((c, k) => { const lanes = c.lanes.filter((r) => !gone.has(id(r, k))); if (lanes.length) cols.push(Object.assign({}, c, { lanes })); at[k] = Math.max(0, cols.length - 1); });
+    const hops = [];
+    ax.seq.forEach((list, r) => {
+      let p = null; let sum = 0; // sum … 前の丸からの日の数（分からない間があれば null）
+      list.forEach((o) => {
+        sum = sum == null || o.d == null ? null : sum + o.d;
+        if (gone.has(id(r, o.k))) return;
+        if (p != null) {
+          const [a, b] = [ax.cols[p], ax.cols[o.k]]; const y = a.t != null && b.t != null && a.g === b.g ? b.t - a.t : sum == null ? null : (sum / 365) * ax.speed[r];
+          hops.push({ r, from: at[p], to: at[o.k], y, own: y == null ? null : y / ax.speed[r] });
+        }
+        p = o.k; sum = 0;
+      });
+    });
+    return { ax: { cols, hops, rules: ax.ruleOf(cols), speed: ax.speed, plain: ax.plain }, at, groups };
+  }
+
+  // ───── 大きくしたとき：1日ずつ、丸を置く ─────
+  /**
+   * 書いていない日にも、列を作る。side … 段ごとの、長い間の、出来事のあと・前に何日ずつ見せるか（0 … この段では、1日ずつは見せない）
+   * 日付の分かる段は、暦の日で。分からない段は、その出来事から何日後かで数える（「2026年」だけの出来事のあとも、「翌日」「2日後」…）
+   * 戻り値：{ ax, at: もとの列 → この軸の列, days: 書いていない日 [{ r, k: この軸の列, prev・next: 前と次の出来事のもとの列（なければ -1）, n: 前の出来事から何日か（前がないか、数えられなければ null）, ago: 数えられないときの、次の出来事の何日前か, date: { c: 暦, y, m, d } か null, head: 続きのはじめ（長い間のあと）か }],
+   *           num: 出来事の日（段と列 'r|k' ごと。{ y, m, d } か、日付のない出来事から数えて { n: 何日後 }。分からなければ null） }
+   */
+  function daily(ax, side) {
+    const ONE = 1 / 365; const id = (r, k) => r + '|' + k; const near = NEAR_DAY;
+    const cols = ax.cols.map((c, k) => Object.assign({}, c, { empty: [] }, c.t == null ? { t: 0, g: 'n' + k } : {})); const num = new Map();
+    /** 出来事が、何日目か。frame … 数え方（同じなら、引き算で間の日の数が分かる）、v・day … 何日目か、t0 … その日の初め */
+    const place = (r, o, was) => {
+      const q = dayAt(ax, r, o); if (q) return Object.assign(q, { frame: 'c' });
+      const c = cols[o.k]; const s = ONE * ax.speed[r];
+      if (was && was.frame !== 'c' && o.d != null && o.sure === 2) { const v = was.v + o.d; const day = Math.floor(v + near); return { frame: was.frame, v, day, t0: c.t - Math.max(0, v - day) * s }; }
+      return { frame: 'e' + o.k, v: 0, day: 0, t0: c.t };
+    };
+    const want = new Map(); // まとまり → 書いていない日
+    ax.seq.forEach((list, r) => {
+      const K = side[r]; if (!K) return;
+      const s = ONE * ax.speed[r]; const at = []; list.forEach((o, i) => { at.push(place(r, o, at[i - 1])); });
+      let end = null; // いちばん近い、左の日（続きのはじめを見分ける）
+      const add = (i, g, t, n, day, cal, late) => { if (!want.has(g)) want.set(g, []); want.get(g).push({ r, g, t, n, prev: i < 0 ? -1 : list[i].k, next: i + 1 < list.length ? list[i + 1].k : -1, date: cal ? ax.years[r].date(cal, day) : null, head: end == null || day !== end + 1, late: !!late, ago: late || null }); end = day; };
+      list.forEach((o, i) => {
+        const p = at[i]; const c = cols[o.k]; const q = at[i + 1]; const e = q && cols[list[i + 1].k]; const cal = p.frame === 'c' ? p.cal : null;
+        num.set(id(r, o.k), cal ? ax.years[r].date(cal, p.day) : p.day ? { n: p.day } : null);
+        if (!i && cal) for (let n = K; n; n--) add(-1, c.g, p.t0 - n * s, null, p.day - n, cal, n);
+        end = p.day;
+        if (q && q.frame === p.frame && (!cal || q.cal === cal)) { // 間の日の数が、はっきり分かる
+          const all = q.day - p.day; const step = all > 0 && e.g === c.g ? (q.t0 - p.t0) / all : s;
+          for (let n = 1; n < all; n++) if (all <= DAY.all || n <= K || all - n <= K) add(i, c.g, p.t0 + n * step, n, p.day + n, cal);
+          return;
+        }
+        const stop = e && e.g === c.g ? e.t - s / 2 : Infinity; let last = p.t0;
+        for (let n = 1; n <= K && p.t0 + n * s < stop; n++) add(i, c.g, last = p.t0 + n * s, n, p.day + n, cal);
+        if (q && q.frame === 'c') { end = null; for (let n = K; n; n--) { const t = q.t0 - n * s; if (e.g !== c.g || t > last + s / 2) add(i, e.g, t, null, q.day - n, q.cal, n); } }
+      });
+    });
+    // どの列のあとに入れるか（at）。同じまとまりの中では時刻の順に、同じ段では前の出来事と次の出来事の間に。決まりが食い違って入れられない日は、見せない
+    const slots = cols.map(() => []); const head = []; // head … いちばん前の列より、さらに前
+    want.forEach((l, g) => {
+      l.sort((a, b) => a.t - b.t); const ks = cols.map((c, k) => k).filter((k) => cols[k].g === g); let j = -1; let low = -1;
+      const ok = l.filter((o) => {
+        while (j + 1 < ks.length && cols[ks[j + 1]].t <= o.t + near * ONE * ax.speed[o.r]) j++;
+        o.lo = Math.max(o.prev, j < 0 ? -1 : ks[j], low); o.hi = Math.min(o.next < 0 ? cols.length - 1 : o.next - 1, j + 1 < ks.length ? ks[j + 1] - 1 : cols.length - 1); if (o.lo > o.hi) return false;
+        low = o.lo; return true;
+      });
+      for (let i = ok.length - 1, top = cols.length; i >= 0; i--) { top = ok[i].late ? Math.min(ok[i].hi, top) : ok[i].lo; (top < 0 ? head : slots[top]).push(ok[i]); }
+    });
+    // 列の間の、日の並べ方：まとまりごとに時刻の順。同じ段では、前の出来事のあとの日が先
+    const out = []; const at = []; const days = []; let q = -1;
+    const fill = (l, had) => { // had … すぐ前の列（同じ時なら、いっしょに入れる）
+      const groups = new Map(); l.reverse().sort((a, b) => a.t - b.t).forEach((o) => { if (!groups.has(o.g)) groups.set(o.g, []); groups.get(o.g).push(o); }); const lists = [...groups.values()]; const left = new Map(); l.forEach((o) => { if (!o.late) left.set(o.r, (left.get(o.r) || 0) + 1); });
+      while (lists.some((x) => x.length)) {
+        const free = lists.filter((x) => x.length && !(x[0].late && left.get(x[0].r))); const from = free.find((x) => !x[0].late) || free[0]; if (!from) { lists.find((x) => x.length).shift(); continue; }
+        const o = from.shift(); if (!o.late) left.set(o.r, left.get(o.r) - 1);
+        if (!had || had.g !== o.g || Math.abs(o.t - had.t) > near * ONE * ax.speed[o.r] || had.lanes.includes(o.r)) out.push(had = { t: o.t, g: o.g, soft: false, band: false, q: q--, lanes: [], empty: [] });
+        had.lanes.push(o.r); had.empty.push(o);
+      }
+    };
+    fill(head, null); cols.forEach((c, k) => { at[k] = out.length; const mine = Object.assign({}, c, { lanes: c.lanes.slice() }); out.push(mine); fill(slots[k], mine); });
+    const hops = []; const last = [];
+    out.forEach((c, k) => {
+      c.empty.forEach((o) => { o.k = k; days.push(o); });
+      c.lanes.forEach((r) => {
+        const p = last[r]; last[r] = k; if (p == null) return;
+        const y = out[p].g === c.g ? c.t - out[p].t : null; hops.push({ r, from: p, to: k, y, own: y == null ? null : y / ax.speed[r] });
+      });
+    });
+    return { ax: { cols: out, hops, rules: ax.ruleOf(out), speed: ax.speed, plain: ax.plain, days: side }, at, days, num };
+  }
+  /** ふつうの大きさのときの、1年の長さ（px）。よくある間（長いほうから3分の1くらいの所）を unit にし、いちばん長い間も、長くしすぎない */
   function yearWidth(ax, unit) {
     const size = (list) => list.filter((y) => y > 1e-9).sort((p, q) => p - q);
     let gaps = size(ax.hops.filter((o) => ax.plain[o.r]).map((o) => o.y)); // 進み方の違う段は、もとになる段の時間では、とても短い間ばかりになるので、数えない
@@ -174,32 +387,38 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return Math.min(unit / gaps[Math.min(big, Math.floor(0.67 * (big + 1)))], (LINE.long * unit) / gaps[big]);
   }
   /**
-   * 丸の場所を決める。z … ふつうの何倍か、opt … { unit: 札1枚分の長さ, wide: 丸の間を少し広く取る割合（パソコン） }
-   * ax.hops の bead … その間の言葉（「3日後」）を中に収めた丸の、幅（px。画面の側で、字の幅から決めて入れておく。なければ、ふつうの丸）
-   * 戻り値：{ xs: 列ごとの場所（最初の列が 0）, u: 1年の長さ, cuts: 途中を切った所 [{ from, to, x }], end: いちばん右の丸（大きな丸なら、その分も）, beads: 間（hops）ごとの、字を収めた丸の幅（ふつうの丸なら 0） }
+   * 丸の場所を決める。z … ふつうの何倍か、opt … { unit: よくある間の長さ（1倍のとき）, wide: 丸の間を少し広く取る割合（パソコン）, ball: 丸の大きさ, std: 標準の大きさ（これより大きくすると、伸びるのは1年の長さだけ）, year: 1倍のときの1年の長さ（まとめた軸・1日ずつの軸では、もとの軸のもの） }
+   * 戻り値：{ xs: 列ごとの場所（丸のまん中。最初の列が 0）, u: 1年の長さ, cuts: 途中を切った所 [{ from, to, x, soft: 両側は、本当の長さか }], end: いちばん右の丸, ball: 丸の大きさ, soft }
    */
   function lay(ax, z, opt) {
-    const { cols, hops } = ax; const n = cols.length;
-    const u = yearWidth(ax, opt.unit) * z; const cap = LINE.cut * opt.unit * z; const free = opt.unit * Math.max(z, 0.45);
-    const near = (y) => Math.max(LINE.dot, least(y) * (opt.wide || 1) * z ** 0.6);
+    const { cols, hops, days } = ax; const n = cols.length; const ball = ballAt(z, opt.std, opt.ball);
+    const zz = opt.std ? Math.min(z, opt.std) : z; const far = !!opt.std && z > opt.std * (1 + 1e-9); const u = (opt.year || yearWidth(ax, opt.unit)) * z;
+    const free = opt.unit * Math.max(zz / 4, 0.2); // いつか分からない出来事との間。長さに意味がないので、短く（画面では点線でつなぐ）
+    const one = days ? Math.max(...ax.speed.map((s, r) => (days[r] ? (u * s) / 365 : 0))) : 0; // 1日ずつ見せている段の、1日の長さ
+    const full = LINE.cut * opt.unit * zz; const cap = days ? Math.min(full, 1.5 * one) : full;
     const into = cols.map(() => []); hops.forEach((o) => into[o.to].push(o));
-    // 字を丸に収める間：1年に満たなくて、本当の長さのままでは、前の丸にくっつく間。小さく見ているとき（1倍より小さいとき）は、場所がないので、ふつうの丸にする
-    const beads = hops.map((o) => (o.bead && z >= 1 && o.own != null && o.own < 0.98 && o.y * u < LINE.ball + LINE.bead + o.bead / 2 ? o.bead : 0));
-    const half = new Map(); const more = cols.map(() => 0); // half … 丸の半径（列と段ごと。ふつうの丸は入れない）、more … その列の丸が、ふつうの丸より、左右にどれだけ大きいか
-    beads.forEach((w, i) => { if (w) { half.set(hops[i], w / 2); more[hops[i].to] = Math.max(more[hops[i].to], w / 2 - LINE.ball); } });
-    const big = beads.some(Boolean); const before = new Map(); if (big) { const last = []; hops.forEach((o) => { before.set(o, last[o.r]); last[o.r] = o; }); } // before … 同じ段の、1つ前の間
-    /** 前の丸との間に、少なくとも空ける長さ。字を収めた丸は、どれだけたったかが読めるので、広げて見ているときも、前の丸のすぐとなりに置く */
-    const space = (o) => { const a = big && half.get(before.get(o)); const b = big && half.get(o); return a || b ? Math.max(b ? least(o.own) * (opt.wide || 1) : near(o.own), (a || LINE.ball) + LINE.bead + (b || LINE.ball)) : near(o.own); };
-    /** 左の列から順に置く。most … 切らない間の、いちばん長い長さ（px）。切った間は、それより少し長くする */
+    /** 同じ段の、前の丸との間に、少なくとも空ける長さ。1日ずつ見せているときは、どの日も同じ間 */
+    const grow = (opt.wide || 1) * zz ** 0.6; const near = Math.max(touch(ball), LINE.dot * grow); const space = (o) => (days ? touch(ball) : near + longer(o.own) * grow);
+    /** となりの列との間に、少なくとも空ける長さ：違う時期の丸が、縦にそろって見えない分。「同じ時期」の帯のとなりは、帯のふち（丸より 8px 外）にかからない分。日まで同じなら、縦にそろえる */
+    const sameDay = (a, b) => a.fine && b.fine && a.g === b.g && Math.abs(a.t - b.t) < 1e-7;
+    const beside = (a, b) => (a.q === b.q || sameDay(a, b) ? 0 : a.band && b.band ? ball + 20 : a.band || b.band ? ball + 11 : ball / 3);
+    /** 長すぎる間（px）を、何 px に縮めるか。most … 切らない間の、いちばん長い長さ */
+    const wave = days ? Math.max(1.15 * opt.unit, 1.2 * Math.min(one, full)) : 0; const blend = far ? Math.min(1, Math.log(z / opt.std) / Math.log(8)) : 0;
+    const press = (px, most) => {
+      if (days) return wave * (1 + 0.05 * Math.log(px / cap));
+      if (!far) return most * (1.15 + 0.05 * Math.log(px / cap));
+      // 標準より大きくしたとき：標準で切っていなかった間は、そこから少しずつしか伸びない。切っていた間は、だんだん同じ長さに近づける
+      const soft = cap * (1 + 0.05 * Math.log(px / cap)); const px0 = (px * opt.std) / z; if (px0 <= cap) return soft;
+      const shut = most * (1.15 + 0.05 * Math.log(px0 / cap)); return shut + Math.max(0, soft - shut) * blend;
+    };
+    /** 左の列から順に置く。切った間は、most より少し長くする */
     const put = (most) => {
       const xs = Array(n).fill(0); const cuts = []; const known = new Map(); let wait = [];
-      /** k 番目の列の、いちばん左の場所。loose … いつか分からない出来事を、札の入る間で置く */
+      /** k 番目の列の、いちばん左の場所。loose … いつか分からない出来事を、free だけ離して置く */
       const floor = (k, loose) => {
         if (!k) return 0;
-        const step = cols[k].q === cols[k - 1].q ? 0 : cols[k].band || cols[k - 1].band ? LINE.band : LINE.cross;
-        let low = Math.max(xs[k - 1] + step, ...into[k].map((o) => xs[o.from] + (loose ? Math.max(free, space(o)) : space(o))));
-        // 大きな丸は、「同じ時期」の帯（全部の段を通る）にも、かからないように
-        if (big) for (let c = k - 1; c >= 0 && xs[c] > low - 3 * LINE.band; c--) if (cols[c].q !== cols[k].q && (cols[c].band || cols[k].band)) low = Math.max(low, xs[c] + LINE.band + more[c] + more[k]);
+        let low = xs[k - 1] + beside(cols[k - 1], cols[k]); into[k].forEach((o) => { low = Math.max(low, xs[o.from] + (loose ? Math.max(free, space(o)) : space(o))); });
+        for (let c = k - 2; c >= 0 && xs[c] > low - ball - 20; c--) if (cols[c].band || cols[k].band) low = Math.max(low, xs[c] + beside(cols[c], cols[k])); // 1つ前の列が細くても、その前の帯にかからないように
         return low;
       };
       for (let k = 0; k < n; k++) {
@@ -207,36 +426,116 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         if (c.t == null) { wait.push(k); xs[k] = floor(k, !known.size); continue; }
         const p = known.get(c.g); const low = floor(k, p == null && !!k); let x = low;
         if (p != null) {
-          const px = (c.t - cols[p].t) * u; const short = px > cap ? most * (1.15 + 0.05 * Math.log(px / cap)) : px;
+          const px = (c.t - cols[p].t) * u; const short = px > cap ? press(px, most) : px;
           x = Math.max(low, xs[p] + Math.min(px, short));
           // 間にある、いつか分からない出来事は、広がった分だけ、同じ割合で広げる
           const from = xs[p]; const grow = low > from ? (x - from) / (low - from) : 1;
           wait.forEach((i) => { if (i > p) xs[i] = from + (xs[i] - from) * grow; });
-          if (short < px) cuts.push({ from: k - 1, to: k });
+          if (short < px) cuts.push({ from: k - 1, to: k, soft: far && !days, hard: !days && (!far || (px * opt.std) / z > cap) });
         }
         xs[k] = x; known.set(c.g, k); wait = [];
       }
       wait.forEach((k) => { xs[k] = floor(k, true); }); // さいごの、いつか分からない出来事
       return { xs, cuts };
     };
-    let most = 1.1 * free; let at = put(most);
+    let most = 1.1 * opt.unit * Math.max(zz, 0.2); let at = put(most);
     // 切った間が、切っていない間より短く見えないように（「300年」が「200年」より短くならないように）
-    if (at.cuts.length) {
-      const shut = cols.map(() => 0); at.cuts.forEach((o) => { shut[o.to] = 1; }); shut.forEach((v, k) => { if (k) shut[k] += shut[k - 1]; });
-      hops.forEach((o) => { const px = at.xs[o.to] - at.xs[o.from]; if (o.y != null && ax.plain[o.r] && shut[o.to] === shut[o.from] && px <= cap) most = Math.max(most, px); });
+    if (at.cuts.some((o) => o.hard)) {
+      const shut = cols.map(() => 0); at.cuts.forEach((o) => { if (o.hard) shut[o.to] = 1; }); shut.forEach((v, k) => { if (k) shut[k] += shut[k - 1]; });
+      hops.forEach((o) => { const px = at.xs[o.to] - at.xs[o.from]; if (o.y != null && ax.plain[o.r] && shut[o.to] === shut[o.from] && px <= (far ? 1.6 : 1) * cap) most = Math.max(most, px); });
       at = put(most);
     }
     const { xs, cuts } = at; cuts.forEach((o) => { o.x = (xs[o.from] + xs[o.to]) / 2; });
-    return { xs, u, cuts, end: n ? Math.max(...xs.map((x, k) => x + more[k])) : 0, beads };
+    return { xs, u, cuts, end: n ? Math.max(...xs) : 0, ball, soft: far && !days };
   }
   /** 丸が全部、room（px）に入る大きさ（何倍か）。lo から hi まで。入りきらなければ lo */
-  function fitZoom(ax, room, opt, lo, hi) {
-    const fits = (z) => lay(ax, z, opt).end <= room;
+  function fitZoom(ax, room, opt, lo, hi) { return fitIn((z) => lay(ax, z, opt).end <= room, lo, hi); }
+  function fitIn(fits, lo, hi) {
     if (fits(hi)) return hi;
     if (!fits(lo)) return lo;
     let [a, b] = [lo, hi];
     for (let k = 0; k < 14; k++) { const m = (a + b) / 2; if (fits(m)) a = m; else b = m; }
     return a;
+  }
+
+  // ───── 大きさごとの見せ方 ─────
+  /**
+   * 大きさ（z）から、見せ方と丸の場所を決める入れ物。opt … { unit, wide, ball, room: 線を置ける幅, base: 標準の大きさを決めるときの幅（横画面で、縦のときと同じ大きさにする。なければ room）, day: 1日ずつの丸の決まり（DAY の一部を変えるとき） }
+   *   std       … 標準の大きさ（開いた最初）、low・high … いちばん小さい・大きい大きさ。low は、出来事が全部、幅に入る大きさ。high は、1日が丸1つになる大きさ
+   *   lay(z)    … lay の戻り値に、full: もとの列の場所、layer: 見せ方 { at: もとの列 → 列（同じなら null）, groups: まとまり, days: 書いていない日, num } を足したもの
+   *   next(z, dir) … ＋（1）か −（-1）を押したときの、次の大きさ。dayZoom(r) … 段 r で、1日ずつ見る大きさ
+   */
+  function scales(ax, opt) {
+    const D = Object.assign({}, DAY, opt.day); const year = yearWidth(ax, opt.unit); const all = ax.speed.map((_, r) => r); const some = all.filter((r) => ax.seq[r].length); const mine = some.length ? some : all;
+    const dayPx = (z, r) => (year * z * ax.speed[r]) / 365; const zoomFor = (px, r) => (px * 365) / (year * ax.speed[r]);
+    // ふつうの大きさ（1倍）：全体が（まとめずに）入って、せまくないなら、その大きさ。長い年表なら、よくある間が unit になる大きさ。標準は、その3倍
+    const base0 = opt.base > 0 ? Math.min(opt.base, opt.room) : opt.room; const whole = base0 > 0 ? fitZoom(ax, base0, Object.assign({}, opt, { year, std: 0 }), ZOOM.min, 1.6) : 1; const usual = whole >= 0.7 ? whole : 1;
+    // 何日かおきの年表では、1日を、丸1つ分くらいまでにする（1日より短い間が多いときは、そのまま）
+    const fine = Math.max(...mine.map((r) => zoomFor(D.plain, r))); const daysApart = (365 * opt.unit) / (year * Math.min(...mine.map((r) => ax.speed[r]))); const std = daysApart >= 0.9 ? Math.min(usual * ZOOM.start, fine) : usual * ZOOM.start;
+    const how = Object.assign({}, opt, { year, std });
+    const base = { ax, at: null, key: '', groups: [], days: [], num: null }; const kept = new Map();
+    const keep = (key, make) => { let l = kept.get(key); if (!l) { const o = make(); l = o ? Object.assign({ groups: [], days: [], num: null }, o, { key }) : base; kept.set(key, l); } return l; };
+    const layer = (z) => {
+      const side = all.map((r) => { const px = dayPx(z, r); return z > std * 1.001 && px >= D.from - 1e-6 && ax.seq[r].length ? clamp(Math.round((D.side * D.most) / px), 1, D.side) : 0; });
+      if (side.some(Boolean)) return keep('d' + side.join(), () => daily(ax, side));
+      const wide = touch(ballAt(z, std, opt.ball)); const level = all.map((r) => BUNCH.reduce((m, [, , k, n], i) => (z < k * std && n * dayPx(z, r) < wide ? i + 1 : m), 0));
+      return level.some(Boolean) ? keep('m' + level.join(), () => merged(ax, level)) : base;
+    };
+    const lays = (z) => { const l = layer(z); const pos = lay(l.ax, z, how); return Object.assign(pos, { layer: l, full: l.at ? l.at.map((k) => pos.xs[k]) : pos.xs }); };
+    // 全体が入る大きさ（標準の3分の1より小さく）：まとまり方が変わる所で分けて、大きいほうから調べる（まとまると、急にせまい幅に入るので）
+    const hi = std / ZOOM.start;
+    const turn = (r, i) => { const [, , k, n] = BUNCH[i]; let v = k * std; for (let j = 0; j < 12; j++) v = Math.min(k * std, zoomFor(touch(ballAt(v, std, opt.ball)) / n, r)); return v; }; // r 番目の段が、1週間（i＝0）・1か月（1）にまとまり始める大きさ
+    const turns = [].concat(...all.map((r) => BUNCH.map((_, i) => turn(r, i)))).filter((v) => v > ZOOM.min && v < hi).sort((a, b) => b - a); const fits = (z) => lays(z).end <= opt.room;
+    let low = opt.room > 0 ? null : hi; let top = hi; [...turns, ZOOM.min].forEach((v) => { if (low == null && v <= top && fits(v)) low = fitIn(fits, v, top); top = v * (1 - 1e-9); });
+    const fit = low != null;
+    if (!fit) { const least = lays(ZOOM.min).end * 1.1; low = fitIn((z) => lays(z).end <= least, ZOOM.min, hi); } // 丸が多くて、どうしても入らないとき：それ以上小さくしても、ほとんど短くならない所まで
+    // 短い年表は、まとめなくても全部が入る。そのときも、近い出来事が1週間・1か月にまとまる所までは、小さくできるように。gather … まとまり方が変わる大きさ
+    const whole0 = low; const gather = [];
+    mine.forEach((r) => { let had = ''; BUNCH.forEach((_, i) => { const m = merged(ax, all.map((q) => (q === r ? i + 1 : 0))); const now = m ? m.groups.map((g) => g.ks.join()).join('/') : ''; if (now !== had) gather.push(turn(r, i) * (1 - 1e-6)); had = now; }); });
+    low = Math.min(low, ...gather);
+    const high = Math.max(1.3 * std, ...mine.map((r) => zoomFor(D.most, r)));
+    // 標準より上で、＋ と − が止まる所：1年・1か月・1週間が、見やすい長さになる所と、1日ずつの丸になる所
+    const stops = [...new Set(mine.map((r) => ax.speed[r]))].reduce((l, s) => { const r = ax.speed.indexOf(s); return l.concat([[80 / 365, 0], [(80 * 12) / 365, 0], [80 / 7, 0], [D.most, 1]].map(([px, main]) => ({ z: zoomFor(px, r), main }))); }, []).filter((o) => o.z > std * 1.12 && o.z < high * 0.999).concat({ z: high, main: 1 })
+      .sort((a, b) => a.z - b.z).filter((o, i, l) => o.main || !l.some((q) => q !== o && q.z > o.z / 1.12 && q.z < o.z * 1.12 && (q.main || q.z > o.z))).map((o) => o.z);
+    // 標準より下で止まる所：標準から step 倍ずつ小さくした所と、全体が入る大きさ。そこから先は、1週間・1か月にまとまる所（＋ でも − でも、同じ所を通る）
+    const under = gather.concat(low).filter((v) => v < whole0 / 1.12).sort((a, b) => a - b).filter((v, i, l) => !i || v > l[i - 1] * 1.12); const steps = [whole0]; for (let v = std / ZOOM.step; v > whole0 * 1.1; v /= ZOOM.step) steps.splice(1, 0, v); under.push(...steps);
+    const next = (z, dir) => {
+      if (dir > 0 ? z < std * 0.999 : z <= std * 1.001) return dir > 0 ? under.find((v) => v > z * 1.08) || std : under.filter((v) => v < z / 1.08).pop() || low; // 1.08 … 指で変えた半端な大きさから、ほとんど変わらない所へは止まらない
+      const { step } = ZOOM; const to = dir > 0 ? z * step : z / step;
+      const stop = dir > 0 ? stops.find((v) => v > z * 1.02) || high : [std, ...stops].filter((v) => v < z * 0.98).pop() || std; const slow = stops.length < 2; // slow … 標準と、いちばん大きい大きさの間に、止まる所がない：少しずつ
+      return dir > 0 ? (slow && to < stop / 1.12 ? to : stop) : slow && to > stop * 1.12 ? to : stop;
+    };
+    return { low, high, std, usual, stops, year, fit, layer, lay: lays, next, dayPx, dayZoom: (r) => clamp(zoomFor(D.most, r), std * 1.05, high) };
+  }
+  /** 続いた2つの列（k と k + 1）の間：{ gap, cut: 途中を切ってあるか, L・R: 切ってあるとき、両側の、本当の長さの所（px）, T: 年の数（分からなければ null） } */
+  function between(ax, pos, k) {
+    const { layer, full, xs } = pos; const [a, b] = layer.at ? [layer.at[k], layer.at[k + 1]] : [k, k + 1]; const [p, q] = [ax.cols[k], ax.cols[k + 1]]; const gap = full[k + 1] - full[k];
+    const T = p.t != null && q.t != null && p.g === q.g ? q.t - p.t : null; const cuts = pos.cuts.filter((c) => c.from >= a && c.to <= b); if (!cuts.length) return { gap, cut: false, L: 0, R: 0, T };
+    const [c, e] = [cuts[0], cuts[cuts.length - 1]]; const half = (o) => (o.soft ? (xs[o.to] - xs[o.from]) / 2 : 0);
+    return { gap, cut: true, L: xs[c.from] + half(c) - full[k], R: full[k + 1] - xs[e.to] + half(e), T };
+  }
+  /**
+   * 横の場所 px（最初の列を 0 とする）が、どこか。大きさを変えたあとの同じ所を、pxOf で出す（指で広げている所が、指の下から動かないように）
+   * 戻り値：{ k: すぐ左の列, all・l・m・r: 切っていない間での割合・切ってある間の左側（年）・まん中での割合・右側（年） }、両端の外なら { k, out: px, y: 年 }
+   */
+  function placeAt(ax, pos, px) {
+    const xs = pos.full; const n = xs.length; if (!n) return null;
+    let k = -1; while (k < n - 1 && xs[k + 1] <= px) k++;
+    if (k < 0 || k === n - 1) { const i = Math.max(0, k); return { k: i, out: px - xs[i], y: pos.soft || pos.layer.days.length ? (px - xs[i]) / pos.u : null }; }
+    const { gap, cut, L, R, T } = between(ax, pos, k); const d = px - xs[k];
+    if (!cut) return { k, all: gap ? d / gap : 0, T };
+    return d <= L ? { k, l: d / pos.u } : gap - d <= R ? { k, r: (gap - d) / pos.u } : { k, m: (d - L) / (gap - L - R), l: L / pos.u, r: R / pos.u };
+  }
+  function pxOf(ax, pos, at) {
+    const xs = pos.full; const n = xs.length; const k = Math.min(at.k, n - 1); const { u } = pos;
+    if (at.out != null || k === n - 1) return xs[k] + (at.y != null ? at.y * u : at.out || 0);
+    const { gap, cut, L, R, T } = between(ax, pos, k); const mid = (f) => xs[k] + L + f * (gap - L - R);
+    if (at.all != null) { // もとは、切っていない間
+      const y = at.all * T; if (!cut || T == null) return xs[k] + at.all * gap;
+      return y * u <= L ? xs[k] + y * u : (T - y) * u <= R ? xs[k] + gap - (T - y) * u : mid((y * u - L) / (T * u - L - R));
+    }
+    const l = cut ? Math.min(at.l * u, L) : T > 0 ? (gap * at.l) / T : Math.min(at.l * u, gap / 2); const r = cut ? Math.min(at.r * u, R) : T > 0 ? (gap * at.r) / T : Math.min(at.r * u, gap / 2);
+    return at.m != null ? (cut ? mid(at.m) : xs[k] + l + at.m * (gap - l - r)) : at.l != null ? xs[k] + l : xs[k] + gap - r;
   }
   // 目もり … [間（年）, 呼び名, 数を書いてよい間（目もり何本ごとか）]
   const TICKS = [
@@ -246,8 +545,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const TICK = { least: 4.5, number: 46 }; // 目もりの間と、数を書く間の、いちばん短い長さ（px）
   /** その段の1年が、画面で何 px か。時間の進み方が違う段は、丸の間を広げてあるので、よくある間から数える */
   function pace(ax, pos, r) {
-    const v = pos.u * ax.speed[r];
-    const mine = ax.plain[r] ? [] : ax.hops.filter((o) => o.r === r && o.own > 0); const far = mine.filter((o) => !pos.beads[ax.hops.indexOf(o)]);
+    const v = pos.u * ax.speed[r]; if (pos.soft) return v;
+    const mine = ax.plain[r] ? [] : ax.hops.filter((o) => o.r === r && o.own > 0); const far = mine.filter((o) => o.own >= 0.98); // 1年に満たない間は、丸がくっつかないように、とても広げてあるので、数えない
     const own = (far.length ? far : mine).map((o) => (pos.xs[o.to] - pos.xs[o.from]) / o.own).sort((p, q) => p - q);
     return own.length ? Math.max(v, own[own.length >> 1]) : v;
   }
@@ -258,14 +557,16 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
   /**
    * 段 r の線に付ける目もり { name: '1年'（目もり1つ分）, list: [{ x, big: 数を書く目もり, mid: 少し長い目もり, text }] }。lo・hi … 描く範囲（px。最初の列を 0 とする）、ends … 線の両端
-   * 丸の間が広がっている所では、目もりの間も同じだけ広がる（だから、数えれば、いつも正しい）。途中を切った所と、いつか分からない所には付けない
+   * 丸の間が広がっている所では、目もりの間も同じだけ広がる（だから、数えれば、いつも正しい）。途中を切った所と、いつか分からない所には付けない（標準より大きくしているときは、切った所の両側にも、本当の長さで付ける）
+   * 1日ずつの丸がある段には、付けない（丸が、1日の目もりになる）
    */
   function ticksOf(ax, pos, r, ends, lo, hi) {
     const rule = ax.rules[r]; if (!rule) return null;
+    if (ax.days && ax.days[r]) return { name: '', list: [] };
     const v = pace(ax, pos, r);
     const [step, name, sets] = TICKS.find((o) => o[0] * v >= TICK.least) || TICKS[TICKS.length - 1];
     const every = sets.find((n) => n * step * v >= TICK.number) || sets[sets.length - 1];
-    const list = []; const cut = new Set(pos.cuts.map((o) => o.to));
+    const list = []; const cut = new Map(pos.cuts.map((o) => [o.to, o]));
     // a から b まで（右の端も入れる。左の端は、すぐ左から続いているときは、もう付いているので入れない）
     const mark = (c, a, b, xa, xb, fresh) => {
       const px = (xb - xa) / (b - a); // 1年が何 px か
@@ -280,14 +581,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     };
     const { first, last } = rule; const [x0, x1] = spanOf(ax, pos, r, ends);
     if (x0 < pos.xs[first.from]) mark(first.c, first.a - (pos.xs[first.from] - x0) / v, first.a, x0, pos.xs[first.from]);
-    rule.parts.forEach((o) => { if (!cut.has(o.to)) mark(o.c, o.a, o.b, pos.xs[o.from], pos.xs[o.to], cut.has(o.from)); });
-    if (x1 > pos.xs[last.to]) mark(last.c, last.b, last.b + (x1 - pos.xs[last.to]) / v, pos.xs[last.to], x1, cut.has(last.to));
+    const fresh = (k) => cut.has(k) && !cut.get(k).soft; // すぐ左が切ってあって、まだ目もりが付いていない所
+    rule.parts.forEach((o) => {
+      const [xa, xb] = [pos.xs[o.from], pos.xs[o.to]]; const c = cut.get(o.to); if (!c) { mark(o.c, o.a, o.b, xa, xb, fresh(o.from)); return; }
+      if (!c.soft) return;
+      const side = (xb - pos.xs[c.from]) / 2 - 16; if (side < 8) return; // 16 … 切ったしるしのまわり
+      if (c.from === o.from) mark(o.c, o.a, o.a + side / v, xa, xa + side, false);
+      mark(o.c, o.b - side / v, o.b, xb - side, xb, true);
+    });
+    if (x1 > pos.xs[last.to]) mark(last.c, last.b, last.b + (x1 - pos.xs[last.to]) / v, pos.xs[last.to], x1, fresh(last.to));
     return { name, list };
   }
   /**
-   * 丸の下に付ける札（と、矢印の上の「15年後」）の置き場所。list … 左から順の [{ x: 丸の場所, w: 幅, lim: 左右に何 px までずらせるか, p: 隠すときの惜しさ }]
-   * opt … { gap: となりとの間, lo, hi: 置ける範囲 }。入りきらない札は置かない（丸だけになる。押せば、中身が出る）
-   * 戻り値：list と同じ順の、札のまん中の場所（px）か、null（置かない）
+   * 橋の上の「15年後」の置き場所（「同じ時期」の見出しも、これで置く）。list … 左から順の [{ x: 橋のまん中, w: 字の幅, lim: 左右に何 px までずらせるか, p: 隠すときの惜しさ }]
+   * opt … { gap: となりとの間, lo, hi: 置ける範囲 }。入りきらない字は置かない（丸を押せば、「前の出来事から15年後」と出る）
+   * 戻り値：list と同じ順の、字のまん中の場所（px）か、null（置かない）
    */
   function seats(list, { gap, lo, hi }) {
     // 左から順に「置く・置かない」をためし、惜しさの合計がいちばん小さい組み合わせを選ぶ。e … いちばん左へ詰めたときの、右の端
@@ -305,7 +613,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     });
     const on = []; for (let s = states[0]; s && s.back; s = s.back) on.unshift(s.on);
     const shown = list.map((o, i) => i).filter((i) => on[i]); const at = list.map(() => null);
-    // 左へ詰めた並びと、右へ詰めた並びの、まん中に置く。そのあと、動ける札は、丸の真下へ寄せる
+    // 左へ詰めた並びと、右へ詰めた並びの、まん中に置く。そのあと、動ける字は、橋のまん中へ寄せる
     let e = lo - gap; shown.forEach((i) => { const o = list[i]; at[i] = Math.max(e + gap + o.w / 2, o.x - o.lim); e = at[i] + o.w / 2; });
     e = hi + gap; shown.slice().reverse().forEach((i) => { const o = list[i]; const c = Math.min(e - gap - o.w / 2, o.x + o.lim); at[i] = (at[i] + c) / 2; e = c - o.w / 2; });
     for (let turn = 0; turn < 2; turn++) {
@@ -338,10 +646,56 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const s = String(when || '').replace(/[\s　]+/g, '');
     const m = LATER.exec(s);
     if (m) { const n = m[1] === '数' ? 5 : m[1] === '半' ? 0.5 : NS.WorldRules.parseNum(m[1]); return n > 0 ? (n * (LATER_DAYS[m[2]] || 365 / 12)) / 365 : null; }
-    return /翌日|翌朝|次の日|あくる日|同じ日|同日|その(日|夜|晩|夕方)/.test(s) ? 1 / 365 : /翌週|次の週/.test(s) ? 7 / 365 : /翌月|次の月/.test(s) ? 1 / 12 : /翌年|次の年|あくる年/.test(s) ? 1 : null;
+    return /翌日|翌朝|次の日|あくる日/.test(s) ? 1 / 365 : /同じ日|同日|その(日|夜|晩|夕方)/.test(s) ? 0.4 / 365 : /翌週|次の週/.test(s) ? 7 / 365 : /翌月|次の月/.test(s) ? 1 / 12 : /翌年|次の年|あくる年/.test(s) ? 1 : null;
+  }
+  /** その間が、どれだけはっきり書いてあるか（2 … 日まで、1 … 月まで、0 … それより粗い）。laterBy で読めるときだけに使う。「数日後」「3日ほど後」は、日まではっきりしているとは、みなさない */
+  function laterSure(when) {
+    const s = String(when || '').replace(/[\s　]+/g, ''); const m = LATER.exec(s); const day = (d) => (d <= 7.01 ? 2 : d < 32 ? 1 : 0);
+    if (!m) return /翌週|次の週|翌月|次の月/.test(s) ? 1 : /翌年|次の年|あくる年/.test(s) ? 0 : 2;
+    if (/年/.test(m[2])) return 0;
+    const vague = m[1] === '数' || m[1] === '半' || /ほど|くらい|ぐらい/.test(m[0]) || /(約|およそ|だいたい)$/.test(s.slice(0, m.index)); if (/月/.test(m[2])) return m[1] === '数' ? 0 : 1;
+    return vague ? Math.min(1, day(laterBy(when) * 365)) : 2;
   }
   /** 時期が「3日後」「翌日」だけの出来事なら、その言葉（矢印の上に書く）。「第3話の三日後」のように、ほかのものから数えるときは '' */
   const laterText = (when) => { const m = /^(?:その|それから|そこから|あれから|さらに)?((?:数|半|[0-9０-９〇零一二三四五六七八九十百千]+)(?:分|時間|日|週間?|[かヶカヵケ箇]?月|年)(?:間|ほど|くらい|ぐらい)?(?:後|のち|あと)|翌[日朝週月年]|次の[日週月年]|あくる[日年]|数日後)$/.exec(String(when || '').replace(/[\s　]+/g, '')); return m ? m[1] : ''; };
+
+  // ───── 1日ずつの丸に、出来事を足す・消すときの、時期の書き方 ─────
+  const DIGITS = '[0-9０-９]+|[〇零一二三四五六七八九十百千万]+';
+  /** 数の書き方を、近くの時期に合わせる（半角・全角・漢数字・「二〇二六」のような並び） */
+  const styleOf = (...texts) => { for (const t of texts) { const m = new RegExp(`(${DIGITS})\\s*(?=年|月|日|週|時|分|[かヶカヵケ箇])`).exec(String(t || '')); if (m) return /[0-9]/.test(m[1]) ? 'half' : /[０-９]/.test(m[1]) ? 'wide' : /〇|零/.test(m[1]) || (m[1].length > 1 && !/[十百千万]/.test(m[1])) ? 'row' : 'kanji'; } return 'half'; };
+  const numIn = (n, style) => (style === 'kanji' ? NS.WorldRules.kanji(n) : style === 'row' ? String(n).replace(/\d/g, (c) => '〇一二三四五六七八九'[c]) : style === 'wide' ? String(n).replace(/\d/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xFEE0)) : String(n));
+  /** 前の出来事から n 日後の書き方（「翌日」「2日後」）。like … 数の書き方を合わせる、近くの時期 */
+  const laterWords = (n, ...like) => { const style = styleOf(...like); return n < 1 ? '同じ日' : n === 1 ? '翌日' : `${numIn(n, style === 'row' ? 'kanji' : style)}日後`; };
+  /**
+   * 「3日後」と書いてある出来事の、すぐ前に出来事が入った・すぐ前の出来事が消えたとき、日にちが変わらないように書き直す。by … 数える元が、何日あとに動いたか
+   * 日の数がはっきり分かる書き方だけ。書き直せないものは null（「第3話の三日後」「数日後」「3か月後」など）
+   */
+  function shiftLater(when, by, ...like) {
+    const s = String(when || '').replace(/[\s　]+/g, ''); const word = laterText(s); if (!word || laterSure(s) !== 2 || !by) return null;
+    const d = laterBy(s) * 365; const left = Math.round(d) - by; if (Math.abs(d - Math.round(d)) > 0.02 || left < 1) return null;
+    const text = laterWords(left, word, ...like); return s.slice(0, s.length - word.length) + (word === '翌朝' && left > 1 ? `${text}の朝` : text);
+  }
+  const REAL = [['明治', 1868, 1, 25], ['大正', 1912, 7, 30], ['昭和', 1926, 12, 25], ['平成', 1989, 1, 8], ['令和', 2019, 5, 1]]; // 元号の初めの日
+  /** 日付 to（{ y, m, d }）を、近くの出来事の書き方（「令和8年4月9日」「王国暦三百十二年 霜月十日」など）に合わせて書く。読み直して、同じ日にならなければ null */
+  function dateLike(like, to, months) {
+    const { parseWhen, parseNum } = NS.WorldRules; const text = String(like || '').trim(); const was = parseWhen(text, months); const m = was && new RegExp(`^(.*?)(${DIGITS}|元)(\\s*年)([\\s　]*)(.*)$`, 's').exec(text); if (!m) return null;
+    const same = (v) => { const w = parseWhen(v, months); return w && w.era === was.era && w.y === to.y && w.m === to.m && w.d === to.d ? v : null; };
+    const n = m[2] === '元' ? 1 : parseNum(m[2]); let y = was.y === 1 - n && n !== was.y ? 1 - to.y : to.y - (was.y - n); let head = m[1]; // 紀元前は、数が逆に進む。元号は、西暦との差を引く
+    const style = m[2] === '元' ? styleOf(m[5]) : styleOf(m[2] + '年'); const small = style === 'row' ? (styleOf(m[5]) === 'row' ? 'row' : 'kanji') : style;
+    const real = !was.era && REAL.find((o) => head.endsWith(o[0])); if (real) { const day = (o) => o[0] * 400 + o[1] * 32 + o[2]; const now = REAL.filter((o) => day(o.slice(1)) <= day([to.y, to.m, to.d])).pop(); if (now) { head = head.slice(0, -2) + now[0]; y = to.y - now[1] + 1; } }
+    const names = (months || []).map((x) => String(x || '').trim()); const named = names.some((v) => v && m[5].includes(v)) && names[to.m - 1];
+    const gap = /月([\s　]+)/.exec(m[5]); const month = named || `${numIn(to.m, small)}月`; const era = !was.era && to.y < 1 ? '紀元前' : was.era;
+    return (y >= 1 && same(`${head}${y === 1 && (m[2] === '元' || (real && head !== m[1])) ? '元' : numIn(y, style)}${m[3]}${m[4]}${month}${gap ? gap[1] : ''}${numIn(to.d, small)}日`)) || same(`${era}${!was.era && to.y < 1 ? 1 - to.y : to.y}年${to.m}月${to.d}日`);
+  }
+  /**
+   * 書いていない日 day（daily の days の1つ）に足す出来事の、時期の書き方。lane … その段の出来事（古い順）、i … すぐ前の出来事が何番目か（なければ -1）
+   * 日付の分かる段なら日付で、分からなければ「翌日」「2日後」で
+   */
+  function dayWhen(lane, i, day, months) {
+    const near = lane.map((t, k) => ({ t, far: Math.abs(k - i - 0.5) })).sort((p, q) => p.far - q.far).map((o) => o.t.when);
+    if (day.date) for (const like of near) { const w = NS.WorldRules.parseWhen(like, months); const v = w && w.era === day.date.c.era && readTime(like, months).w ? dateLike(like, day.date, months) : null; if (v) return v; }
+    return day.n == null ? '' : laterWords(day.n, ...near.filter((v) => laterText(v)), ...near);
+  }
 
   // ───── 目盛り ─────
   const DAYS = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
@@ -351,6 +705,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** 書いてある細かさ（年だけなら1年、月までなら1か月、日までなら1日） */
   const grainOf = (w, n) => (w.d ? 1 / 365 : w.m ? 1 / n : 1);
   const isCount = (era) => /(から|より)$/.test(era); // 「転生から3年後」のような数え方
+  /** 年 0 の初めから n 日目の、日付（1年は365日。月の初めは、yearsOf の置き方に合わせて切り捨てる） */
+  function dateAt(c, n) { const y = Math.floor(n / 365); const r = n - y * 365; let m = 1; while (m < c.n && Math.floor(daysBefore(m, c.n) + 1e-6) <= r) m++; return { c, y, m, d: r - Math.floor(daysBefore(m - 1, c.n) + 1e-6) + 1 }; }
   /** 年の数を、年と月に */
   function split(u, n) {
     const y = Math.floor(u + 1e-6); const day = (u - y) * 365 + 0.001;
@@ -582,15 +938,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       queue(list, on);
     });
     // 「3日後」のような、年のない出来事も、すぐ前の出来事から数えれば、いつごろか分かる。ほかの段の出来事との前後を、それで決める（年で決めた順番と食い違うときは、年のほうを守る）
-    const soft = new Map();
-    lanes.forEach((lane) => lane.forEach((i, k) => {
-      const y = k && !S.on[i] ? laterBy(events[i].when) : null; if (y == null) return;
-      const o = soft.get(lane[k - 1]) || surest(g.members[g.find(lane[k - 1])]);
-      if (o) soft.set(i, { c: o.c, t: o.t + y * speed(i), w: 0 });
-    }));
+    const soft = new Map(); const later = []; const virtual = new Set();
+    lanes.forEach((lane) => lane.forEach((i, k) => { const y = k && !S.on[i] ? laterBy(events[i].when) : null; if (y != null) later.push({ i, p: lane[k - 1], y: y * speed(i) }); }));
+    const add = (o, from) => { soft.set(o.i, { c: from.c, t: from.t + o.y, w: 0 }); return true; };
+    const known = (i) => { const c = g.find(i); const j = soft.has(i) ? i : g.members[c].find((x) => soft.has(x)); return surest(g.members[c]) || (j == null ? null : soft.get(j)); };
+    for (let more = true, turn = 0; more && turn <= R; turn++) { more = false; later.forEach((o) => { const from = !soft.has(o.i) && known(o.p); if (from) more = add(o, from); }); }
+    // 年の分からない出来事のあとの「3日後」「10日後」どうしは、その出来事を 0 として、前後が分かる
+    later.forEach((o) => {
+      if (soft.has(o.i)) return;
+      if (!known(o.p)) { const c = g.find(o.p); const zero = { c: { group: 'v' + c }, t: 0, w: 0 }; virtual.add(zero.c.group); g.members[c].forEach((j) => soft.set(j, zero)); }
+      if (!soft.has(o.i)) add(o, known(o.p));
+    });
     if (soft.size) {
       const on = (i) => soft.get(i) || S.on[i]; const tick = (i) => Math.round(on(i).t * 1e6);
-      lists.forEach((list, group) => queue(list.concat(all.filter((i) => soft.has(i) && soft.get(i).c.group === group)).sort((a, b) => tick(a) - tick(b) || on(b).w - on(a).w), on));
+      const sort = (list, group) => queue(list.concat(all.filter((i) => soft.has(i) && soft.get(i).c.group === group)).sort((a, b) => tick(a) - tick(b) || on(b).w - on(a).w), on);
+      lists.forEach(sort); virtual.forEach((group) => sort([], group));
     }
     // 5. 前後の決まりを守りながら、年表に並んでいる順に取り出す
     const heads = [];
@@ -673,6 +1035,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         cal: (from) => { let k = 0; while (k < mine.length - 1 && S.on[mine[k + 1]].t <= from + 1e-9) k++; return S.on[mine[k]].c; },
         at: S.fromScale,
         day: (c, u) => dayOf(c, u).d,
+        date: (c, n) => dateAt(c, n),
         text: (c, u, step) => {
           if (step >= 1) { const y = Math.round(u); return isCount(c.era) ? `${Math.abs(y)}年${y < 0 ? '前' : '後'}` : y > 0 ? `${y}年` : `前${1 - y}年`; }
           const { y, m, d } = dayOf(c, u);
@@ -856,5 +1219,5 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** 並べ替えを元に戻す。そのあとで足した出来事は残し、消した出来事は戻さない */
   const restoreOrder = (before, now) => before.filter((t) => now.includes(t)).concat(now.filter((t) => !before.includes(t)));
 
-  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, paceFromTies, amount, spanText, LINE, ZOOM, least, axis, yearWidth, lay, fitZoom, spanOf, ticksOf, seats, laterBy, laterText, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
+  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, paceFromTies, amount, spanText, KIND_COLORS, KIND_SHAPES, DEFAULT_KINDS, KIND_EXAMPLES, KIND_NAME, PLAIN_KIND, kindsOf, kindOf, kindName, cleanKinds, freshLook, HOP, LINE, ZOOM, DAY, BUNCH, ballAt, touch, longer, axis, bunches, merged, daily, dateOf, scales, placeAt, pxOf, yearWidth, lay, fitZoom, spanOf, ticksOf, seats, laterBy, laterSure, laterText, laterWords, shiftLater, dateLike, dayWhen, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

@@ -1118,7 +1118,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         { route: 'lore', params: () => ({}), prep: () => click(byText('.lore-tab', '出番表')), at: () => q('.cast-pane'), title: '出番表', text: 'だれが、どの話に何回出てくるかの表です。\n退場したあとに名前が出る話は、赤く示します。' },
         { route: 'lore', prep: () => click(byText('.lore-tab', '相関図')), at: () => q('.lore-detail'), title: '相関図', text: () => `人物どうしの関係を、図にします。\n人物を${touch() ? '指で動かして' : 'ドラッグして'}、配置を変えられます。PNG（画像）で保存もできます。` },
         { route: 'lore', prep: () => click(byText('.lore-tab', '世界観')), at: () => q('.lore-detail'), title: '世界観ルール', text: '舞台（日本・地球・別の惑星）・通貨・単位・暦・文明の水準・この世界にない言葉などを決める所です。\n決めておくと、次のような食い違いに気づけます。\n・本文の「円」「メートル」「月が二つ」など、舞台と合わない言葉\n・設定どうしの食い違い' },
-        { route: 'lore', prep: () => click(byText('.lore-tab', '年表')), at: () => q('.timeline') || q('.tlb') || q('.lore-detail'), title: '年表', text: '出来事を、時期の順に並べます。\n・「王国暦312年」のように年を書くと、出来事の間（「15年後」など）を自動で出します。\n・場所を選ぶと、地図にも印が立ちます。\n・「世界ごとの段に分ける」を押すと、上の段に現代、下の段に異世界、のように分けて見られます。段ごとの時間の進み方や、表の大きさも変えられます。' },
+        { route: 'lore', prep: () => click(byText('.lore-tab', '年表')), at: () => q('.timeline') || q('.tlb') || q('.lore-detail'), title: '年表', text: '出来事を、時期の順に並べます。\n・「王国暦312年」のように年を書くと、出来事の間（「15年後」など）が自動で出ます。\n・「重要」などの種類を付けると、色と形で見分けられます。\n・「世界ごとの段に分ける」を押すと、現代と異世界のように、上下に分けて見られます。\n・場所を選ぶと、地図にも印が立ちます。' },
       ],
     },
     'tour-creature': {

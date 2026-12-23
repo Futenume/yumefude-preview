@@ -139,7 +139,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       note: '地球によく似た気候。魔法は星晶石の力を借りて使う',
     });
     p.timeline = [
-      { id: UI.uid('t'), when: '王国暦312年', title: '星降りの夜', desc: '無数の流星が降り注ぎ、黒霧の森が生まれた' },
+      { id: UI.uid('t'), when: '王国暦312年', title: '星降りの夜', desc: '無数の流星が降り注ぎ、黒霧の森が生まれた', kind: 'major' },
       { id: UI.uid('t'), when: '王国暦327年 春', title: 'リオ、見習い騎士になる', desc: 'ガルドに弟子入り', place: rune.id },
       { id: UI.uid('t'), when: '王国暦328年 秋', title: '物語の始まり', desc: '第一話', now: true },
     ];
