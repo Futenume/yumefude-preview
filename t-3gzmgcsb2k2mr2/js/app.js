@@ -933,6 +933,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     async mount(view) {
       const wrap = h('div', { class: 'home' });
       view.appendChild(wrap);
+      // お知らせ（更新で変わったこと）の入り口は、いつもここ。勝手には開かない（js/news.js）
+      if (NS.News) wrap.appendChild(NS.News.strip());
       wrap.appendChild(h('section', { class: 'home-hero' },
         // 「むひつ」とも読めるので、読み（ゆめふで）をルビで添える
         h('h1', null, h('ruby', null, '夢筆', h('rt', null, 'ゆめふで')), h('small', null, '小説執筆スタジオ')),
@@ -1368,6 +1370,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       // 前から使っているか：この端末に作品があるか（ロックを外したあとなので読める）
       try { App.renameNotice = (await Store.listProjects()).length > 0; } catch (e) { App.renameNotice = false; }
       UI.lsSet('tsuzuri.renameNoticed', true);
+    }
+    // お知らせ：前から使っている端末でだけ、新しいものを「新着」にする（はじめての人には出さない）
+    if (NS.News && !NS.News.started()) {
+      let used = usedBefore || !!App.project;
+      if (!used) { try { used = (await Store.listProjects()).length > 0; } catch (e) { used = false; } }
+      NS.News.begin(used);
     }
     if (UI.lsGet('tsuzuri.tutorialVer', 0) < 2) {
       ['tsuzuri.toursDone', 'tsuzuri.tourAutoStarted', 'tsuzuri.tourOffered'].forEach((k) => { try { localStorage.removeItem(k); } catch (e) { /* 保存できない環境 */ } });

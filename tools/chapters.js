@@ -47,7 +47,24 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   /** 年表の見えている所の、まん中にいちばん近いもの */
   const middle = (list) => { const wrap = list[0] && list[0].closest('.tlb'); if (!wrap) return null; const w = wrap.getBoundingClientRect(); const far = (b) => { const r = b.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - w.left - w.width / 2); }; return list.reduce((a, b) => (far(b) < far(a) ? b : a)); };
 
+  // ───── お知らせ ─────
+  const entries = () => [...document.querySelectorAll('.news-entry')];
+  const goTo = (word) => (d) => [...d.querySelectorAll('.news-go')].find((b) => b.textContent.includes(word)) || null;
+  /** たたんである前のもののうち、いちばん新しくて、年表のことが書いてあるもの（開いたあとも、同じものを指す） */
+  let old = null; const oldOne = () => { if (!old || !old.isConnected) old = entries().find((d) => !d.open && goTo('年表')(d)) || null; return old; };
+
   return [
+    {
+      key: 'news', name: 'お知らせ', title: 'お知らせ：変わったことが読める', icon: 'bell', own: 'news',
+      what: '夢筆が新しくなったとき、何が変わったかを読める場所です。変わった所へ、そのまま行けます。',
+      open: () => ex.news(), close: () => ex.seal('timeline'),
+      steps: [
+        { say: '「お知らせ」は、作品の一覧のいちばん上にあります。読んでいないものがあると「新着」と出ます。', at: () => q('.home-news'), act: 'tap', then: () => entries()[0], ok: () => entries().length > 3 },
+        { say: '新しい順に並びます。1行ずつ「追加」「変更」「修正」が付きます。一度開くと「新着」は消えます。', at: () => entries()[0], ok: () => entries()[0].open && !!q('.news-kind') },
+        { say: '前のものは、たたんであります。題を押すと開きます。', at: () => oldOne().querySelector('summary'), act: 'tap', then: oldOne, ok: () => oldOne().open },
+        { say: 'このボタンで、変わった所へそのまま行けます。年表を開いてみます。', at: () => goTo('年表')(oldOne()), act: 'tap', then: () => all('.tlb')[0], wait: 2200, ok: () => NS.App.route === 'lore' && !q('.news') && !!all('.tlb')[0] },
+      ],
+    },
     {
       key: 'people', name: '人物の新しい欄', title: '人物：種族・平均寿命・国籍の欄', icon: 'users', own: 'people',
       what: '種族・平均寿命・人種・民族・国籍を書けるようになりました。言葉の意味も、その場で読めます。',

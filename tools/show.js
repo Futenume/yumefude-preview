@@ -3,7 +3,7 @@
  *
  *  ・1つの話（章）は、短い説明の並び。説明を出す → 読む間を取る → 指の印が動いて、本当のボタンを押す → 何が起きたかを見せる、の順に進む
  *  ・動かすのは、例の入った練習帳の中だけ
- *  ・いつでも「止める」「つづける」「次へ」「はじめから」「終わる」。動いている間に画面を押すと、まちがって何かが変わらないように、止まるだけにする
+ *  ・いつでも「止める」「続ける」「次へ」「はじめから」「終わる」。動いている間に画面を押すと、まちがって何かが変わらないように、止まるだけにする
  *  ・終わったら、その場で自分でさわってみられる
  *
  * 参考にしたもの（実際に読んだ文）
@@ -244,7 +244,7 @@
           btn('もう一度見る', { icon: 'rotate', class: 'show-again', onClick: () => go(S.k) }),
           btn('一覧に戻る', { icon: 'list', class: 'show-home', onClick: () => stop('home') }))
         : h('div', { class: 'show-tools' },
-          btn(S.paused ? 'つづける' : '止める', { icon: S.paused ? 'play' : 'pause', primary: S.paused, class: 'show-play', onClick: () => pause(!S.paused) }),
+          btn(S.paused ? '続ける' : '止める', { icon: S.paused ? 'play' : 'pause', primary: S.paused, class: 'show-play', onClick: () => pause(!S.paused) }),
           btn('次へ', { icon: 'right', class: 'show-skip', title: '待たずに、次へ進みます', onClick: () => { S.paused = false; S.skip = true; draw(); } }),
           btn('はじめから', { ghost: true, class: 'show-again', title: 'この話を、はじめから見ます', onClick: () => go(S.k) }),
           btn('終わる', { ghost: true, class: 'show-stop', title: '案内をやめて、このまま自分でさわります', onClick: () => stop() })),
@@ -264,7 +264,7 @@
     try { S.opened = c; await UI.afterPaint(); await c.open(); } catch (err) { console.error(err); UI.toast('例を開けませんでした', 'error'); stop(); return; }
     if (!S || S.token !== t) return;
     if (NS.Tips) NS.Tips.hide();
-    S.el.root.classList.remove('loading');
+    S.el.root.classList.remove('loading'); place(S.seat || 0); // 「用意しています…」が消えて、札が低くなったぶんを置き直す
     if (S.intro) { if (!(await rest(reading(INTRO), t))) return; S.intro = false; }
     const api = { find: (a, ms) => find(a, t, ms), press: (e) => press(e, t), type: (e, s) => type(e, s, t), trace: (e, p) => trace(e, p, t), rest: (ms) => rest(ms, t), q, boxOf };
     for (let i = 0; i < c.steps.length; i++) {
@@ -305,7 +305,7 @@
   /** 動いている間は、キーボードでアプリを動かさない。Esc で終わる */
   function onKey(e) {
     if (!S) return;
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stop(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); stop(); return; } // 案内だけを終わる（案内が開いたダイアログは、閉じない）
     if (S.done || S.el.card.contains(e.target)) return;
     e.stopPropagation(); e.preventDefault(); if (e.key === 'Tab') focusOf.call(S.el.card.querySelector('button'), { preventScroll: true });
   }
@@ -314,6 +314,7 @@
     stop();
     S = { list, k: k || 0, i: 0, token: 0, paused: false, skip: false, done: false, target: null, at: null, seat: null, log: [], opened: null, told: false, pads: new Map(), el: build() };
     addEventListener('resize', onResize); document.addEventListener('keydown', onKey, true); document.addEventListener('scroll', follow, true);
+    UI.closeOnBack(S.el.root, () => stop()); // スマホの「戻る」でも、案内だけが終わる（前の画面へは戻らない）
     go(S.k);
     focusOf.call(S.el.card, { preventScroll: true });
   }

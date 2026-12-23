@@ -1513,6 +1513,52 @@ ruby rt { font-size: 0.5em; }
 .fs-item:last-child { border-bottom: 0; }
 .fs-done { text-decoration: line-through; color: var(--muted); }
 
+/* ───── お知らせ（js/news.js）：更新で、何がどう変わったか ───── */
+/* 入り口は、作品の一覧のいちばん上。読んでいないものがあるときだけ、色を付けて「新着」と出す */
+.home-news { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 16px; width: 100%; min-height: 44px; margin: 0 0 14px; padding: 9px 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.home-news:hover { border-color: var(--line-strong); }
+.home-news.is-new { border-color: var(--accent); background: var(--accent-soft); }
+.home-news:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.home-news-name { display: inline-flex; align-items: center; gap: 8px; }
+.home-news-name .icon { color: var(--accent); }
+.home-news-head { min-width: 0; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); word-break: auto-phrase; }
+.home-news.is-new .home-news-head { color: var(--ink); }
+.home-news-day { margin-right: 10px; white-space: nowrap; }
+.home-news > .icon { color: var(--ink-2); }
+.news-new { flex: none; padding: 1px 9px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11.5px; font-weight: 700; line-height: 1.6; }
+.news { display: flex; flex-direction: column; gap: 10px; }
+.news-lead { margin: 0; color: var(--ink-2); outline: none; }
+.news-entry { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
+.news-entry.is-new { border-color: var(--accent); }
+.news-entry > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; position: relative; min-height: 44px; padding: 9px 40px 9px 14px; cursor: pointer; list-style: none; border-radius: 12px; }
+.news-entry > summary::-webkit-details-marker { display: none; }
+.news-entry > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.news-entry > summary::after { content: ''; position: absolute; right: 19px; top: 50%; width: 8px; height: 8px; margin-top: -7px; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg); }
+.news-entry[open] > summary::after { margin-top: -2px; transform: rotate(-135deg); }
+.news-when { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.news-title { flex: 1 1 240px; font-weight: 700; line-height: 1.6; word-break: auto-phrase; }
+.news-body { display: flex; flex-direction: column; gap: 16px; padding: 4px 14px 16px; }
+.news-topic { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.news-topic h4 { margin: 0; font-size: 14px; }
+.news-lines { width: 100%; margin: 0; padding: 0; list-style: none; display: grid; gap: 7px; }
+.news-lines li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px; align-items: baseline; font-size: 14px; line-height: 1.75; word-break: auto-phrase; }
+/* 「追加」「変更」「修正」は、色だけでなく言葉で分ける */
+.news-kind { padding: 0 7px; border: 1px solid transparent; border-radius: 5px; font-size: 11.5px; font-weight: 700; line-height: 1.7; white-space: nowrap; }
+.news-kind.is-add { background: var(--accent-soft); color: var(--accent); }
+.news-kind.is-change { background: var(--surface-3); color: var(--ink-2); }
+.news-kind.is-fix { border-color: var(--line-strong); color: var(--ink-2); }
+.news-go .icon { order: 2; }
+.news-where { margin: 0; color: var(--ink-2); }
+@media (pointer: coarse) { .news-go, .update-news { min-height: 44px; padding-inline: 14px; } }
+/* 狭い画面：1段目に「お知らせ」、2段目に題（右の印は、2段の真ん中） */
+@media (max-width: 639px) {
+  .home-news { grid-template-columns: minmax(0, 1fr) auto; }
+  .home-news-name { grid-area: 1 / 1; }
+  .home-news-head { grid-area: 2 / 1; }
+  .home-news > .icon { grid-area: 1 / 2 / 3 / 3; }
+}
+
 /* ───── バックアップのお知らせ ───── */
 .backup-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 12px 16px; margin: 4px 0 8px; border-radius: 10px;
   background: color-mix(in srgb, #d9a441 16%, var(--surface)); border: 1px solid color-mix(in srgb, #d9a441 45%, transparent); font-size: 13.5px; }

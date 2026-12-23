@@ -7,6 +7,58 @@
 .otameshi-warn .icon { flex: none; margin-top: 4px; color: #b26a00; }
 .otameshi-new ul { margin: 4px 0 0; padding-left: 1.3em; }
 .otameshi-new li { margin: 2px 0; }
-.otameshi-new span { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 4px; background: #8a4b00; color: #fff; font-size: 11.5px; font-weight: 700; line-height: 1.8; }
+.otameshi-new { margin-bottom: 14px; }
+.otameshi-tag { display: inline-block; margin: 0 8px 6px 0; padding: 0 8px; border-radius: 4px; background: #8a4b00; color: #fff; font-size: 11.5px; font-weight: 700; line-height: 1.8; }
+.otameshi-more { margin-top: 12px; }
+.otameshi-more p { margin: 0; }
+/* 今回の新しいところの一覧（動かして見る・自分でさわる） */
+.show-all { white-space: normal; text-align: start; }
+.show-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.show-list li { margin: 0; padding: 11px 0 12px; border-top: 1px solid var(--line); }
+.show-list .show-name { display: flex; align-items: flex-start; gap: 7px; margin: 0; line-height: 1.55; }
+.show-list .show-name .icon { flex: none; margin-top: 3px; color: #b26a00; }
+.show-list .show-name strong { flex: 1; min-width: 0; }
+.show-list .show-seen { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--ink-2); }
+.show-list .show-seen .icon { margin: 0; color: inherit; }
+.show-list .show-what { margin: 2px 0 8px; font-size: 13.5px; line-height: 1.65; color: var(--ink-2); word-break: auto-phrase; }
+.show-list .btn { min-height: 44px; }
+.show-live { margin: 14px 0 0 !important; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.show-live + .show-list { margin-top: 6px; }
 .home-hero .btn[hidden] { display: none; }
-@media print { .otameshi-badge, .otameshi-note { display: none; } }
+
+/* ── 変わった所を、動かして見せる案内（tools/show.js・chapters.js） ── */
+.show-root { position: fixed; inset: 0; z-index: 2147482000; pointer-events: none; -webkit-tap-highlight-color: transparent; }
+.show-catcher { position: absolute; inset: 0; pointer-events: auto; touch-action: none; } /* 動いている間は、下の画面にさわれない（押すと止まる） */
+.show-root.done .show-catcher { display: none; }
+.show-root.loading .show-say::after { content: '（用意しています…）'; color: var(--ink-2); font-size: 13px; }
+/* 見せたい所を囲む線：どの色の上でも見えるよう、白と黒のふちを付ける */
+.show-ring { position: fixed; box-sizing: border-box; border: 3px solid #c77700; border-radius: 12px; box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px rgb(0 0 0 / .4), inset 0 0 0 1.5px #fff; }
+.show-ring.show-round { border-radius: 50%; }
+.show-root.paused .show-ring { border-style: dashed; }
+/* 指の印：指先（左上の 0,0）が、押す所 */
+.show-hand { position: fixed; left: 0; top: 0; width: 0; height: 0; opacity: 1; }
+.show-hand.away { opacity: 0; }
+.show-hand svg { position: absolute; left: -19px; top: -4px; width: 48px; height: 56px; overflow: visible; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .45)); transform-origin: 19px 4px; transition: transform .14s ease-out; }
+.show-hand.down svg { transform: scale(.86); }
+.show-dot, .show-wave { position: absolute; box-sizing: border-box; left: -17px; top: -17px; width: 34px; height: 34px; border: 3px solid #c77700; border-radius: 50%; opacity: 0; }
+.show-dot { background: rgb(255 178 64 / .5); transition: opacity .12s; }
+.show-hand.down .show-dot { opacity: 1; }
+.show-hand.wave .show-wave { animation: show-wave .6s ease-out; }
+@keyframes show-wave { from { transform: scale(.5); opacity: 1; } to { transform: scale(2.3); opacity: 0; } }
+/* 説明の札 */
+.show-card { position: fixed; box-sizing: border-box; width: min(480px, calc(100vw - 16px)); padding: 9px 14px 12px; border: 2px solid #b26a00; border-radius: 14px; background: var(--surface, #fffdf8); color: var(--ink); box-shadow: 0 8px 28px rgb(0 0 0 / .38); pointer-events: auto; transition: top .22s ease-out, left .22s ease-out; }
+.show-card:focus { outline: none; }
+.show-head { display: flex; align-items: baseline; gap: 10px; font-size: 12.5px; color: var(--ink-2); }
+.show-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.show-count { flex: none; font-variant-numeric: tabular-nums; }
+.show-say { margin: 5px 0 9px; min-height: 5.1em; font-size: 15.5px; line-height: 1.7; word-break: auto-phrase; } /* いつも3行ぶんの高さ：進んでも、ボタンの場所が動かないように */
+.show-end .show-say { min-height: 0; }
+.show-tools { display: flex; flex-wrap: wrap; gap: 5px; }
+.show-tools .btn { min-height: 44px; padding-inline: 8px; font-size: 13px; }
+.show-end .show-tools .btn { padding-inline: 12px; font-size: 13.5px; }
+.show-tools .show-stop { margin-left: auto; }
+.show-end .show-next { flex: 1 0 100%; justify-content: center; }
+@media (max-height: 479px), (min-width: 700px) { .show-card { width: min(360px, calc(100vw - 24px)); } }
+@media (max-height: 479px) { .show-card { padding: 7px 12px 9px; } .show-say { margin: 3px 0 6px; font-size: 14.5px; line-height: 1.6; min-height: 4.8em; } }
+@media (prefers-reduced-motion: reduce) { .show-card, .show-hand svg, .show-dot { transition: none; } .show-hand.wave .show-wave { animation: none; } }
+@media print { .otameshi-badge, .otameshi-note, .show-root { display: none; } }

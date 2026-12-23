@@ -1,6 +1,7 @@
 // 本番の夢筆（Futenume/1843）の写しから、お試し版を組み立てる。依存パッケージなし。
-//   node tools/make.mjs --src <夢筆のフォルダ> --out <お試し版を置くフォルダ> --label "ほかに変わったこと" [--date 2026-12-22] [--show people,gift] [--try feedback]
-//   --show は、動かして見せる話（chapters.js の key を「,」で区切る）。--label は、そのほかに変わったこと（「|」で区切ると、箇条書きになる）。
+//   node tools/make.mjs --src <夢筆のフォルダ> --out <お試し版を置くフォルダ> --label "ほかに変わったこと" [--date 2026-12-22] [--show news,people,gift] [--live people,gift] [--try feedback]
+//   --show は、動かして見せる話（chapters.js の key を「,」で区切る）。--live は、そのうち、もう本番に出したもの（一覧の下のほうに、分けて並べる）。
+//   --label は、そのほかに変わったこと（「|」で区切ると、箇条書きになる）。
 //   --try は、すぐ行けるボタン（ui.js の TRY の名前を「,」で区切る）
 //
 // すること
@@ -23,6 +24,8 @@ const label = arg('label', '');
 const date = arg('date', '');
 const tries = arg('try', '').split(',').filter(Boolean);
 const shows = arg('show', '').split(',').filter(Boolean);
+const live = arg('live', '').split(',').filter(Boolean);
+if (live.some((k) => !shows.includes(k))) throw new Error('--live に、--show に無い話があります');
 if (!arg('out')) throw new Error('--out を付けてください');
 if (out === src || src.startsWith(out + '/')) throw new Error('--out が、写しの元と重なっています');
 // 作り直すとき：前に自分で作ったフォルダ（otameshi/guard.js がある）だけを入れ替える
@@ -55,8 +58,8 @@ for (const f of Object.keys(list)) {
 for (const f of ['guard.js', 'fresh.js', 'show.js', 'chapters.js', 'ui.js', 'ui.css']) { const t = readFileSync(join(here, f)); put('otameshi/' + f, t); v['otameshi/' + f] = hash(t); }
 // build … 置いたもの全部の印。index.html の中（meta）と、info.js の両方に書く。開いているページの印と、置いてある info.js の印が
 // 違えば、新しい版がある（fresh.js）。印を index.html に書くのは、前の index.html だけがブラウザに残っていることがあるため
-const build = hash(JSON.stringify([v, html, label, date, tries, shows]));
-const info = `window.OTAMESHI_INFO = Object.freeze(${JSON.stringify({ label, date, tries, shows, build, version: /id: '([0-9a-f]+)'/.exec(readFileSync(join(src, 'js/version.js'), 'utf8'))[1] })});\n`;
+const build = hash(JSON.stringify([v, html, label, date, tries, shows, live]));
+const info = `window.OTAMESHI_INFO = Object.freeze(${JSON.stringify({ label, date, tries, shows, live, build, version: /id: '([0-9a-f]+)'/.exec(readFileSync(join(src, 'js/version.js'), 'utf8'))[1] })});\n`;
 put('otameshi/info.js', info); v['otameshi/info.js'] = hash(info);
 
 // index.html

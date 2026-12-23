@@ -22,6 +22,8 @@
 .show-list .show-seen .icon { margin: 0; color: inherit; }
 .show-list .show-what { margin: 2px 0 8px; font-size: 13.5px; line-height: 1.65; color: var(--ink-2); word-break: auto-phrase; }
 .show-list .btn { min-height: 44px; }
+.show-live { margin: 14px 0 0 !important; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.show-live + .show-list { margin-top: 6px; }
 .home-hero .btn[hidden] { display: none; }
 
 /* ── 変わった所を、動かして見せる案内（tools/show.js・chapters.js） ── */

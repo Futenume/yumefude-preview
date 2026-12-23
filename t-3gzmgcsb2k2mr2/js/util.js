@@ -145,6 +145,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     copy: 'M8 8h12v12H8z|M4 16V4h12',
     link: 'M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1|M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1',
     alert: 'M12 3 2 21h20z|M12 10v5|M12 18h.01',
+    bell: 'M18 16.5V11a6 6 0 0 0-12 0v5.5L4.5 18.5h15z|M10 21.5h4',
     info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M12 11v6|M12 7.5h.01',
     star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
     tag: 'M3 12V3h9l9 9-9 9z|M7.5 7.5h.01',

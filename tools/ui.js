@@ -197,6 +197,8 @@
     el.scrollIntoView({ block: 'start' });
   };
   const PEOPLE = ['people', '練習帳：異世界に生まれ変わった人たち', examplePeople];
+  /** 作品の一覧に戻り、「お知らせ」に、読んでいないものが2つある形にする（お試し版の中の記録だけ。本番の「お知らせ」には触れない） */
+  const toNews = () => { UI.lsSet(NS.News.KEY, NS.News.NEWS[2].id); App.navigate('home'); };
   const ROWS = ['timeline', '練習帳：現代と異世界の年表', exampleTimeline];
   const DAYS = ['days', '練習帳：何日かおきの年表', exampleDays];
   /** 地図のある例は、作るのに少し時間がかかる。押したボタンに「用意しています…」と出してから作る */
@@ -213,6 +215,7 @@
       if (NS.Tips) NS.Tips.hide(); // 下に出るヒントが、ボタンに重ならないように
       a.scrollIntoView({ block: 'center' }); const b = a.querySelector('a'); if (b) b.focus({ preventScroll: true });
     }],
+    news: ['お知らせを開く', 'bell', () => openExample(...ROWS, () => { toNews(); NS.News.open(); })],
     timeline: ['段に分けた年表を見る', 'rows', () => openExample(...ROWS, toTimeline, '例の年表を、別の練習帳に作りました。丸を押すと内容が出て、もう一度押すとしまえます')],
     days: ['1日ずつの丸と、まとまった丸を見る', 'clock', () => openExample(...DAYS, toSize('最大'), '1日が、丸1つになっています。「最小」を押すと、近い日の出来事が、紫の丸にまとまります')],
     pace: ['時間の進み方が違う世界の例を見る', 'hourglass', () => openExample('pace', '練習帳：時間の進み方が違う世界', examplePace, toTimeline, '例の年表を、別の練習帳に作りました。自由に書き直せます')],
@@ -235,12 +238,14 @@
   };
   // ───── 変わった所を、動かして見せる案内（show.js・chapters.js） ─────
   const SHOW = window.OTAMESHI_SHOW;
+  const LIVE = INFO.live || []; // もう本番に出したもの
   const CHAPTERS = window.OTAMESHI_CHAPTERS({
     seal,
+    news: () => openExample(...ROWS, toNews),
     people: (id, word) => openExample(...PEOPLE, toPerson(id, word)),
     timeline: () => openExample(...ROWS, toSize('標準')),
     days: () => openExample(...DAYS, toSize('標準')),
-  }).filter((c) => (INFO.shows || []).includes(c.key));
+  }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key)); // 今回の新しいものを、先に
   /** 今回の新しいところの一覧：1つずつ「動かして見る」「自分でさわる」を選べる */
   function chapterList() {
     const seen = SHOW.seen(); const sum = CHAPTERS.reduce((n, c) => n + SHOW.length(c), 0);
@@ -248,13 +253,17 @@
     return [
       h('p', null, '画面がひとりでに動いて、使い方を見せます。動くのは、例の練習帳の中だけです。'),
       btn(some ? `つづきから、動かして見る` : `変わった所を、順番に動かして見る（${CHAPTERS.length}つ・${SHOW.span(sum)}）`, { icon: 'play', primary: true, class: 'show-all', onClick: () => SHOW.start(CHAPTERS, next) }),
-      h('ol', { class: 'show-list' }, CHAPTERS.map((c, i) => h('li', { 'data-show': c.key },
+      ...[false, true].flatMap((live) => { const some = CHAPTERS.filter((c) => LIVE.includes(c.key) === live); return some.length ? [live ? h('p', { class: 'show-live' }, 'ここから下は、いつもの夢筆でも、もう使えます') : null, h('ol', { class: 'show-list' }, some.map(item))] : []; }),
+    ];
+    function item(c) {
+      const i = CHAPTERS.indexOf(c);
+      return h('li', { 'data-show': c.key },
         h('p', { class: 'show-name' }, UI.icon(c.icon, 17), h('strong', null, c.title), seen.includes(c.key) ? h('span', { class: 'show-seen' }, UI.icon('check', 13), '見ました') : h('span', { class: 'show-seen' }, SHOW.span(SHOW.length(c)))),
         h('p', { class: 'show-what' }, c.what),
         h('div', { class: 'row wrap' },
           btn('動かして見る', { icon: 'play', small: true, class: 'show-go', onClick: () => SHOW.start(CHAPTERS, i) }),
-          TRY[c.own] ? btn('自分でさわる', { icon: 'pen', small: true, ghost: true, class: 'show-own', title: TRY[c.own][0], onClick: TRY[c.own][2] }) : null)))),
-    ];
+          TRY[c.own] ? btn('自分でさわる', { icon: 'pen', small: true, ghost: true, class: 'show-own', title: TRY[c.own][0], onClick: TRY[c.own][2] }) : null));
+    }
   }
   function note() {
     const news = String(INFO.label || '').split('|').map((x) => x.trim()).filter(Boolean);

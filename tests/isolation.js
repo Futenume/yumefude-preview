@@ -8,6 +8,10 @@ const app = path.resolve(process.argv[2] || '.');
 let ok = 0; let ng = 0;
 const assert = (c, m) => { if (c) { ok++; console.log('  ✓ ' + m); } else { ng++; console.log('  ✗ ' + m); } };
 const SORRY = /練習帳だけ/;
+/** 新しいところへ行けるボタン：上に並ぶボタン（tries）か、「動かして見る」の話に付く「自分でさわる」（題は title にある） */
+const OWN = { news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
+const has = (pv, key) => pv.evaluate(([k, s]) => (OTAMESHI_INFO.tries || []).includes(k) || (OTAMESHI_INFO.shows || []).includes(s), [key, OWN[key] || '']);
+const button = (pv, label) => pv.locator('.otameshi-note .btn', { hasText: label }).or(pv.locator(`.otameshi-note .show-own[title="${label}"]`)).first();
 
 async function seed(page, base, opts) {
   await page.goto(base + '/1843/index.html');
@@ -91,10 +95,10 @@ async function main(browser, base, dev, name) {
     ['glyph', '造語の文字を整えて、書き順を見る', '造語の文字の例', '.sg-pad', () => ({ n: document.querySelectorAll('.sg-gallery .sg-card').length, first: String(Tsuzuri.App.project.glyphs[0].strokes.length), look: Tsuzuri.App.project.glyphs.map((g) => g.ch).join('') }), 4, 'ほしぞら', () => { Tsuzuri.App.project.glyphs[0].strokes.pop(); }],
   ];
   for (const [key, label, what, wait, read, n, look, spoil] of EXAMPLES) {
-    if (!(await pv.evaluate((k) => (OTAMESHI_INFO.tries || []).includes(k), key))) continue;
+    if (!(await has(pv, key))) continue;
     const start = await pv.evaluate(async () => ({ list: (await Tsuzuri.Store.listProjects()).length, mine: Tsuzuri.Tour.practiceId() }));
     const open = async () => {
-      await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: label }).click();
+      await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, label).click();
       await pv.waitForFunction(() => Tsuzuri.App.route === 'lore' && /^練習帳：/.test(Tsuzuri.App.project.title)); await pv.waitForSelector(wait); await pv.waitForTimeout(250);
       const a = await pv.evaluate(read);
       return Object.assign(a, await pv.evaluate(async () => ({ practice: Tsuzuri.Tour.isPractice(Tsuzuri.App.project), id: Tsuzuri.App.project.id, title: Tsuzuri.App.project.title, list: (await Tsuzuri.Store.listProjects()).length, mine: Tsuzuri.Tour.practiceId(), over: document.documentElement.scrollWidth - innerWidth })));
@@ -110,24 +114,31 @@ async function main(browser, base, dev, name) {
     await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); Tsuzuri.App.navigate('home'); });
     await same(what + 'を開いて、書き直した');
   }
-  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('timeline'))) {
+  if (await has(pv, 'timeline')) {
     // 「3年後」の線は、A（角ばった線）だけ。見くらべる切り替えは、もう出さない
-    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: '段に分けた年表を見る' }).click(); await pv.waitForSelector('.tlb-hop'); await pv.waitForTimeout(300);
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, '段に分けた年表を見る').click(); await pv.waitForSelector('.tlb-hop'); await pv.waitForTimeout(300);
     const hop = await pv.evaluate(() => ({ d: [...document.querySelectorAll('.tlb-hop')].map((e) => e.getAttribute('d')).join(''), swap: document.querySelectorAll('.otameshi-hop').length }));
     assert(hop.d.length > 20 && !/[^MVH\d. -]/.test(hop.d) && !hop.swap, '年表の「3年後」の線は、A（角ばった線）だけになっている（切り替えは出ない）');
     await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('年表の線の形を見た');
   }
-  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('gift'))) {
+  if (await has(pv, 'news')) {
+    // 「お知らせ」は、お試し版の中の「新着」を付け直して開く。本番の「どこまで読んだか」は変わらない
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, 'お知らせを開く').click(); await pv.waitForSelector('.news-entry'); await pv.waitForTimeout(250);
+    const w = await pv.evaluate(() => ({ n: document.querySelectorAll('.news-entry').length, fresh: document.querySelectorAll('.news-entry.is-new[open]').length, go: !!document.querySelector('.news-go'), over: document.documentElement.scrollWidth - innerWidth }));
+    assert(w.n >= 9 && w.fresh === 2 && w.go && w.over <= 1, `「お知らせを開く」で、変わったことが新しい順に出る（${w.n}件・まだ読んでいないもの${w.fresh}件）`);
+    await pv.locator('.modal-header button[title="閉じる"]').last().click(); await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('お知らせを開いた');
+  }
+  if (await has(pv, 'gift')) {
     // ギフトのボタンは、種族・国籍のボタンと同じ練習帳の、レンの「ギフト・特別な力」を開く
     const count = () => pv.evaluate(async () => (await Tsuzuri.Store.listProjects()).length); const before = await count();
-    await pv.locator('.otameshi-note .btn', { hasText: 'ギフト（特別な力）の欄を見る' }).click(); await pv.waitForSelector('.gift[open]'); await pv.waitForTimeout(300);
+    await button(pv, 'ギフト（特別な力）の欄を見る').click(); await pv.waitForSelector('.gift[open]'); await pv.waitForTimeout(300);
     const g = await pv.evaluate(() => { const o = document.querySelector('.gift[open]'); const head = [...document.querySelectorAll('.form-section')].find((e) => e.textContent.startsWith('ギフト・特別な力')).getBoundingClientRect(); return { who: document.querySelector('.entry-name-input').value, n: document.querySelectorAll('.gift').length, open: document.querySelectorAll('.gift[open]').length, name: o.textContent.includes('鑑定'), seen: head.top >= 0 && head.top < innerHeight / 2, over: document.documentElement.scrollWidth - innerWidth }; });
     assert(g.who === '佐藤レン' && g.n === 3 && g.open === 1 && g.name && g.seen && g.over <= 1 && await count() === before, '「ギフト（特別な力）の欄を見る」で、同じ練習帳の、レンのギフトが見える（鑑定の札が開いている・練習帳は増えない）');
     await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('ギフトの欄を見た');
   }
-  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('shape'))) {
+  if (await has(pv, 'shape')) {
     await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.waitForSelector('.otameshi-note');
-    const go = pv.locator('.otameshi-note .btn', { hasText: '画面の形と向きを選ぶ' });
+    const go = button(pv, '画面の形と向きを選ぶ');
     if (dev.hasTouch) {
       await go.click(); await pv.waitForSelector('.modal .shape-settings'); await pv.waitForTimeout(500);
       const box = await pv.locator('.modal .shape-settings').boundingBox(); const vh = pv.viewportSize().height;
@@ -141,8 +152,8 @@ async function main(browser, base, dev, name) {
     } else assert(await go.count() === 0, 'パソコンでは、「画面の形と向きを選ぶ」のボタンを出さない（指で使う端末にだけある設定のため）');
   }
 
-  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('backup'))) {
-    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: 'バックアップを書き出してみる' }).click();
+  if (await has(pv, 'backup')) {
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, 'バックアップを書き出してみる').click();
     const plain = pv.getByRole('button', { name: 'かけずに書き出す' }); await plain.waitFor();
     const ask = await pv.locator('.modal').last().textContent();
     const [dl] = await Promise.all([pv.waitForEvent('download'), plain.click()]);
@@ -153,15 +164,15 @@ async function main(browser, base, dev, name) {
     await pv.keyboard.press('Escape');
     await same('練習帳のバックアップを書き出した');
   }
-  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('aikey'))) {
-    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: 'AI のキーの注意書きを見る' }).click();
+  if (await has(pv, 'aikey')) {
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, 'AI のキーの注意書きを見る').click();
     await pv.waitForSelector('.modal .key-care');
     assert(/人に見せないでください/.test(await pv.locator('.modal .key-care').textContent()), '「AI のキーの注意書きを見る」で、設定の「AI」が開く');
     await pv.keyboard.press('Escape');
   }
 
-  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('login'))) {
-    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: 'ログインの選び方を見る' }).click();
+  if (await has(pv, 'login')) {
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, 'ログインの選び方を見る').click();
     await pv.waitForSelector('.modal .lock-pick-card');
     const cards = await pv.locator('.modal .lock-pick-card strong').allTextContents();
     await pv.locator('.modal .lock-pick-card').first().click();

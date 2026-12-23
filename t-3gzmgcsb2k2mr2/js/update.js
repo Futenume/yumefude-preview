@@ -441,7 +441,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     let done = null;
     try { done = JSON.parse(sessionStorage.getItem(DONE_KEY) || 'null'); sessionStorage.removeItem(DONE_KEY); } catch (e) { done = null; }
     if (done && NS.VERSION && done.to === NS.VERSION.id) {
-      toast('新しい版' + (NS.VERSION.date ? '（' + fmtDay(NS.VERSION.date) + '）' : '') + 'になりました');
+      // 変わったことのお知らせで、まだ読んでいないものがあれば、そこへ行けるようにする（小さな直しだけのときは、知らせるだけ）
+      const news = NS.News && NS.News.unread().length ? { label: '変わったこと', onClick: () => NS.News.open() } : null;
+      toast('新しい版' + (NS.VERSION.date ? '（' + fmtDay(NS.VERSION.date) + '）' : '') + 'になりました', '', news);
     }
     if (U.state === 'ready') showBar();
   };
@@ -456,7 +458,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       box.dataset.drawn = '1';
       UI.clear(box);
       const items = [h('h3', { class: 'form-section' }, 'アプリの版と更新'),
-        h('p', { class: 'small' }, 'この版：' + (V ? fmtDay(V.date) + '版（' + V.id.slice(0, 7) + '）' : '作業中の版'))];
+        h('p', { class: 'small' }, 'この版：' + (V ? fmtDay(V.date) + '版（' + V.id.slice(0, 7) + '）' : '作業中の版')),
+        NS.News ? h('div', { class: 'row' }, btn('お知らせ（変わったこと）', { icon: 'bell', class: 'update-news', onClick: () => NS.News.open() })) : null];
       if (!U.supported) {
         items.push(h('p', { class: 'muted small' }, /^https?:$/.test(location.protocol)
           ? 'このブラウザでは、自動の更新が使えません。ページを読み込み直すと新しい版になります。'
