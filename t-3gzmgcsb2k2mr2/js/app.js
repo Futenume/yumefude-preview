@@ -21,7 +21,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     aiEffort: 'medium',
     fullSpace: true,
     pcForm: false, // スマートフォンでも、パソコンと同じ並べ方にする（js/shape.js）
-    orient: '', // 画面の向き：'' は端末に合わせる、'portrait' は縦のまま、'landscape' は横のまま（js/shape.js）
+    orient: '', // 画面の向き：'' は端末に合わせる、'portrait' は縦画面、'landscape' は横画面（js/shape.js）
     keepAwake: true, // 書く画面では、画面を暗くしない（最後に触れてから 5 分まで。js/keepawake.js）
     backupLock: true,
     netDict: true,
@@ -550,14 +550,19 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         h('span', { class: 'rule-text' }, h('strong', null, r.name), h('span', { class: 'muted small' }, r.desc || '')));
     }));
 
-    /** いくつかから1つを選ぶ欄（画面の形・向き・全画面） */
-    const pick = (label, value, opts, hint, on) => h('div', { class: 'field' },
-      h('span', { class: 'field-label' }, label),
-      h('div', { class: 'chips', role: 'group', 'aria-label': label }, opts.map(([v, l]) => h('button', {
-        type: 'button', class: 'chip' + (v === value ? ' active' : ''), 'aria-pressed': String(v === value), dataset: { v: String(v) },
-        onclick: () => on(v, v === value),
-      }, l))),
-      h('span', { class: 'field-hint' }, hint));
+    /** いくつかから1つを選ぶ欄（画面の形・向き・全画面）。set で、作り直さずに、選んだ印と説明を変えられる */
+    const pick = (label, value, opts, hint, on, more) => {
+      const btns = opts.map(([v, l]) => h('button', { type: 'button', class: 'chip', dataset: { v: String(v) }, onclick: () => on(v, v === value) }, l));
+      const say = h('span', { class: 'field-hint' }, hint);
+      const el = h('div', { class: 'field' }, h('span', { class: 'field-label' }, label), h('div', { class: 'chips', role: 'group', 'aria-label': label }, btns), more || null, say);
+      el.set = (to, text) => {
+        value = to;
+        btns.forEach((b, i) => { b.classList.toggle('active', opts[i][0] === to); b.setAttribute('aria-pressed', String(opts[i][0] === to)); });
+        if (text != null && say.textContent !== text) say.textContent = text;
+      };
+      el.set(value);
+      return el;
+    };
     /** 中身を描き直す。押したボタンを描き直しても、選んでいる所（フォーカス）はそのまま */
     const redraw = (box, parts) => {
       const btns = () => [...box.querySelectorAll('button')];
@@ -579,12 +584,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const box = h('div', { class: 'stack-sm immersive-settings' });
       const setMode = async (v, same) => {
         if (same && (I.wanted() || !I.element)) return;
-        const kept = NS.Shape.keep;
+        const kept = NS.Shape.chosen;
         s.immersive = v === 'app' ? true : v === 'never' ? false : 'always';
         // 向きを決められるのは、全画面の間だけ。自分から全画面になるときは、いま出ている向きを、次からも使う
-        if (v === 'never') s.orient = ''; else if (I.wanted()) s.orient = kept;
+        if (v === 'never') s.orient = ''; else if (I.wanted()) s.orient = NS.Shape.keep;
         changed();
         await I.apply();
+        if (v === 'never' && kept) await NS.Shape.setKeep('');
         if (v === 'never' && kept) toast('全画面をやめました。画面の向きは「端末に合わせる」に戻しました', 'success');
       };
       return live(box, () => {
@@ -607,13 +613,17 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const S = NS.Shape;
       if (!S || (!S.canPc() && !S.canKeep())) return null;
       const I = NS.Immersive;
-      const box = h('div', { class: 'stack-sm shape-settings' });
+      const NAME = { portrait: '縦画面', landscape: '横画面' };
       // 選んだものを、設定に残す（向きと形は、片方を選ぶと、もう片方が戻ることがある：js/shape.js）。
-      // 自分から全画面にならない開き方（ブラウザなど）で選んだ向きは、その場だけのものなので、残さない
-      const keepShape = () => { s.pcForm = S.pc; if (!S.keep || I.wanted()) s.orient = S.keep; changed(); fill(); };
+      // 自分から全画面にならない開き方（ブラウザなど）で選んだ向きは、その場だけのものなので、残さない（縦を選んだら、残っていた「横画面」は消す）
+      const keepShape = () => {
+        s.pcForm = S.pc;
+        if (!S.keep || I.wanted()) s.orient = S.keep; else if (S.keep === 'portrait' && s.orient === 'landscape') s.orient = '';
+        changed(); fill();
+      };
       const setForm = async (v, same) => {
         if (same) return;
-        const kept = S.keep;
+        const kept = S.chosen;
         const wait = S.setPc(v);
         keepShape();
         await wait;
@@ -624,28 +634,46 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       // もう選んであるものを押したときも、向きを当て直す（戻る操作などで全画面が解けて、向きが戻っていることがある）
       const setTurn = async (v) => {
         const wasPc = S.pc;
-        const okay = await S.setKeep(v);
+        const asked = S.setKeep(v); // 全画面は、押した操作の中でしか頼めないので、先に頼む
+        fill(); // 押したものに、すぐ印を付ける（画面が回り終わるのを待たない）
+        const how = await asked;
         keepShape();
         if (wasPc !== S.pc) App.navigate(App.route, App.params);
-        if (!okay) toast(`この端末では、ここから${v === 'portrait' ? '縦' : '横'}にできませんでした。端末の「自動回転」を入れて、本体を${v === 'portrait' ? '縦' : '横'}にしてください`, 'error');
-        else if (wasPc && !S.pc) toast(`${v === 'portrait' ? '縦' : '横'}画面にしました。向きを決めている間は、スマホの形で表示します`, 'success');
+        if (how === 'held') toast('いまは、端末が画面を横にしています。本体を縦に持つと、縦画面になります', 'info');
+        else if (how === 'no') toast(`この端末では、ここから${NAME[v]}にできませんでした。端末の「自動回転」を入れて、本体を${v === 'portrait' ? '縦' : '横'}にしてください`, 'error');
+        else if (wasPc && !S.pc) toast(`${NAME[v]}にしました。向きを選んでいる間は、スマホの形で表示します`, 'success');
       };
-      const fill = () => redraw(box, [
-          h('h3', { class: 'form-section' }, '画面の形と向き'),
-          S.canPc() ? pick('画面の形', S.pc, [[false, 'スマホの形'], [true, 'パソコンの形']],
-            'パソコンの形では、一覧と中身が横に並びます。字は小さくなるので、2本の指で広げて見ます。端末の「自動回転」を入れて、本体を横にすると、もっと見やすくなります。',
-            setForm) : null,
-          S.canKeep() ? pick('画面の向き', S.keep, [['', '端末に合わせる'], ['portrait', '縦のまま'], ['landscape', '横のまま']],
-            S.pc ? '「横のまま」「縦のまま」を選ぶと、スマホの形に戻して、その場で向きを変えます。'
-              : I.wanted() ? '「横のまま」を押すと、その場で横画面になります（端末の自動回転を切っていても、横になります）。次に開いたときは、はじめに画面に触れると、この向きになります。'
-                : '「横のまま」を押すと、その場で全画面になって、横に変わります（端末の自動回転を切っていても、横になります）。この向きは、全画面の間だけです。戻る操作で全画面をやめると、元に戻ります。',
-            setTurn) : null]);
-      live(box, fill);
-      // 画面が回ると、見えている高さが変わる。いま押した所が、画面の外へ行かないようにする
+      /** いま、どちらの向きか。選んだものと違うときは、どうするとそうなるかも書く */
+      const state = () => {
+        const now = S.isWide() ? 'landscape' : 'portrait';
+        const want = S.chosen;
+        if (S.turning) return want && want !== now ? `${NAME[want]}に変えています…` : `いまは${NAME[now]}です。`;
+        const why = !want ? '端末の向きに合わせています'
+          : want !== now ? `画面に触れて全画面になると、${NAME[want]}になります`
+            : S.held ? (S.turned ? '年表の「横画面」のボタンで、横にしています' : `本体を回しても、${NAME[want]}のままです`)
+              : I.wanted() ? '画面に触れて全画面になると、本体を回しても縦画面のままです' : '端末の自動回転が入っていると、本体を横にしたとき、横になります';
+        return `いまは${NAME[now]}です（${why}）。`;
+      };
+      const hint = () => (S.pc ? '「縦画面」「横画面」を選ぶと、スマホの形に戻ります。'
+        : I.wanted() ? '端末の「自動回転」を切っていても、押した向きになります。次に開いたときも、画面に触れると、この向きになります。'
+          : '「横画面」の間は、全画面になります。「縦画面」に戻すと、全画面も終わります。');
+      const nowLine = h('span', { class: 'small shape-now', 'aria-live': 'polite' });
+      const formPick = pick('画面の形', S.pc, [[false, 'スマホの形'], [true, 'パソコンの形']],
+        'パソコンの形では、一覧と中身が横に並びます。字は小さくなるので、2本の指で広げて見ます。端末の「自動回転」を入れて、本体を横にすると、もっと見やすくなります。', setForm);
+      const turnPick = pick('画面の向き', S.chosen, [['', '端末に合わせる'], ['portrait', '縦画面'], ['landscape', '横画面']], '', setTurn, nowLine);
+      const fill = () => {
+        formPick.hidden = !S.canPc(); formPick.set(S.pc);
+        turnPick.hidden = !S.canKeep(); turnPick.set(S.chosen, hint());
+        const t = state(); if (nowLine.textContent !== t) nowLine.textContent = t;
+      };
+      const box = live(h('div', { class: 'stack-sm shape-settings' }, h('h3', { class: 'form-section' }, '画面の形と向き'), formPick, turnPick), fill);
+      // 向きが変わったとき（ここで選んだ・年表のボタンで変えた・本体を回した）：印と説明を、いまの向きに合わせる。
+      // 画面が回ると、見えている高さも変わるので、いま押した所が画面の外へ行かないようにする
       let shown = false;
       const off = S.onChange(() => {
         if (box.isConnected) shown = true; else if (shown) { off(); return; }
-        requestAnimationFrame(() => { if (box.isConnected && box.contains(document.activeElement)) box.lastElementChild.scrollIntoView({ block: 'nearest' }); });
+        fill();
+        requestAnimationFrame(() => { if (box.isConnected && box.contains(document.activeElement)) turnPick.scrollIntoView({ block: 'nearest' }); });
       });
       return box;
     };
@@ -1051,6 +1079,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   let installEvent = null;
   // ホーム画面に入れたアプリとして開いているか（js/shape.js）
   App.standalone = () => NS.Shape.asApp();
+  /** 横画面をやめる（年表の「縦に戻す」）。ボタンで横にしたときは、その前の向きに戻す。設定で「横画面」を選んでいたときは、設定も「端末に合わせる」にする */
+  App.upright = async function () {
+    if (NS.Shape.keep !== 'landscape') { NS.Shape.release(); return; }
+    await NS.Shape.setKeep('');
+    if (App.settings.orient) { App.settings.orient = ''; App.saveSettings(); }
+  };
   App.canInstall = () => !!installEvent && !App.standalone();
   App.install = async function () {
     if (!installEvent) return false;

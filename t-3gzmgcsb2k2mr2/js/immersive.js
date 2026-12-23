@@ -48,12 +48,14 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const v = (getSettings() || {}).immersive;
     return v === false ? 'never' : v === 'always' ? 'always' : 'app';
   }
-  /** 触れたときに、自分から全画面にするか（スマホ・タブレットだけ。パソコンの形で見ている間は、幅が元に戻ってしまうので使わない）。
+  /** 触れると、自分から全画面になる開き方か（スマホ・タブレットだけ）。
    *  画面の向きを決めているかどうかは、ここには関わらない（関わらせると、設定で全画面を切れなくなる） */
-  function wanted() {
+  function auto() {
     const m = mode();
-    return (m === 'always' || (m === 'app' && NS.Shape.asApp())) && touchDevice() && supported() && window.top === window.self && !NS.Shape.asPc();
+    return (m === 'always' || (m === 'app' && NS.Shape.asApp())) && touchDevice() && supported() && window.top === window.self;
   }
+  /** 触れたときに、自分から全画面にするか（パソコンの形で見ている間は、幅が元に戻ってしまうので使わない） */
+  const wanted = () => auto() && !NS.Shape.asPc();
   const emit = () => listeners.forEach((fn) => { try { fn(); } catch (e) { /* 何もしない */ } });
 
   /** 全画面にする（タップなどの操作の中で呼ぶ）。できたら true */
@@ -148,13 +150,14 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (!supported()) return 'このブラウザ（または開き方）では、全画面にできません。';
     if (!touchDevice()) return 'パソコンでは、勝手に全画面にはしません。下のボタンで全画面にできます（Esc キーで戻ります）。執筆画面の集中モードでも全画面になります。';
     if (NS.Shape.asPc()) return 'パソコンの形で見ている間は、全画面にしません（全画面にすると、スマホの形に戻ってしまうため）。';
+    if (fsElement() && NS.Shape.entered && !wanted()) return '横画面にしている間だけ、全画面にしています。縦画面に戻すと、全画面も終わります。';
     if (fsElement()) return '全画面で使っています。隠れたボタンやバーは、画面の端から内側へスワイプすると出ます。' + (wanted() ? '' : 'やめると、次からは自分から全画面になりません。');
     if (wanted()) return '画面に触れると全画面になります。';
     return mode() === 'never' ? '自分からは、全画面になりません。' : 'いまはブラウザで開いているので、自分からは全画面になりません。';
   }
 
   NS.Immersive = {
-    init, enter, exit, apply, active, wanted, mode, supported, touchDevice, appFullscreen, describe,
+    init, enter, exit, apply, active, auto, wanted, mode, supported, touchDevice, appFullscreen, describe,
     get element() { return fsElement(); },
     onChange: (fn) => listeners.add(fn), offChange: (fn) => listeners.delete(fn),
   };

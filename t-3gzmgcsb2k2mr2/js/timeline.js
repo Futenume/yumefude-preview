@@ -118,7 +118,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     ball: 8, // ふつうの丸の、半径（px）
     bead: 5, // 字を収めた大きな丸と、となりの丸との間（px。中身を出している丸に付く、外側の輪の分も）
   };
-  const ZOOM = { min: 0.15, max: 3, step: 1.25 }; // 大きさ（ふつうの何倍か）
+  const ZOOM = { min: 0.15, start: 3, max: 12, step: 1.25 }; // 大きさ（ふつうの何倍か）。start … 標準（開いた最初の大きさ）。ここから、大きくも小さくもできる
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   /** 同じ段の、続いた丸と丸の間に、少なくとも空ける長さ（px）。y … 間の年の数（分からなければ null）。長い間ほど少しだけ広くして、「3日」と「3年」が同じ長さにならないようにする */
   function least(y) {

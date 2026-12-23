@@ -1,1 +1,1 @@
-window.OTAMESHI_INFO = Object.freeze({"label":"全画面の直し：設定で「しない」を選ぶと、もう全画面になりません|年表：いちばん大きく開く。「3日後」は丸の中に収まる。砂時計を押すと「1日＝…」が出る|年表・横画面・PC版の画面・造語の文字は、本番にも入りました","date":"2026-12-23","tries":["glyph","timeline","pace","shape"],"build":"8f56756074","version":"26d053cb6dde"});
+window.OTAMESHI_INFO = Object.freeze({"label":"年表：開いた最初の大きさが「標準」。「＋」でもっと大きく、「−」で小さく、「標準」で元に戻せます|年表：「3日後」などの丸を、ひと回り小さくしました|画面の向き：縦に戻しても、全画面のままになりません。設定のボタンは、いつも今の向きに合います","date":"2026-12-23","tries":["timeline","shape","pace","glyph"],"build":"df4047ec1b","version":"56642dc0cb94"});

@@ -1982,7 +1982,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** 段に分けた年表の並び（書き出し・印刷・画面で同じものを使う） */
   const timelineLayout = (p) => NS.Timeline.arrange(p.timeline, NS.Timeline.rowsOf(p), calendarMonths(p));
   let tlLeave = null; // 年表を離れるときにすること（画面の向きを元に戻し、向きの見張りをやめる）
-  let tlSeen = { id: '', left: 0 }; // 段の表で、横のどこを（left）、どの大きさで（size）見ていたか・どの出来事の中身を出していたか（open。'' … 閉じていた）。ほかの画面から戻っても、元に戻しても、同じ所から見られるように。アプリを開き直したら、忘れる（いつも、いちばん大きくして始める）
+  let tlSeen = { id: '', left: 0 }; // 段の表で、横のどこを（left）、どの大きさで（size）見ていたか・どの出来事の中身を出していたか（open。'' … 閉じていた）。ほかの画面から戻っても、元に戻しても、同じ所から見られるように。アプリを開き直したら、忘れる（いつも、標準の大きさで始める）
 
   function timelinePane() {
     const p = P();
@@ -2138,7 +2138,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     // ・長さをそのままにできないのは、丸がくっつくほど近い所（広げる）と、飛びぬけて長い所（途中を切り、波の形のしるしを付ける）だけ（js/timeline.js の LINE）
     // ・線の上は「16年後」の矢印、下は小さな札（時期と題）だけ。くわしい中身は、丸か札を押すと、表の下（横画面では右）に出す
     // ・矢印を書く長さもないほど近い出来事（「3日後」）は、丸を大きくして、言葉を中に収める。札は付けない（押せば、中身が出る）
-    // ・開いた最初は、いちばん大きくして、「物語の今」をまん中に。「全体」で、端から端までを1つの画面に入れる
+    // ・開いた最初は、標準の大きさで、「物語の今」をまん中に。そこから、大きくも小さくもできる。「全体」で、端から端までを1つの画面に入れ、「標準」で、最初の大きさに戻る
     // ・札が入りきらない所は、丸だけにする。出来事は減らさない（押せば、中身が出る）
     // ・中身を出している出来事からは、全部の段を通る点線を引き、ほかの段ではいつかを、中身の所に書く
     // ・同じ時期の出来事は、上の見出しから全部の段を通る、色の付いた帯で囲む
@@ -2152,14 +2152,15 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const legend = h('p', { class: 'tlb-legend' }); // 目もりの読み方
       const zoomBtn = (label, body, onclick) => h('button', { type: 'button', class: 'tlb-zoom', title: label, 'aria-label': label, onclick }, body);
       const outBtn = zoomBtn('年表を小さくする', icon('minus', 18), () => zoomBy(1 / TL.ZOOM.step));
-      const allBtn = zoomBtn('全体が入る大きさにする', '全体', () => { if (allBtn.getAttribute('aria-pressed') === 'true') resize(back); else { back = size; resize('fit'); } seen(); });
+      const allBtn = zoomBtn('全体が入る大きさにする', '全体', () => { if (allBtn.getAttribute('aria-pressed') === 'true') resize(back, stay()); else { back = size; resize('fit'); } seen(); });
+      const stdBtn = zoomBtn('標準の大きさにする', '標準', () => { resize(TL.ZOOM.start, stay()); seen(); });
       const inBtn = zoomBtn('年表を大きくする', icon('plus', 18), () => zoomBy(TL.ZOOM.step));
-      // 「横画面で見る」で横にしている間だけ（横画面では、上の道具が表の下に回るので、戻るボタンは、いつも見える所に置く）
-      const backBtn = btn('縦に戻す', { icon: 'turn', small: true, class: 'tlb-back', title: '画面の向きを、元に戻します', onClick: () => NS.Shape.release() });
+      // ボタンか設定で横にしている間だけ（横画面では、上の道具が表の下に回るので、戻るボタンは、いつも見える所に置く）
+      const backBtn = btn('縦に戻す', { icon: 'turn', small: true, class: 'tlb-back', title: '画面の向きを、元に戻します', onClick: () => NS.App.upright() });
       const nav = h('div', { class: 'tlb-nav', 'aria-hidden': 'true' }, mini, h('div', { class: 'tlb-ends' }, h('span', null, '古い'), h('i'), h('span', null, '新しい')));
       const { panel, fill } = eventPanel();
       const el = h('div', { class: 'tlb-box' }, guide, h('div', { class: 'tlb-top' }, nav,
-        h('div', { class: 'tlb-zooms', role: 'group', 'aria-label': '年表の大きさ' }, outBtn, allBtn, inBtn), backBtn),
+        h('div', { class: 'tlb-zooms', role: 'group', 'aria-label': '年表の大きさ' }, outBtn, allBtn, stdBtn, inBtn), backBtn),
       h('div', { class: 'tlb-main' }, h('div', { class: 'tlb-side' }, wrap, legend), panel));
       const view = h('div', { class: 'tlb-mini-view' });
       const SVG = (tag, cls) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); e.setAttribute('class', cls); return e; };
@@ -2169,8 +2170,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       let dots = []; let hops = []; let bands = []; let lanes = []; // 丸・「16年後」の矢印・「同じ時期」の帯・段
       let nameW = 44; let total = 0; // 段の名前の幅・その右の、中身の幅
       let span = 0; let max = 0; // 全体の図の枠が動ける幅と、表を横に動かせる幅（max が 0 … 入りきっている）
-      let size = (tlSeen.id === p.id && tlSeen.size) || TL.ZOOM.max; // 'fit' か、ふつうの何倍か。開いた最初は、いちばん大きく
-      let back = TL.ZOOM.max; // 「全体」をもう一度押したときに、戻る大きさ
+      let size = (tlSeen.id === p.id && tlSeen.size) || TL.ZOOM.start; // 'fit' か、ふつうの何倍か。開いた最初は、標準の大きさ
+      let back = TL.ZOOM.start; // 「全体」をもう一度押したときに、戻る大きさ
       let z = 0; let usual = 1; let K = null; // いまの倍率・ふつうの大きさの倍率・字や余白の大きさ
       let drawn = null; // 目もりを描いてある範囲
       let opened = p.timeline.find((t) => tlSeen.id === p.id && t.id === tlSeen.open) || null; // 中身を出している出来事
@@ -2178,8 +2179,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const small = () => NS.Shape.low() || !!(window.matchMedia && window.matchMedia('(max-width: 759px)').matches);
       // unit … 札1枚分の長さ、tags … 札のいちばん広い幅（混んでいる段では、だんだん狭くしてみる）、now … 「今」のしるしの幅、left・right … 線の両端の余白、top … 線のまん中から札まで、when・title・gap … 字の大きさ
       // ball … 字を収める丸の大きさ、bead … その中の字の大きさ（大きいほうから、入るものを使う）、low … その丸がある段で、札を下げる長さ
-      const kindOf = () => (small() ? { id: 's', unit: 96, wide: 1, tags: [88, 82, 76, 70, 64], now: 21, left: 26, right: 54, top: 17, when: 11, title: 12.5, gap: 11, ball: 40, bead: [12, 11.5, 11, 10.5, 10], low: 7 }
-        : { id: 'w', unit: 164, wide: 1.35, tags: [152, 138, 124, 110, 98], now: 24, left: 42, right: 74, top: 19, when: 12.5, title: 14, gap: 12, ball: 44, bead: [13.5, 13, 12.5, 12, 11.5, 11], low: 8 });
+      const kindOf = () => (small() ? { id: 's', unit: 96, wide: 1, tags: [88, 82, 76, 70, 64], now: 21, left: 26, right: 54, top: 17, when: 11, title: 12.5, gap: 11, ball: 34, bead: [11.5, 11, 10.5, 10], low: 4 }
+        : { id: 'w', unit: 164, wide: 1.35, tags: [152, 138, 124, 110, 98], now: 24, left: 42, right: 74, top: 19, when: 12.5, title: 14, gap: 12, ball: 38, bead: [13, 12.5, 12, 11.5, 11], low: 4 });
       const X = (k) => K.left + pos.xs[k]; // 列の、画面の中での場所（段の名前の右の端から）
       const half = (o) => (o.big ? o.bead.w / 2 : TL.LINE.ball); // 丸の、まん中から左右の端まで
 
@@ -2189,13 +2190,14 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const PAD = 13; // 札の、左右の余白とふち
       /**
        * すぐあとの出来事（「3日後」）の字を、丸の中に収める：{ lines: 1行か2行, px: 字の大きさ, w: 丸の幅 }。
-       * 1行で入る大きさがあれば「3日後」、なければ「3か月／後」の2行に。それでも入らない長い言葉は、丸を横に伸ばす
+       * 「翌日」の1行か、「3日／後」の2行の、字を大きく書けるほうで。どちらにも入らない長い言葉は、丸を横に伸ばす
        */
       const beadOf = (text) => {
-        const room = (y) => 2 * Math.sqrt(Math.max(0, (K.ball / 2 - 4) ** 2 - y * y)); // 丸のまん中から、上か下に y 離れた所の、内側の幅
+        const room = (y) => 2 * Math.sqrt(Math.max(0, (K.ball / 2 - 2.7) ** 2 - y * y)); // 丸のまん中から、上か下に y 離れた所の、内側の幅（2.7 … ふちの 2px と、字との間）
         const m = /^(.+?)(後|のち|あと|年|月|日)$/.exec(text); const two = m && m[1].length > 1 ? [m[1], m[2]] : null;
-        const one = K.bead.slice(0, 4).find((px) => widthOf(text, px) <= room(px * 0.44)); if (one) return { lines: [text], px: one, w: K.ball };
-        const px = (two && K.bead.find((q) => widthOf(two[0], q) <= room(q * 0.92))) || K.bead[K.bead.length - 1]; const lines = two || [text];
+        const [one, both] = [[text, 0.44], [two && two[0], 0.92]].map(([s, y]) => (s && K.bead.find((px) => widthOf(s, px) <= room(px * y))) || 0);
+        if (one && one >= both) return { lines: [text], px: one, w: K.ball };
+        const px = both || K.bead[K.bead.length - 1]; const lines = two || [text];
         return { lines, px, w: Math.ceil(K.ball + Math.max(0, widthOf(lines[0], px) - room(px * (two ? 0.92 : 0.44)))) };
       };
       /** 時期を2行にしたときに要る幅。年・月・日の切れ目の、いちばん狭くてすむ所で分ける（切れ目のない言葉は、字の間で） */
@@ -2512,9 +2514,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         const dim = (b, on) => b.setAttribute('aria-disabled', String(on));
         const least = z <= low * 1.001; // 「全体」：いま、ちょうど全体が入る大きさなら、押した形。もう一度押すと、前の大きさへ
         dim(outBtn, least); dim(inBtn, z >= high * 0.999); allBtn.setAttribute('aria-pressed', String(least));
+        stdBtn.setAttribute('aria-pressed', String(Math.abs(z / usual / TL.ZOOM.start - 1) < 0.002)); // 「標準」：いま、標準の大きさなら、押した形
         wrap.dataset.zoom = (z / usual).toFixed(3);
       };
-      const zoomBy = (k, hold) => { resize((z * k) / usual, hold); seen(); };
+      /** ボタンとキーで大きさを変えるときに、画面の上で動かさない所：中身を出している出来事が見えていれば、その丸（端にあるときは、少し内側へ寄せる）。見えていなければ、まん中 */
+      const stay = () => {
+        const o = opened && spot(opened); const x = o ? nameW + X(o.col) - wrap.scrollLeft : -1;
+        if (x < nameW - 1 || x > wrap.clientWidth + 1) return undefined;
+        const side = Math.min(72, (wrap.clientWidth - nameW) / 4);
+        return { x: Math.min(wrap.clientWidth - side, Math.max(nameW + side, x)), at: { k: o.col, d: 0 } };
+      };
+      /** 1つ大きく・小さく。標準の大きさのすぐ近くを通るときは、ちょうど標準にする */
+      const zoomBy = (k) => {
+        const s = TL.ZOOM.start; const now = z / usual; const to = now * k;
+        resize(k > 1 ? (now < s * 0.999 && to > s * 0.9 ? s : to) : now > s * 1.001 && to < s * 1.1 ? s : to, stay()); seen();
+      };
       show();
       // 指2本で、広げたり縮めたり（1本の指は、これまでどおり、横に動かす）。指と指のまん中にある時期が、指について動く
       let pinch = null;
@@ -2543,7 +2557,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       }, { passive: false });
       wrap.addEventListener('keydown', (ev) => {
         if (ev.target !== wrap || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-        if (ev.key === '+' || ev.key === '=') zoomBy(TL.ZOOM.step); else if (ev.key === '-') zoomBy(1 / TL.ZOOM.step); else if (ev.key === '0') { resize(TL.ZOOM.max); seen(); } else return; // 0 … 最初の大きさ
+        if (ev.key === '+' || ev.key === '=') zoomBy(TL.ZOOM.step); else if (ev.key === '-') zoomBy(1 / TL.ZOOM.step); else if (ev.key === '0') { resize(TL.ZOOM.start, stay()); seen(); } else return; // 0 … 標準の大きさ
         ev.preventDefault();
       });
       // 全体の図：枠の外を押すと、そこが真ん中に来る。枠をつかんだら、つかんだ所のまま動かす（指でも押しやすいように、下の「古い → 新しい」の所も、図と同じに使える）
@@ -2623,7 +2637,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     function watchShape() {
       if (tlLeave) tlLeave(true);
       const low = window.matchMedia(NS.Shape.LOW);
-      const label = () => { turnBtn.hidden = !NS.Shape.canTurn(); if (board) board.backBtn.hidden = !NS.Shape.turned; };
+      const label = () => { turnBtn.hidden = !NS.Shape.canTurn(); if (board) board.backBtn.hidden = !(NS.Shape.chosen === 'landscape' && NS.Shape.held); };
       const turned = () => requestAnimationFrame(() => { if (alive() && board && box.isConnected) S.view.scrollTop += low.matches ? board.el.getBoundingClientRect().top - S.view.getBoundingClientRect().top : -S.view.scrollTop; });
       const off = NS.Shape.onChange(label);
       low.addEventListener('change', turned);
@@ -2985,7 +2999,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       btn('段を編集', { icon: 'pen', small: true, ghost: true, title: '段の名前・色・順番を変える、段を足す・なくす', onClick: () => rowsDialog() }))));
     // 段の表は、スマホでは、最初の画面に2段とも入るように、上の説明を1行にして、使い方は表の下に書く
     const narrow = !!(window.matchMedia && window.matchMedia('(max-width: 759px)').matches);
-    const howTo = (touchUI() ? '表は、指で横に動かせます。指2本で広げたり縮めたりすると、大きさが変わります。「全体」を押すと、端から端までが見えます。' : '「全体」を押すと、端から端までが見えます。')
+    const howTo = (touchUI() ? '表は、指で横に動かせます。指2本で広げたり縮めたりすると、大きさが変わります。' : '') + '「全体」を押すと、端から端までが見えます。「標準」を押すと、最初の大きさに戻ります。'
       + '丸か札を押すと、出来事の中身が出ます。「書き直す」で、直せます。「3日後」のような、すぐあとの出来事は、丸の中に書きます。' + (rows.some(TL.paceOf) ? '砂時計を押すと、時間の進み方が出ます。' : '');
     box.appendChild(h('p', { class: 'muted small' }, inRows
       ? (asList ? '段に分けた年表を、縦の一覧で書きます。「段」で、どの世界の出来事かを選びます。' : narrow ? '線の長さが、時間の長さ。丸を押すと、中身が出ます。' : `左から右へ、時間が進みます。線の長さが、時間の長さです。縦にならぶ所は、どの段も同じころです。${howTo}`)

@@ -219,6 +219,7 @@ select.input { padding-right: 28px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field-label { font-size: 12px; color: var(--ink-2); font-weight: 500; }
 .field-hint { font-size: 11.5px; color: var(--muted); }
+.shape-now { color: var(--ink-2); line-height: 1.6; word-break: auto-phrase; } /* 設定の「画面の向き」：いまの向き */
 .field-checked .field-label::after {
   content: "照合"; margin-left: 6px; font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent);
 }
@@ -884,7 +885,7 @@ ruby rt { font-size: 0.5em; }
 .tlb-guide-item > p { flex: 1 1 240px; }
 
 .tlb {
-  --name: 46px; --head: 34px; --axis: 48px; --rule: 18px; --tags: 65px; --foot: 10px; --ball: 44px; --low: 8px;
+  --name: 46px; --head: 34px; --axis: 48px; --rule: 18px; --tags: 65px; --foot: 10px; --ball: 38px; --low: 4px;
   position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; /* 端まで動かしても、ブラウザの「戻る」にしない */
   touch-action: pan-x pan-y; /* 指2本は、画面ではなく、表の大きさを変える */
 }
@@ -944,7 +945,7 @@ ruby rt { font-size: 0.5em; }
 /* すぐあとの出来事：丸を大きくして、「3日後」の字を中に収める（--w … 幅。js が、字に合わせて書く） */
 .tlb-bead { display: none; }
 .is-bead > .tlb-card { --l: calc(var(--w) / 2); width: var(--w); height: var(--ball); top: calc(var(--ball) / -2); }
-.is-bead > .tlb-card::before { left: 0; top: 0; width: 100%; height: 100%; border-width: 2.5px; border-radius: calc(var(--ball) / 2); }
+.is-bead > .tlb-card::before { left: 0; top: 0; width: 100%; height: 100%; border-width: 2px; border-radius: calc(var(--ball) / 2); }
 .is-bead > .tlb-card.is-now::before { background: color-mix(in srgb, var(--t) 66%, var(--ink)); }
 .is-bead > .tlb-card[aria-expanded=true]::before { box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 4px var(--accent); }
 .is-bead .tlb-bead { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; line-height: 1.02; white-space: nowrap; }
@@ -1009,7 +1010,7 @@ ruby rt { font-size: 0.5em; }
   .tl-pane.tl-wide { gap: 8px; }
   .tl-wide > .tlb-box { margin-bottom: 4px; }
   .tlb-top { padding: 2px 12px; }
-  .tlb { --name: 44px; --head: 30px; --axis: 42px; --rule: 16px; --tags: 58px; --foot: 7px; --ball: 40px; --low: 7px; }
+  .tlb { --name: 44px; --head: 30px; --axis: 42px; --rule: 16px; --tags: 58px; --foot: 7px; --ball: 34px; --low: 4px; }
   .tlb-mini { height: max(30px, calc(var(--rows, 2) * 12px)); }
   .tlb-when { font-size: 11px; }
   .tlb-when > .tlb-now { padding: 0 4px; font-size: 10px; line-height: 14px; }
@@ -1044,13 +1045,13 @@ ruby rt { font-size: 0.5em; }
   .tlb-nav { order: 1; flex: 1 0 100%; padding: 3px 0 3px 10px; }
   .tlb-box.fits .tlb-nav { display: none; }
   .tlb-mini { height: max(20px, calc(var(--rows, 2) * 9px)); }
-  .tlb { --name: 44px; --head: 27px; --axis: 36px; --rule: 15px; --tags: 58px; --foot: 4px; --ball: 40px; --low: 7px; }
+  .tlb { --name: 44px; --head: 27px; --axis: 36px; --rule: 15px; --tags: 58px; --foot: 4px; --ball: 34px; --low: 4px; }
   .tlb-when { font-size: 11px; }
   .tlb-when > .tlb-now { padding: 0 4px; font-size: 10px; line-height: 14px; }
   .tlb-title { font-size: 12.5px; }
   .tlb-gap { font-size: 11px; line-height: 16px; }
   .tlb-line > .tlb-hop { top: 2px; height: calc(var(--axis) - 13px); }
-  .tlb-row.has-beads { --axis: 40px; }
+  .tlb-row.has-beads { --axis: 38px; }
   .has-beads .tlb-line > .tlb-hop { top: 1px; height: calc(var(--axis) - 12px); }
   .tlb-name { font-size: 13.5px; gap: 4px; }
   .tlb-pace { height: 36px; padding-bottom: 3px; }

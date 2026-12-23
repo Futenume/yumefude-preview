@@ -14,9 +14,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
  * ・画面の向き：端末の「自動回転」を切っていても、ボタンや設定で横にできる。向きを決められるのは、全画面の間だけ
  *   （MDN「ScreenOrientation: lock()」。Chromium の screen_orientation_delegate_android.cc の FullScreenRequired）。
  *   全画面をやめると、ブラウザが自動で元に戻す。
- *   設定で選んだときは、その場で全画面にして向きを変える（setKeep。設定の画面に触れている間は、自動では全画面にならないため）。
+ *   設定で「横画面」を選んだときは、その場で全画面にして向きを変える（setKeep。設定の画面に触れている間は、自動では全画面にならないため）。
  *   選んだ向きを次からも使うのは、自分から全画面になる開き方のときだけ（js/immersive.js の wanted）。ブラウザで開いたときや、
- *   設定の「全画面」が「しない」のときは、その全画面の間だけにする（向きを保つために全画面を続けると、設定で全画面を切れなくなる）。
+ *   設定の「全画面」が「しない」のときは、横画面の間だけ全画面にし、「縦画面」に戻したら全画面もやめる
+ *   （縦に戻しただけなのに、端末のボタンや上の帯が隠れたままになるのを防ぐ）。
+ *   年表の「横画面」のボタンで決めた向きも、設定の「画面の向き」に、いまの向きとして出す（chosen）。
  *   パソコンの形は全画面と両立しないので、向きを決めるときはスマホの形に戻し、パソコンの形にするときは向きを端末に任せる。
  * <head> で、画面を描く前に読み込む（ページの幅は、最初の描画の前に決める）。
  */
@@ -109,12 +111,16 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   // ───── 画面の向き ─────
   let keep = ''; // 設定の「画面の向き」（'landscape' か 'portrait'。'' は端末に合わせる）
-  let turned = ''; // ボタンで決めている向き（設定より先。決めていなければ ''）
-  let entered = false; // 向きを変えるために、このページが全画面にしたか
+  let turned = ''; // 年表の「横画面」などのボタンで、いまだけ決めている向き（設定より先。決めていなければ ''）
+  let entered = false; // 横画面にするために、このページが全画面にしたか（横画面をやめるとき、全画面もやめる）
   let turning = 0; // 向きを変えている途中（全画面になった知らせで、もう一度頼まないように）
+  let last = 0; // いちばん新しい頼みの番号（続けて押したときに、前の頼みの結果で印を戻さないように）
   const listeners = new Set();
   const emit = () => listeners.forEach((fn) => { try { fn(); } catch (e) { /* 何もしない */ } });
   const fsOn = () => !!fsElement() || appFullscreen();
+  const side = () => (isWide() ? 'landscape' : 'portrait');
+  /** 触れると、自分から全画面になる開き方か */
+  const auto = () => !!NS.Immersive && NS.Immersive.auto();
   /** 向きを決められる端末か（指で触る端末で、向きを決めるしくみと、全画面のしくみがある） */
   function lockable() {
     const o = window.screen && window.screen.orientation;
@@ -125,22 +131,52 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const canTurn = () => lockable() && !asPc();
   /** 設定で向きを選べるか（「パソコンの形」のときも選べる。選ぶと、スマホの形に戻す。Chrome の「PC版サイト」は、ページからは戻せない） */
   const canKeep = () => lockable() && (!asPc() || pcOn());
-  const lock = (to) => window.screen.orientation.lock(to);
+  /** 画面が、その向きになるまで待つ（なったら true） */
+  const until = (to, ms) => new Promise((done) => {
+    const t0 = Date.now();
+    const tick = () => { if (side() === to) done(true); else if (Date.now() - t0 > ms) done(false); else setTimeout(tick, 60); };
+    tick();
+  });
+  /**
+   * 向きを決める（全画面の間だけ）。ブラウザの返事は、画面が回り終わってから来る（Chromium の screen_orientation_provider.cc の
+   * OnOrientationChange）。返事が来ないまま待ち続けることがないように、画面の形でも確かめる。
+   * 返事も来ず、画面も回らないまま 4 秒たったら、できなかったものとする
+   */
+  function lock(to) {
+    return new Promise((ok, ng) => {
+      let over = false;
+      const end = (fn, v) => { if (!over) { over = true; fn(v); } };
+      const t0 = Date.now();
+      const tick = () => {
+        const past = Date.now() - t0;
+        if (over) return;
+        if (past > 500 && side() === to) end(ok);
+        else if (past > 4000) end(ng, new Error('not turned'));
+        else setTimeout(tick, 100);
+      };
+      Promise.resolve().then(() => window.screen.orientation.lock(to)).then(() => end(ok), (e) => end(ng, e));
+      tick();
+    });
+  }
   const unlock = () => { try { window.screen.orientation.unlock(); } catch (e) { /* できない端末 */ } };
+  const aborted = (e) => !!e && e.name === 'AbortError'; // すぐに、別の向きを頼んだ
   /** 画面の向きを決める（押した操作の中で呼ぶ。全画面でなければ、全画面にしてから）。できたら true */
   async function turn(to) {
     if (!canTurn()) return false;
+    const I = NS.Immersive;
     let mine = false;
     turning++;
     try {
-      if (!fsOn()) { mine = await NS.Immersive.enter(); if (!mine) return false; }
+      if (!fsOn()) { mine = await I.enter(); if (!mine) return false; }
+      entered = entered || mine;
       await lock(to);
-      turned = to; entered = entered || mine; emit();
+      turned = to;
       return true;
     } catch (e) {
-      if (mine && !NS.Immersive.wanted()) NS.Immersive.exit();
+      if (aborted(e)) return true;
+      if (mine && !I.wanted()) { entered = false; I.exit(); }
       return false;
-    } finally { turning--; }
+    } finally { turning--; emit(); }
   }
   /** ボタンで決めた向きをやめる（設定の向きか、端末に任せる向きに戻す） */
   function release() {
@@ -151,47 +187,54 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     entered = false;
     emit();
   }
-  /** 設定の向きを当てる（全画面になったとき・設定を変えたとき） */
+  /** 設定の向きを当てる（全画面になったとき・ボタンで決めた向きをやめたとき） */
   function applyKeep() {
     if (turned || !canTurn() || !fsOn()) return;
-    if (keep) Promise.resolve().then(() => lock(keep)).catch(() => { /* できない端末 */ });
+    if (keep) Promise.resolve().then(() => window.screen.orientation.lock(keep)).catch(() => { /* できない端末 */ });
     else unlock();
   }
-  /** 自分から全画面にならないとき（ブラウザで開いたとき・設定の「全画面」が「しない」のとき）は、選んだ向きは、その全画面の間だけ。
-   *  全画面が終わったら「端末に合わせる」に戻す */
+  /** 自分から全画面にならないとき（ブラウザで開いたとき・設定の「全画面」が「しない」のとき）は、向きを保てない。
+   *  全画面が終わったら「端末に合わせる」に戻す（「縦画面」は、いま縦なら、そのまま。本体を横にして横になったら、戻す） */
   function settle() {
     const I = NS.Immersive;
-    if (!keep || turning || fsOn() || (I && I.wanted())) return;
+    if (!keep || turning || fsOn() || (I && I.wanted()) || (keep === 'portrait' && !isWide())) return;
     keep = ''; emit();
   }
-  /** 設定の「画面の向き」を変える（押した操作の中で呼ぶ）。その場で向きを変え、できたら true。
-   *  全画面でなければ、全画面にしてから決める。できなかったときは、前の設定のまま */
+  /**
+   * 設定の「画面の向き」を変える（押した操作の中で呼ぶ）。その場で向きを変える。
+   * ・横画面：全画面でなければ、全画面にしてから決める
+   * ・縦画面：自分から全画面になる開き方なら、縦に決める。そうでなければ、横画面のための全画面をやめて、端末の向きに戻す（ふつうは縦）
+   * ・端末に合わせる：決めた向きをやめる。横画面のための全画面なら、全画面もやめる
+   * 戻り値：'ok'（できた）・'held'（本体が横を向いているので、縦にならない）・'no'（この端末ではできない。前の設定のまま）
+   */
   async function setKeep(to) {
-    const before = { keep, pc };
+    const I = NS.Immersive;
+    const before = { keep, turned, pc };
+    const me = ++last;
+    const back = () => { entered = false; return I.exit(); }; // 横画面のための全画面をやめる
     keep = to === 'landscape' || to === 'portrait' ? to : '';
     turned = '';
-    const I = NS.Immersive;
-    if (!keep) { // 端末に合わせる。向きのためだけの全画面なら、やめる
-      if (I && I.element && !I.wanted() && !asPc()) { entered = false; I.exit(); } else if (fsOn()) unlock();
-      emit();
-      return true;
-    }
     let mine = false;
     turning++;
     try {
-      if (!canKeep()) throw new Error('not lockable');
-      if (pcOn()) { pc = false; applyForm(); }
-      if (!fsOn()) { mine = await I.enter(); if (!mine) throw new Error('not fullscreen'); } // 待たずに、すぐ頼む（押した操作の中でしか、全画面にできない）
-      await lock(keep);
-      emit();
-      return true;
+      if (keep && !canKeep()) throw new Error('not lockable');
+      if (keep && pcOn()) { pc = false; applyForm(); }
+      const own = entered && !auto(); // 横画面のためだけの全画面か
+      if (keep === 'landscape' || (keep && (fsOn() ? !own : auto() && isWide()))) {
+        if (!fsOn()) { mine = await I.enter(); if (!mine) throw new Error('not fullscreen'); entered = true; } // 待たずに、すぐ頼む（押した操作の中でしか、全画面にできない）
+        await lock(keep);
+      } else {
+        const moving = own || fsOn();
+        if (own) await back(); else if (fsOn()) unlock();
+        if (keep && !(await until('portrait', moving ? 2000 : 0))) { if (me === last) keep = ''; return 'held'; }
+      }
+      return 'ok';
     } catch (e) {
-      if (e && e.name === 'AbortError') { emit(); return true; } // すぐに別の向きを選び直した
-      keep = before.keep; pc = before.pc; applyForm();
-      if (mine && !I.wanted()) I.exit();
-      emit();
-      return false;
-    } finally { turning--; }
+      if (aborted(e) || me !== last) return 'ok'; // すぐに別の向きを選び直した
+      keep = before.keep; turned = before.turned; pc = before.pc; applyForm();
+      if (mine && !I.wanted()) back();
+      return 'no';
+    } finally { turning--; settle(); emit(); }
   }
   function fsChanged() {
     if (fsOn()) { if (keep && !turned && !turning) applyKeep(); return; }
@@ -210,14 +253,20 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   } catch (e) { /* 読めないときは、端末に合わせる */ }
   applyForm();
   if (pcOn()) keep = ''; // どちらも選んであれば、パソコンの形を先にする
-  const onTurn = () => { applyForm(); emit(); };
+  const onTurn = () => { applyForm(); settle(); emit(); };
   try { window.matchMedia('(orientation: landscape)').addEventListener('change', onTurn); } catch (e) { window.addEventListener('orientationchange', onTurn); }
 
   NS.Shape = {
     LOW, WIDE, low, drawers, navBottom, isWide, touchDevice,
     asApp, appFullscreen, webView, hostFull,
     canPc, setPc, asPc, get pc() { return pc; },
-    canTurn, turn, release, canKeep, setKeep, settle, get turned() { return turned; }, get keep() { return keep; },
+    canTurn, turn, release, canKeep, setKeep, settle,
+    get turned() { return turned; }, get keep() { return keep; }, get entered() { return entered; },
+    /** いま選ばれている向き（ボタンで決めた向きがあれば、それ。なければ設定。'' は端末に合わせる） */
+    get chosen() { return turned || keep; },
+    /** その向きに、いま止めているか（本体を回しても変わらない） */
+    get held() { return !!(turned || keep) && fsOn() && !turning; },
+    get turning() { return turning > 0; },
     /** 向きが変わったときに知らせる。戻り値を呼ぶと、やめる */
     onChange: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
   };
