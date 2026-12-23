@@ -94,7 +94,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // ───── 作品の中 ─────
   function inWork(q, p) {
     if (!p || !q) return null;
-    const entries = p.entries.filter((e) => (e.name || '').indexOf(q) >= 0 || (e.reading || '').indexOf(q) >= 0 || (e.aliases || []).some((a) => String(a).indexOf(q) >= 0) || (q.length >= 2 && Object.values(e.fields || {}).some((v) => typeof v === 'string' && v.indexOf(q) >= 0)));
+    const entries = p.entries.filter((e) => (e.name || '').indexOf(q) >= 0 || (e.reading || '').indexOf(q) >= 0 || (e.aliases || []).some((a) => String(a).indexOf(q) >= 0) || (q.length >= 2 && Object.values(e.fields || {}).concat(NS.People ? NS.People.giftsOf(e).map((g) => NS.People.giftTitle(g) + NS.People.giftBody(g)) : []).some((v) => typeof v === 'string' && v.indexOf(q) >= 0)));
     const readings = NS.Readings ? NS.Readings.collect(p).filter((r) => r.base.indexOf(q) >= 0 || NS.Readings.normReading(r.reading).indexOf(NS.Readings.normReading(q)) >= 0) : [];
     const ideas = p.ideas.filter((i) => ((i.body || '') + ' ' + (i.word || '') + ' ' + (i.reading || '')).indexOf(q) >= 0).slice(0, 6);
     const chapters = [];

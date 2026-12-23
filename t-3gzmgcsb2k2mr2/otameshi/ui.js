@@ -103,8 +103,45 @@
     p.glyphs = HAND.map(([ch, name, strokes]) => ({ id: UI.uid('gl'), ch, name, note: '', strokes: strokes.map((d) => ({ w: 46, d: d.split(' ').map(Number) })) }));
   }
 
+  /** 国が3つある、例の地図（国の名前だけ、物語に合わせて付け替える。面積の大きい順） */
+  const LANDS = ['エルミナ王国', 'ガラン帝国', 'ザハル王国'];
+  function landMap() {
+    const m = NS.MapEngine.newMap('物語の大陸', { preset: 'continent', size: 's', seed: 11, land: 0.5, palette: 'teal', climate: 'temperate', stamps: true, rivers: true, countries: true, countryCount: LANDS.length });
+    const old = [...new Set(m.areas.map((a) => a.name))]; const to = (t) => LANDS[old.indexOf(t)] || t;
+    m.areas.forEach((a) => { a.name = to(a.name); }); m.labels.forEach((l) => { l.text = to(l.text); });
+    return m;
+  }
+  /**
+   * 人物の新しい欄（種族・平均寿命・民族・国籍・ギフト）に、書いたあとの様子が見える例。ミオの国籍だけは、自分で選んでみられるように空けてある
+   * dry … 例の印を調べるだけのとき（作るのに時間がかかる地図は、名前だけにする）
+   */
+  function examplePeople(p, dry) {
+    const who = (id, name, reading, color, fields, gifts) => ({
+      id, type: 'character', name, reading, aliases: [], color, fields, custom: [], relations: [], appear: {}, notes: '',
+      gifts: (gifts || []).map((g, i) => Object.assign({ id: `${id}-g${i + 1}`, name: '', kind: 'ギフト', effect: '', from: '', rank: '', limit: '', cost: '' }, g)),
+    });
+    p.entries = [
+      who('ex-ren', '佐藤レン', 'さとうれん', '#4a6fa5', { role: '主人公', gender: '男', age: '16', firstPerson: '俺', race: '人間', lifespan: '約84年', nation: '日本（前世）／エルミナ王国', origin: 'reborn', originWorld: '現代の日本（高校生）' }, [
+        { name: '言語理解', effect: '知らない言葉でも、聞いて、話して、読める', from: '生まれ変わるとき、女神から' },
+        { name: '鑑定', effect: '見た人や物の、名前・性質・強さが分かる', from: '生まれ変わるとき、女神から', rank: 'A', limit: '1日3回まで。ウソをついている相手には効かない', cost: '使うたびに、しばらく目がかすむ' },
+        { name: '写本', kind: 'スキル', effect: '一度見た文字を、そのまま書き写せる', from: '王都の工房で、3年かけて身につけた' },
+      ]),
+      who('ex-sylph', 'シルフィ', 'しるふぃ', '#4f8f84', { role: 'レンの仲間', gender: '女', age: '320', firstPerson: 'わたし', race: 'エルフ', lifespan: '1000年', ethnic: '森の民', nation: 'エルミナ王国' }, [
+        { name: '風の守り', kind: '加護', effect: '矢や石が、風にそらされて当たらない', from: '生まれた日に、森の精霊から', limit: '森から離れるほど、弱くなる' },
+      ]),
+      who('ex-balk', 'バルク', 'ばるく', '#a47860', { role: '鍛冶屋', gender: '男', age: '95', firstPerson: 'わし', race: 'ドワーフ', lifespan: '300年', ethnic: '山の民', nation: 'ガラン帝国' }, [
+        { name: '鉄の声', kind: '生まれつきの力', effect: '鉄をたたくと、どこが弱いか分かる' },
+      ]),
+      who('ex-mio', 'ミオ', 'みお', '#a6607c', { role: '港町で会う子', gender: '女', age: '14', firstPerson: 'あたし', race: '獣人', lifespan: '60年', ethnic: '海の民' }),
+    ];
+    p.maps = dry ? LANDS : [landMap()];
+  }
+
   // ───── 例の入った練習帳（ふだんの練習帳には、手を付けない）─────
-  const contents = (p, v) => JSON.stringify([p.timelineRows || [], p.timeline || [], p.glyphs || []].concat(v >= 2 ? [p.timelineKinds || []] : [])); // v … 覚え方の版（1 … 種類を見ていなかったころ）
+  /** 例の中身（書き直したかどうかを見分ける）。v … 覚え方の版（1 … 種類を見ていなかったころ・2 … 人物と地図を見ていなかったころ） */
+  const contents = (p, v) => JSON.stringify([p.timelineRows || [], p.timeline || [], p.glyphs || []]
+    .concat(v >= 2 ? [p.timelineKinds || []] : [])
+    .concat(v >= 3 ? [p.entries || [], (p.maps || []).map((m) => [(m.areas || []).map((a) => a.name), (m.labels || []).map((l) => l.text)])] : []));
   /**
    * 例を開く。例は、いつも「はじめの形」で出す。前に開いたときに書き直していたら、それは残したまま、新しい例をもう1冊作る
    * （前に変えたものが最初に出て、直っていないように見えることがないように）。
@@ -114,7 +151,7 @@
     const KEY = 'tsuzuri.otameshiExample.' + key;
     if (App.project && App.saveState !== 'saved') await App.saveNow();
     const rec = UI.lsGet(KEY, null) || {};
-    const sample = {}; fill(sample);
+    const sample = {}; fill(sample, true);
     const sign = JSON.stringify(sample).replace(/"(id|row|sync)":"[^"]*"/g, '"$1"'); // 例そのものの印（番号は毎回変わるので除く）
     let p = rec.id ? await Store.loadProject(rec.id).catch(() => null) : null;
     const changed = !!p && contents(p, rec.v || 1) !== rec.body;
@@ -127,7 +164,7 @@
       fill(p); await Store.saveProject(p); made = true;
     }
     await App.openProject(p.id, 'lore');
-    UI.lsSet(KEY, { id: p.id, sign, v: 2, body: contents(await Store.loadProject(p.id), 2) });
+    UI.lsSet(KEY, { id: p.id, sign, v: 3, body: contents(await Store.loadProject(p.id), 3) });
     go();
     if (NS.Tips) NS.Tips.hide();
     if (changed) toast('例を、はじめの形で開きました。前に書き直したものは、作品の一覧に残っています', 'info');
@@ -144,6 +181,23 @@
     };
     press();
   };
+  /** 人物を開いて、その見出しの所まで送る（keep … 開いておくカードの名前） */
+  const toPerson = (id, word, keep) => () => {
+    App.navigate('lore', { id }); let left = 90;
+    const find = () => {
+      const el = [...document.querySelectorAll('#view .form-section')].find((e) => e.textContent.startsWith(word)); if (!el) { if (left--) requestAnimationFrame(find); return; }
+      const g = keep && [...document.querySelectorAll('#view .gift')].find((e) => e.textContent.includes(keep)); if (g) g.open = true;
+      el.scrollIntoView({ block: 'start' });
+    };
+    requestAnimationFrame(find);
+  };
+  const PEOPLE = ['people', '練習帳：異世界に生まれ変わった人たち', examplePeople];
+  /** 地図のある例は、作るのに少し時間がかかる。押したボタンに「用意しています…」と出してから作る */
+  const slowly = (run) => async (e) => {
+    const b = e && e.currentTarget; const t = b && b.querySelector('span'); const was = t && t.textContent;
+    if (b) { if (b.disabled) return; b.disabled = true; b.setAttribute('aria-busy', 'true'); } if (t) t.textContent = '用意しています…';
+    try { await UI.afterPaint(); await run(); } finally { if (t) t.textContent = was; if (b) { b.disabled = false; b.removeAttribute('aria-busy'); } }
+  };
   const toGlyphs = () => { const M = NS.SigilView && NS.SigilView._mem; if (M) { M.mode = 'glyph'; M.glyph = null; } App.navigate('lore', { tab: 'sigil' }); };
   // 今回の新しいところへ、すぐ行けるボタン（make.mjs の --try で選ぶ）。4つめがあれば、それが true のときだけ出す
   const TRY = {
@@ -156,6 +210,8 @@
     days: ['1日ずつの丸と、まとまった丸を見る', 'clock', () => openExample('days', '練習帳：何日かおきの年表', exampleDays, toSize('最大'), '1日が、丸1つになっています。「最小」を押すと、近い日の出来事が、紫の丸にまとまります')],
     pace: ['時間の進み方が違う世界の例を見る', 'hourglass', () => openExample('pace', '練習帳：時間の進み方が違う世界', examplePace, toTimeline, '例の年表を、別の練習帳に作りました。自由に書き直せます')],
     glyph: ['造語の文字を整えて、書き順を見る', 'feather', () => openExample('glyph', '練習帳：造語の文字', exampleGlyphs, toGlyphs, '手で描いた文字を4つ入れました。「整える」→「きれいに整える」を押してみてください')],
+    people: ['種族・民族・国籍の欄を見る', 'users', slowly(() => openExample(...PEOPLE, toPerson('ex-sylph', '種族・民族・国籍'), '国籍は、下の札を押すと変わります。「地図で国を足す」も試せます'))],
+    gift: ['ギフト（特別な力）の欄を見る', 'star', slowly(() => openExample(...PEOPLE, toPerson('ex-ren', 'ギフト・特別な力', '鑑定'), '札を押すと、中身が開いたり、しまえたりします。「もう1つ足す」で増やせます'))],
     shape: ['画面の形と向きを選ぶ', 'turn', () => {
       App.openSettings('view');
       // ダイアログが、はじめの欄に目印（フォーカス）を移したあとで、その所まで送る
@@ -182,22 +238,6 @@
         btn('1分で試す', { icon: 'play', primary: true, onClick: () => Tour.start(Tour.FIRST || 'basics') }),
         btn('はじめて開いた画面から試す', { icon: 'rotate', onClick: fresh })));
   }
-  // ───── 年表の「3年後」の線の形を、見くらべる（お試し版だけ。決まったら、アプリは片方だけにする）─────
-  const HOP = NS.Timeline && NS.Timeline.HOP; const HOP_KEY = 'tsuzuri.otameshiHop';
-  const HOPS = [['square', 'A 角ばった線', 'M3 15V5H33V15'], ['round', 'B 丸い線', 'M3 15V12Q3 5 10 5H26Q33 5 33 12V15']];
-  if (HOP && HOPS.some((o) => o[0] === UI.lsGet(HOP_KEY, ''))) HOP.shape = UI.lsGet(HOP_KEY, '');
-  function compare() {
-    const box = HOP && document.querySelector('#view .tlb-box'); if (!box || box.classList.contains('none')) return;
-    if (box.previousElementSibling && box.previousElementSibling.matches('.otameshi-hop')) return;
-    const draw = (d) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 36 18'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.appendChild(p); return s; };
-    box.before(h('div', { class: 'otameshi-hop', role: 'group', 'aria-label': '「3年後」の線の形（お試し版だけの切り替え）' },
-      h('span', null, '「3年後」の線の形をくらべる'),
-      ...HOPS.map(([shape, name, d]) => h('button', { type: 'button', class: 'chip' + (HOP.shape === shape ? ' active' : ''), 'data-shape': shape, 'aria-pressed': String(HOP.shape === shape), onclick: () => {
-        if (HOP.shape === shape) return;
-        HOP.shape = shape; UI.lsSet(HOP_KEY, shape); toTimeline(); // 描き直す（見ている所・大きさ・出していた内容は、そのまま）
-        const again = () => { const b = document.querySelector(`.otameshi-hop [data-shape=${shape}]`); if (b) b.focus({ preventScroll: true }); }; setTimeout(again, 60);
-      } }, draw(d), h('span', null, name)))));
-  }
   function dress() {
     const hero = document.querySelector('#view .home-hero');
     if (!hero || hero.dataset.otameshi) return;
@@ -212,7 +252,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const view = document.getElementById('view');
-    new MutationObserver(() => { dress(); emptyText(); compare(); }).observe(view, { childList: true, subtree: true });
+    new MutationObserver(() => { dress(); emptyText(); }).observe(view, { childList: true, subtree: true });
     // 「新しい作品」：作品名をたずねる前に断る（#view で先に受ける。案内とヒントが見ている document の合図は、そのまま届く）
     view.addEventListener('click', (e) => {
       if (!isNew(e.target.closest('.home-hero button'))) return;

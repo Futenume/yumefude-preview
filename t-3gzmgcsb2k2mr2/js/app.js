@@ -301,6 +301,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     }
     App.route = route;
     App.params = params;
+    // 国の名前（地図・場所）が変わっていたら、人物の国籍もいっしょに直す。はじめて開いたときは、いまの国の名前を覚えるだけ（js/people.js の follow）
+    if (App.project && NS.PeopleView) { try { NS.PeopleView.follow(); } catch (e) { console.error(e); } }
+    if (route !== 'map') App.pendingMapFocus = null; // 地図を開かずに、ほかの画面へ行った
     const view = document.getElementById('view');
     clear(view);
     view.className = 'view view-' + route;

@@ -176,8 +176,6 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const BUNCH = [[7, 2, 0.85, 7], [31, 1, 0.55, 30.4]];
   // 1日ずつの丸（日の数と px）：plain … 標準の大きさでは、1日を、これより長くしない、from … 1日がこの長さになったら置く、most … いちばん大きくしたとき、side … 長い間の、出来事のあと・前に見せる日、all … この日数までの間は、全部の日を見せる
   const DAY = { plain: 36, from: 36, most: 48, side: 8, all: 31 };
-  // 丸から丸へかける橋（「16年後」）の形：square … まっすぐ上がって、横に渡り、まっすぐ降りる。round … 同じ流れを、角を丸めて
-  const HOP = { shape: 'square' };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   /** 大きさ z のときの、丸の大きさ（px）。std … 標準の大きさ。標準の3分の1（ふつうの大きさ）より小さくしていくと、少しずつ小さくなる（いちばん小さくて3分の2） */
   const ballAt = (z, std, ball) => (ball || LINE.ball) * clamp((std ? (z * ZOOM.start) / std : z) ** 0.25, 2 / 3, 1);
@@ -1219,5 +1217,5 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** 並べ替えを元に戻す。そのあとで足した出来事は残し、消した出来事は戻さない */
   const restoreOrder = (before, now) => before.filter((t) => now.includes(t)).concat(now.filter((t) => !before.includes(t)));
 
-  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, paceFromTies, amount, spanText, KIND_COLORS, KIND_SHAPES, DEFAULT_KINDS, KIND_EXAMPLES, KIND_NAME, PLAIN_KIND, kindsOf, kindOf, kindName, cleanKinds, freshLook, HOP, LINE, ZOOM, DAY, BUNCH, ballAt, touch, longer, axis, bunches, merged, daily, dateOf, scales, placeAt, pxOf, yearWidth, lay, fitZoom, spanOf, ticksOf, seats, laterBy, laterSure, laterText, laterWords, shiftLater, dateLike, dayWhen, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
+  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, paceFromTies, amount, spanText, KIND_COLORS, KIND_SHAPES, DEFAULT_KINDS, KIND_EXAMPLES, KIND_NAME, PLAIN_KIND, kindsOf, kindOf, kindName, cleanKinds, freshLook, LINE, ZOOM, DAY, BUNCH, ballAt, touch, longer, axis, bunches, merged, daily, dateOf, scales, placeAt, pxOf, yearWidth, lay, fitZoom, spanOf, ticksOf, seats, laterBy, laterSure, laterText, laterWords, shiftLater, dateLike, dayWhen, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

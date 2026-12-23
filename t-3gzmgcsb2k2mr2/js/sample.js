@@ -58,13 +58,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
     const rio = NS.Lore.newEntry('character', 'リオ・アルベイン');
     Object.assign(rio, { reading: 'りお・あるべいん', aliases: ['リオ'], color: '#3d7ea6' });
-    Object.assign(rio.fields, { role: '主人公', gender: '男', age: '16', firstPerson: '僕', hair: '栗色', eyes: '緑', speech: '素直で丁寧。目上には敬語を使う', personality: 'まっすぐで無鉄砲。困っている人を放っておけない', goal: '一人前の騎士になること' });
+    Object.assign(rio.fields, { role: '主人公', gender: '男', age: '16', race: '人間', nation: 'エルミナ王国', firstPerson: '僕', hair: '栗色', eyes: '緑', speech: '素直で丁寧。目上には敬語を使う', personality: 'まっすぐで無鉄砲。困っている人を放っておけない', goal: '一人前の騎士になること' });
     const serena = NS.Lore.newEntry('character', 'セレナ・ヴァルト');
     Object.assign(serena, { reading: 'せれな・ばると', aliases: ['セレナ'], color: '#5f4b8b' });
-    Object.assign(serena.fields, { role: 'ヒロイン／幼なじみ', gender: '女', age: '17', firstPerson: '私', hair: '銀色のロングヘア', eyes: '青', speech: '「〜わよ」「〜なさい」と強気な口調', personality: '面倒見がよく勝ち気。実は怖がり' });
+    Object.assign(serena.fields, { role: 'ヒロイン／幼なじみ', gender: '女', age: '17', race: '人間', nation: 'エルミナ王国', firstPerson: '私', hair: '銀色のロングヘア', eyes: '青', speech: '「〜わよ」「〜なさい」と強気な口調', personality: '面倒見がよく勝ち気。実は怖がり' });
     const gald = NS.Lore.newEntry('character', 'ガルド');
     Object.assign(gald, { reading: 'がるど', aliases: [], color: '#7f5539' });
-    Object.assign(gald.fields, { role: '師匠', gender: '男', age: '52', firstPerson: '俺', hair: '灰色の短髪', eyes: '黒', speech: '口は悪いが面倒見がいい。リオを「小僧」と呼ぶ', background: '元王国騎士団副団長' });
+    Object.assign(gald.fields, { role: '師匠', gender: '男', age: '52', race: '人間', nation: 'エルミナ王国', firstPerson: '俺', hair: '灰色の短髪', eyes: '黒', speech: '口は悪いが面倒見がいい。リオを「小僧」と呼ぶ', background: '元王国騎士団副団長' });
     gald.appear = { from: 1, until: 2, reason: '死亡' };
     rio.relations = [
       { targetId: serena.id, calls: 'セレナ', note: '幼なじみ' },

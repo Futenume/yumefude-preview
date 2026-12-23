@@ -83,6 +83,11 @@ async function main(browser, base, dev, name) {
       all[0].click(); await new Promise((r) => setTimeout(r, 120));
       return { n: document.querySelectorAll('.tlb-card').length, first: Tsuzuri.App.project.timeline[0].title, look: `砂時計${all.length}${seen}・押すと${said}・同じ時期${document.querySelectorAll('.tlb-band').length}` };
     }, 8, '砂時計1・押すと「現代」の1日 ＝ この段の1年・同じ時期3', () => { delete Tsuzuri.App.project.timelineRows[1].pace; }],
+    ['people', '種族・民族・国籍の欄を見る', '人物の例', '.field-cell[data-field=nation] .pick-chip', () => {
+      // エルフのシルフィが開き、地図にある国が、国籍の札に並ぶ（いまの国籍に色が付く）
+      const el = [...document.querySelectorAll('.form-section')].find((e) => e.textContent.startsWith('種族・民族・国籍')); const r = el.getBoundingClientRect(); const v = (k) => document.querySelector(`.field-cell[data-field=${k}] input`).value;
+      return { n: document.querySelectorAll('.field-cell[data-field=nation] .pick-chip').length, first: v('race') + v('lifespan'), look: `${document.querySelector('.entry-name-input').value}・${v('race')}・${v('lifespan')}・${v('ethnic')}・${v('nation')}・見出しが${r.top >= 0 && r.top < innerHeight / 2 ? '見える' : '見えない'}` };
+    }, 4, 'シルフィ・エルフ・1000年・森の民・エルミナ王国・見出しが見える', () => { Tsuzuri.App.project.entries.find((e) => e.id === 'ex-sylph').fields.race = 'ハーフエルフ'; }],
     ['glyph', '造語の文字を整えて、書き順を見る', '造語の文字の例', '.sg-pad', () => ({ n: document.querySelectorAll('.sg-gallery .sg-card').length, first: String(Tsuzuri.App.project.glyphs[0].strokes.length), look: Tsuzuri.App.project.glyphs.map((g) => g.ch).join('') }), 4, 'ほしぞら', () => { Tsuzuri.App.project.glyphs[0].strokes.pop(); }],
   ];
   for (const [key, label, what, wait, read, n, look, spoil] of EXAMPLES) {
@@ -100,21 +105,25 @@ async function main(browser, base, dev, name) {
     assert(b.id === a.id && b.list === a.list && b.first === a.first, `何も変えずにもう一度押すと、同じ${what}が開く（練習帳は増えない）`);
     await pv.evaluate(spoil); await pv.evaluate(async () => { Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
     const c = await open();
-    const old = await pv.evaluate(async (id) => { const p = await Tsuzuri.Store.loadProject(id); return p ? JSON.stringify([p.timelineRows, p.timeline, p.glyphs]) : ''; }, a.id);
+    const old = await pv.evaluate(async (id) => { const p = await Tsuzuri.Store.loadProject(id); return p ? JSON.stringify([p.timelineRows, p.timeline, p.glyphs, p.entries]) : ''; }, a.id);
     assert(c.id !== a.id && c.n === n && c.look === look && c.first === a.first && c.list === a.list + 1 && /（2）$/.test(c.title) && old.length > 50, `書き直したあとに押しても、最初からはじめの形の${what}が出る。書き直したほうは、作品の一覧に残る`);
     await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); Tsuzuri.App.navigate('home'); });
     await same(what + 'を開いて、書き直した');
   }
-  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('timeline') && !!(Tsuzuri.Timeline && Tsuzuri.Timeline.HOP))) {
-    // 「3年後」の線の形（A・B）を、年表の上で切り替えて見くらべる。開き直しても、選んだほうのまま
-    const hop = () => pv.evaluate(() => { const box = document.querySelector('.otameshi-hop'); const d = [...document.querySelectorAll('.tlb-hop')].map((e) => e.getAttribute('d')).join(''); return { shown: document.querySelectorAll('.otameshi-hop').length, on: [...box.querySelectorAll('[aria-pressed=true]')].map((b) => b.textContent.trim()).join(), round: /Q/.test(d), any: d.length > 20, open: document.querySelectorAll('.tlb-panel').length, over: document.documentElement.scrollWidth - innerWidth, focus: document.activeElement.dataset.shape || '' }; });
-    const show = async () => { await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: '段に分けた年表を見る' }).click(); await pv.waitForSelector('.otameshi-hop'); await pv.waitForSelector('.tlb-hop'); await pv.waitForTimeout(300); };
-    await show(); const a1 = await hop(); await pv.locator('.tlb-card').first().evaluate((e) => e.click()); await pv.waitForTimeout(200);
-    await pv.locator('.otameshi-hop .chip', { hasText: 'B 丸い線' }).click(); await pv.waitForTimeout(400); const b1 = await hop();
-    assert(a1.shown === 1 && a1.on === 'A 角ばった線' && !a1.round && a1.any && b1.shown === 1 && b1.on === 'B 丸い線' && b1.round && b1.open === 1 && b1.focus === 'round' && a1.over <= 1 && b1.over <= 1, '年表の上の「A 角ばった線・B 丸い線」で、「3年後」の線の形を見くらべられる（出していた内容は、出たまま）');
-    await pv.reload(); await boot(pv); await show(); const b2 = await hop(); await pv.locator('.otameshi-hop .chip', { hasText: 'A 角ばった線' }).click(); await pv.waitForTimeout(400); const a2 = await hop();
-    assert(b2.on === 'B 丸い線' && b2.round && a2.on === 'A 角ばった線' && !a2.round, '開き直しても、選んだ線の形のまま。もう一度 A にも戻せる');
-    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('線の形を見くらべた');
+  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('timeline'))) {
+    // 「3年後」の線は、A（角ばった線）だけ。見くらべる切り替えは、もう出さない
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.locator('.otameshi-note .btn', { hasText: '段に分けた年表を見る' }).click(); await pv.waitForSelector('.tlb-hop'); await pv.waitForTimeout(300);
+    const hop = await pv.evaluate(() => ({ d: [...document.querySelectorAll('.tlb-hop')].map((e) => e.getAttribute('d')).join(''), swap: document.querySelectorAll('.otameshi-hop').length }));
+    assert(hop.d.length > 20 && !/[^MVH\d. -]/.test(hop.d) && !hop.swap, '年表の「3年後」の線は、A（角ばった線）だけになっている（切り替えは出ない）');
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('年表の線の形を見た');
+  }
+  if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('gift'))) {
+    // ギフトのボタンは、種族・国籍のボタンと同じ練習帳の、レンの「ギフト・特別な力」を開く
+    const count = () => pv.evaluate(async () => (await Tsuzuri.Store.listProjects()).length); const before = await count();
+    await pv.locator('.otameshi-note .btn', { hasText: 'ギフト（特別な力）の欄を見る' }).click(); await pv.waitForSelector('.gift[open]'); await pv.waitForTimeout(300);
+    const g = await pv.evaluate(() => { const o = document.querySelector('.gift[open]'); const head = [...document.querySelectorAll('.form-section')].find((e) => e.textContent.startsWith('ギフト・特別な力')).getBoundingClientRect(); return { who: document.querySelector('.entry-name-input').value, n: document.querySelectorAll('.gift').length, open: document.querySelectorAll('.gift[open]').length, name: o.textContent.includes('鑑定'), seen: head.top >= 0 && head.top < innerHeight / 2, over: document.documentElement.scrollWidth - innerWidth }; });
+    assert(g.who === '佐藤レン' && g.n === 3 && g.open === 1 && g.name && g.seen && g.over <= 1 && await count() === before, '「ギフト（特別な力）の欄を見る」で、同じ練習帳の、レンのギフトが見える（鑑定の札が開いている・練習帳は増えない）');
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('ギフトの欄を見た');
   }
   if (await pv.evaluate(() => (OTAMESHI_INFO.tries || []).includes('shape'))) {
     await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.waitForSelector('.otameshi-note');

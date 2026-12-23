@@ -639,7 +639,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const STRONG_OK = /骨が太|重力に強|重力に耐|水中|海で暮ら|魔力|魔法|低い姿勢/;
     const COLD_OK = /寒|氷|雪|冬眠|毛皮|凍|耐寒|地熱|温泉/;
     const LIQ_OK = /地熱|塩分?が濃|温泉|火山|魔力|理由/;
-    const text = (e) => [e.name, ...Object.values(e.fields || {}), e.notes, ...((e.custom || []).map((c) => c.k + ' ' + c.v))].join('\n');
+    const text = (e) => [e.name, ...Object.values(e.fields || {}), e.notes, ...((e.custom || []).map((c) => c.k + ' ' + c.v)), ...((e.gifts || []).map((g) => [g.name, g.effect, g.limit].join(' ')))].join('\n');
     const creatures = entries.filter((e) => e.type === 'creature');
     const atm = st.atmosphere;
     // 1. 惑星そのもの

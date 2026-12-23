@@ -907,7 +907,6 @@ ruby rt { font-size: 0.5em; }
   position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; /* 端まで動かしても、ブラウザの「戻る」にしない */
   touch-action: pan-x pan-y; /* 指2本は、画面ではなく、表の大きさを変える */
 }
-.tlb.hop-round { --axis: 48px; }
 .tlb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tlb-in { --ball: 26px; --tall: 26px; position: relative; min-width: 100%; padding-top: var(--head); }
 .tlb-in.no-band { padding-top: 0; }
@@ -952,11 +951,10 @@ ruby rt { font-size: 0.5em; }
 .tlb-cut { stroke: var(--t); stroke-width: 1.5; }
 .tlb-nos { position: absolute; z-index: 2; left: 0; right: 0; top: calc(var(--axis) + var(--tall) / 2 + 3px); pointer-events: none; text-shadow: 0 0 2px var(--surface), 0 0 2px var(--surface), 0 0 3px var(--surface); }
 .tlb-no { position: absolute; top: 0; transform: translateX(-50%); font-size: 12px; line-height: 15px; font-weight: 700; white-space: nowrap; color: var(--ink-2); }
-/* 丸から丸へかける橋（矢じりは付けない）と、そのまん中の「16年後」。丸い橋（hop-round）では、字を橋の上に書く */
+/* 丸から丸へかける橋（矢じりは付けない）と、そのまん中の「16年後」 */
 .tlb-hops { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .tlb-hop { fill: none; stroke: var(--t); stroke-width: 2; stroke-linejoin: round; }
 .tlb-gap { position: absolute; z-index: 1; top: 1px; height: var(--chip); transform: translateX(-50%); padding: 0 4.5px; font-size: 12.5px; font-weight: 700; line-height: calc(var(--chip) - 3px); white-space: nowrap; color: var(--ink); background: var(--surface); border: 1.5px solid var(--t); border-radius: 7px; pointer-events: none; }
-.hop-round .tlb-gap { top: 0; background: none; border-color: transparent; }
 .tlb-line { position: absolute; inset: 0; list-style: none; margin: 0; padding: 0; pointer-events: none; }
 .tlb-line > li { position: absolute; z-index: 2; left: 0; top: var(--axis); pointer-events: auto; } /* li の左上が、丸のまん中 */
 /* 出来事の丸と、まとまった丸・まだ書いていない日の丸。どれも同じ大きさ。中に字は書かない */
@@ -1050,7 +1048,6 @@ ruby rt { font-size: 0.5em; }
   .tlb-top { gap: 10px; padding: 2px 12px; }
   .tlb-zoom { padding: 0 6px; }
   .tlb { --name: 44px; --head: 30px; --axis: 40px; --rule: 11px; --chip: 18px; --foot: 4px; }
-  .tlb.hop-round { --axis: 43px; }
   .tlb-mini { height: max(30px, calc(var(--rows, 2) * 12px)); }
   .tlb-gap { font-size: 11.5px; }
   .tlb-no, .tlb-under { font-size: 10.5px; }
@@ -1091,7 +1088,6 @@ ruby rt { font-size: 0.5em; }
   .tlb-back { padding: 0 8px; }
   .tlb-mini { height: clamp(20px, calc(var(--rows, 2) * 9px), 28px); }
   .tlb { --name: 44px; --head: 27px; --axis: 39px; --rule: 11px; --chip: 17px; --foot: 3px; }
-  .tlb.hop-round { --axis: 41px; }
   .tlb-gap { font-size: 11.5px; }
   .tlb-no, .tlb-under { font-size: 10.5px; }
   .tlb-under > .tlb-now { font-size: 10.5px; line-height: 14px; }
@@ -2541,7 +2537,8 @@ html.touring * { scroll-margin: 64px 0 72px; }
 @media (max-width: 899px), (max-height: 500px) and (min-width: 560px) and (any-pointer: coarse) and (not (width: 980px)) {
   .map-inspector:not(.sheet-full) { max-height: min(170px, 32%); }
   /* 低いときは、道具の説明（地図の下の案内と同じ文）を省いて、素材の一覧や大きさなど、すぐ使う物を先に見せる。「広げる」と出る */
-  .map-inspector:not(.sheet-full) .tool-hint { display: none; }
+  .map-inspector:not(.sheet-full) .tool-hint, .map-inspector:not(.sheet-full) .insp-ask > h3 { display: none; }
+  .map-inspector.sheet-ask:not(.sheet-full) { max-height: min(236px, 46%); }
   .sheet-grow { display: inline-flex; margin-left: auto; min-height: 36px; }
 }
 /* スマートフォンで地名などを打つとき（キーボードが出ている間）：地図の上の道具の帯と下の道具の列をしまい、
@@ -2878,7 +2875,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .entry-form .form-section, .entry-form .entry-head, .entry-form .memo-field { scroll-margin-top: 76px; }
 }
 /* 自由項目：項目名の候補 */
-.custom-sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.custom-sugg, .gift-sugg { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 /* ほかの項目と同じ名前・別名のお知らせ */
 .dup-warn { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0; padding: 8px 10px; border: 1px solid var(--sev-warning, #b26a00); border-left-width: 4px; border-radius: 8px; font-size: 12.5px; line-height: 1.65; }
 .dup-warn[hidden] { display: none; }
@@ -2905,7 +2902,60 @@ html.touring * { scroll-margin: 64px 0 72px; }
 }
 @media (pointer: coarse) {
   .view-lore .order-btns .btn-icon { min-width: 44px; min-height: 44px; }
-  .view-lore .custom-sugg .chip, .view-lore .form-toc-chip { min-height: 44px; }
+  .view-lore .custom-sugg .chip, .view-lore .gift-sugg .chip, .view-lore .form-toc-chip { min-height: 44px; }
+}
+
+/* ───── 人物：種族・民族・国籍と、ギフト・特別な力（js/views/people.js）───── */
+/* 言葉の意味は、見出しのとなりに、いつも読める濃さで出す（うすい字の説明や、押さないと出ない説明にはしない） */
+.field-word { color: var(--ink); font-weight: 700; margin-right: 8px; }
+.field-mean { font-weight: 400; line-height: 1.5; word-break: auto-phrase; }
+.field-cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pick-under { display: flex; flex-direction: column; gap: 6px; }
+.pick-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pick-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.pick-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-chip .color-dot { box-shadow: 0 0 0 1px var(--surface); }
+.pick-note { color: var(--ink-2); line-height: 1.65; word-break: auto-phrase; }
+.word-help { border-radius: 10px; background: var(--surface-2); padding: 0 14px; }
+.word-help > summary { cursor: pointer; font-size: 13px; font-weight: 600; padding-block: 9px; color: var(--accent); }
+.word-list { margin: 0; display: grid; gap: 10px; font-size: 13.5px; line-height: 1.75; }
+.word-list dt { font-weight: 700; }
+.word-list dd { margin: 0; color: var(--ink-2); }
+.word-ex { margin-top: 10px; font-size: 13.5px; line-height: 1.75; color: var(--ink-2); }
+.word-ex:last-child { padding-bottom: 14px; }
+/* ギフトのカード：たたむと、種類・名前・できることの1行目だけ */
+.gifts, .gift-list { display: flex; flex-direction: column; gap: 10px; }
+.gift-list:empty { display: none; }
+.gift-intro { color: var(--ink-2); line-height: 1.7; }
+.gift { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
+.gift > summary { display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; list-style: none; border-radius: 12px; }
+.gift > summary::-webkit-details-marker { display: none; }
+.gift > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.gift > summary::after { content: ''; flex: none; margin: 0 4px 0 auto; width: 8px; height: 8px; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg) translate(-2px, -2px); }
+.gift[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.gift-head { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gift-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gift-kind { flex: none; max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.gift-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gift-line { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gift-line:empty, .gift[open] .gift-line { display: none; }
+.gift-body { padding: 4px 14px 12px; }
+.gift-mean { color: var(--ink-2); line-height: 1.6; word-break: auto-phrase; }
+.gift-end { justify-content: flex-end; }
+.gift-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+/* 地図の「詳細」：この国の人物・人物の国籍のために来たとき・いま描いた領域 */
+.nation-slot { display: flex; flex-direction: column; gap: 10px; }
+.nation-slot:empty, .area-new-more:empty { display: none; }
+.residents { display: flex; flex-direction: column; gap: 6px; }
+.residents-list { display: flex; flex-direction: column; gap: 2px; }
+.residents-list .check { min-height: 36px; }
+.errand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; border-radius: 10px; background: var(--accent-soft); }
+.errand p { flex: 1 1 100%; line-height: 1.6; word-break: auto-phrase; }
+.area-new .errand { padding: 0; background: none; }
+.area-new { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--accent); border-radius: 10px; }
+.area-new .field-label { color: var(--ink); font-weight: 700; }
+@media (pointer: coarse) {
+  .residents .chip, .residents .btn, .residents-list .check, .errand .btn { min-height: 44px; }
 }
 
 /* 高さの少ない窓（「パソコンの形」のスマートフォンを横にしたときなど）：左の列を詰めて、いちばん下の「使い方」「設定」まで見えるようにする */
@@ -2992,7 +3042,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .map-tools { grid-row: 1; grid-column: 1; flex-direction: column; overflow-x: hidden; overflow-y: auto; border-top: 0; border-right: 1px solid var(--line); scrollbar-width: none; }
   .map-tool { flex: 0 0 44px; }
   .map-stage { grid-column: 2; }
-  .map-inspector, .map-inspector:not(.sheet-full) { position: static; grid-column: 3; max-height: none; border-top: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+  .map-inspector, .map-inspector:not(.sheet-full), .map-inspector.sheet-ask:not(.sheet-full) { position: static; grid-column: 3; max-height: none; border-top: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
   .sheet-grow { display: none; }
   .map-hint { padding: 4px 10px; font-size: 11.5px; line-height: 1.45; }
   /* プロット：見出しの説明は省き、進み具合・絞り込みを2段に収めて、カードの列を広く */

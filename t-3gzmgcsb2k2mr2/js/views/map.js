@@ -165,6 +165,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   V.unmount = function () {
     if (!M) return;
+    if (M.toolBefore && PREF.tool === 'area') { PREF.tool = M.toolBefore; savePref(); }
     if (M.raf) cancelAnimationFrame(M.raf);
     if (M.job) M.job.cancel = true;
     if (M.ro) M.ro.disconnect();
@@ -428,7 +429,15 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     renderTerrainFull();
     fit();
     const focus = NS.App.pendingMapFocus;
-    if (focus && focus.mapId === map.id) {
+    if (focus && focus.tool && (!focus.mapId || focus.mapId === map.id)) {
+      // 人物の「国籍」の「地図で国を足す」から：国の形を囲む道具を選んで待つ（js/views/people.js）
+      NS.App.pendingMapFocus = null;
+      M.errand = focus.person || null;
+      M.toolBefore = PREF.tool; // 用が済んだら、もとの道具に戻しておく（次に地図をさわったとき、思わず囲んでしまわないように）
+      setTool(focus.tool, true);
+      const on = M.toolbar.querySelector('.map-tool.active');
+      if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+    } else if (focus && focus.mapId === map.id) {
       NS.App.pendingMapFocus = null;
       const st = map.stamps.find((x) => x.id === (focus.stampId || focus.markerId));
       const ar = focus.areaId ? map.areas.find((x) => x.id === focus.areaId) : null;
@@ -546,6 +555,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   function setTool(id, fromUser) {
     if (M.draft) finishDraft();
     if (id !== 'measure' && id !== 'pan') M.measure = null;
+    if (id !== 'area') M.newArea = null;
     PREF.tool = id;
     savePref();
     M.toolbar.querySelectorAll('.map-tool').forEach((b) => {
@@ -1941,8 +1951,57 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const ar = { id: UI.uid('ar'), points: pts, color: PREF.area.color, opacity: PREF.area.opacity, name: '' };
     M.map.areas.push(ar);
     commit();
+    M.newArea = ar.id; // 「詳細」のいちばん上に、名前の欄を出す（道具はそのままなので、続けて次の領域も描ける）
     renderInspector();
     markAdd(['area:' + ar.id]);
+    // 「詳細」を閉じて描いていたときは、名前を付ける所をお知らせで
+    const box = M.inspector.querySelector('.area-new');
+    if (box && !(box.getBoundingClientRect().height > 0)) toast('領域を描きました', null, { label: '名前を付ける', onClick: () => { if (!M || M.newArea !== ar.id) return; setSheet(true); renderInspector(true); } });
+  }
+  /** いま描いた領域に、名前を付ける欄（国の名前なら、人物の「国籍」で選べるようになる） */
+  function newAreaBox() {
+    const ar = M.newArea && M.map.areas.find((a) => a.id === M.newArea);
+    if (!ar) return null;
+    const folk = h('div', { class: 'area-new-more' });
+    // 人物の国籍のために描いたとき：名前を書くと「国籍にして戻る」が出る
+    const more = () => { clear(folk); const el = M.errand && NS.PeopleView ? NS.PeopleView.errand(M.errand, ar.name, (who) => (ar.name.trim() ? '' : `名前を書くと、「${who}」の国籍にできます。`)) : null; if (el) folk.appendChild(el); };
+    let undoPushed = false;
+    const box = h('div', { class: 'area-new' },
+      UI.field('いま描いた領域の名前', h('input', { class: 'input', type: 'text', value: ar.name || '', dataset: { focus: '1' }, placeholder: '例：エルミナ王国', enterkeyhint: 'done',
+        oninput: (e) => { if (!undoPushed) { pushUndo(); undoPushed = true; } ar.name = e.target.value; commit(); draw(); more(); },
+        onchange: () => nationNamed(ar),
+        onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) e.target.blur(); } }),
+        M.errand ? null : '国の名前にすると、人物の「国籍」で選べます'), folk);
+    more();
+    return box;
+  }
+  /** 国の名前を書き終えたとき：もう国籍に使っている名前なら、人物の国籍もいっしょに直す。はじめて付けた国なら、選べるようになったと知らせる */
+  const told = new WeakSet();
+  /**
+   * 「詳細」に出す、この国の人物（人物の国籍のために来たときは、国籍にして戻るボタンも）。名前を書いている間も合わせる。
+   * name()：いまの名前。draw()：描き直す。書き終えたときは、押したボタンが消えないよう、少し待ってから描き直す
+   */
+  function nationSlot(name) {
+    const slot = h('div', { class: 'nation-slot' });
+    const drawSlot = () => {
+      clear(slot);
+      if (!M || !NS.PeopleView) return;
+      const er = M.errand ? NS.PeopleView.errand(M.errand, name(), (who) => (NS.People.clean(name()) ? '' : `名前を書くと、「${who}」の国籍にできます。`)) : null;
+      const folk = NS.PeopleView.residents(name(), drawSlot);
+      if (er) slot.appendChild(er);
+      if (folk) slot.appendChild(folk);
+    };
+    drawSlot();
+    return { slot, draw: drawSlot, later: () => setTimeout(() => { if (slot.isConnected) drawSlot(); }, 300) };
+  }
+  function nationNamed(o) {
+    if (!NS.PeopleView || NS.PeopleView.follow()) return;
+    const name = NS.People.clean(o.name != null ? o.name : o.text);
+    if (!name || told.has(o)) return;
+    const c = NS.People.countries(P()).find((x) => x.name === name);
+    if (!c || c.rank > 1) return; // 「黒霧の森」のような、国ではなさそうな名前
+    told.add(o);
+    if (!M || !M.errand) toast(`「${name}」を、人物の「国籍」で選べるようになりました`); // 国籍のために来たときは、すぐ下に「国籍にして戻る」が出ている
   }
 
   function finishDraft() {
@@ -6926,6 +6985,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         box.appendChild(mapPane());
       }
     }
+    box.classList.toggle('sheet-ask', !!box.querySelector('.area-new')); // 描いた領域の名前と、次に押すボタンが、いっしょに見える高さに
     if (focusName) {
       const f = box.querySelector('[data-focus]');
       if (f) setTimeout(() => { f.focus(); if (f.select) f.select(); }, 30);
@@ -7105,6 +7165,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       parts.push(UI.field('太さ', range(PREF.path.w, 0.4, 4, 0.1, (v) => { PREF.path.w = v; savePref(); }, (v) => Math.round(v * 100) + '%')));
     }
     if (t.id === 'area') {
+      // スマートフォンの低い「詳細」では上の方しか見えないので、することと、次に押すボタンを先に置く
+      const how = matchMedia('(pointer: coarse)').matches ? '指でなぞって' : 'ドラッグで';
+      const er = M.errand && NS.PeopleView ? NS.PeopleView.errand(M.errand, '', (who) => `国の形を${how}囲み、名前を付けると、「${who}」の国籍にできます。`) : null;
+      parts.push(newAreaBox() || er || h('p', { class: 'small' }, `国や領地を${how}囲むと、名前を付けられます。`));
       parts.push(h('div', { class: 'swatches' }, AREA_COLORS.map((c) => h('button', {
         type: 'button', class: 'swatch' + (PREF.area.color === c ? ' active' : ''), style: { background: c }, 'aria-label': c,
         onclick: () => { PREF.area.color = c; savePref(); renderInspector(); },
@@ -7153,7 +7217,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         type: 'button', class: 'swatch-btn' + (PREF.label.style === k ? ' active' : ''), onclick: () => { PREF.label.style = k; savePref(); renderInspector(); },
       }, LABEL_STYLES[k].label))));
     }
-    return section('道具：' + t.label, ...parts);
+    const sec = section('道具：' + t.label, ...parts);
+    if (parts.some((x) => x && x.matches && x.matches('.area-new, .errand'))) sec.classList.add('insp-ask'); // 低い「詳細」では、見出しより先に、いま聞いていることを見せる
+    return sec;
   }
 
   function selectionPane(items) {
@@ -7266,7 +7332,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       parts.push(reachPane(obj));
     } else if (k === 'label') {
       const sty = LABEL_STYLES[obj.style] || LABEL_STYLES.region;
-      parts.push(UI.field('文字', h('input', { class: 'input', type: 'text', value: obj.text, dataset: { focus: '1' }, oninput: (e) => { beginEdit(); obj.text = e.target.value; changed(); } })));
+      const folk = obj.style === 'region' ? nationSlot(() => obj.text) : null;
+      parts.push(UI.field('文字', h('input', { class: 'input', type: 'text', value: obj.text, dataset: { focus: '1' }, oninput: (e) => { beginEdit(); obj.text = e.target.value; changed(); if (folk) folk.draw(); },
+        onchange: () => { if (folk) { nationNamed(obj); folk.later(); } } }), folk ? '国の名前にすると、人物の「国籍」で選べます' : null));
+      if (folk) parts.push(folk.slot);
       parts.push(h('div', { class: 'grid-2' },
         UI.field('種類', h('select', { class: 'input', onchange: (e) => { beginEdit(); obj.style = e.target.value; obj.size = LABEL_STYLES[obj.style].size; delete obj.font; changed(true); } },
           Object.keys(LABEL_STYLES).map((s) => h('option', { value: s, selected: obj.style === s }, LABEL_STYLES[s].label)))),
@@ -7302,13 +7371,15 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       // 同じ国の飛び地（島など）と、地図に置いた国名もいっしょに変える
       const mates = () => (obj.group ? M.map.areas.filter((a) => a.group === obj.group) : [obj]);
       const linked = () => (obj.nameLabel ? M.map.labels.find((lb) => lb.id === obj.nameLabel) : null);
+      const folk = obj.creature ? null : nationSlot(() => obj.name);
       parts.push(UI.field('名前', h('input', { class: 'input', type: 'text', value: obj.name || '', dataset: { focus: '1' }, placeholder: '例：エルミナ王国', oninput: (e) => {
         beginEdit();
         mates().forEach((a) => { a.name = e.target.value; });
         const lb = linked();
         if (lb) lb.text = e.target.value;
         changed();
-      } }), linked() ? '地図の国名（文字）も変わります' : null));
+        if (folk) folk.draw();
+      }, onchange: () => { nationNamed(obj); if (folk) folk.later(); } }), (linked() ? '地図の国名（文字）も変わります。' : '') + (obj.creature ? '' : '国の名前にすると、人物の「国籍」で選べます')));
       const swatchColors = AREA_COLORS.concat(E.COUNTRY_COLORS || []).filter((c, i, a) => a.indexOf(c) === i);
       parts.push(UI.field('色', h('div', { class: 'swatches' }, swatchColors.map((c) => h('button', {
         type: 'button', class: 'swatch' + (obj.color === c ? ' active' : ''), style: { background: c }, 'aria-label': c,
@@ -7329,6 +7400,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         } }, [h('option', { value: '' }, '（すみかにしない）')].concat(creatures.map((c) => h('option', { value: c.id, selected: obj.creature === c.id }, c.name || '（名前なし）')))),
         hab ? `斜線の網かけで描きます。名前が空なら「${hab.name}のすみか」と表示します` : '設定資料の生物を選ぶと、その生き物がすむ範囲（分布）として描きます'));
       }
+      if (folk) parts.push(folk.slot);
       const km2 = mates().reduce((a, ar) => a + areaKm2(ar), 0);
       if (km2 > 0) {
         const JP = 377975;
@@ -7999,7 +8071,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           commit();
           renderInspector();
           draw();
-          toast(`${result.count}か国に分けました。国を選ぶと、名前・色・面積を確認できます`);
+          toast(`${result.count}か国に分けました。${names.checked ? '人物の「国籍」でも選べます' : '国を選ぶと、名前・色・面積を確認できます'}`);
         } },
       ],
     });

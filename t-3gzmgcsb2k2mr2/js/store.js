@@ -363,6 +363,18 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     e.relations = arr(e.relations).filter((r) => r && typeof r === 'object').map((r) => Object.assign(r, { targetId: str(r.targetId), calls: str(r.calls), note: str(r.note) }, r.kind != null ? { kind: str(r.kind) } : {}));
     e.appear = obj(e.appear);
     e.notes = str(e.notes);
+    // 人物のギフト・特別な力（何も書いていないものは持たない）
+    if (e.gifts != null) {
+      const KEYS = ['name', 'kind', 'effect', 'from', 'rank', 'limit', 'cost'];
+      const ids = new Set();
+      e.gifts = arr(e.gifts).filter((g) => g && typeof g === 'object' && !Array.isArray(g)).map((g) => {
+        const out = { id: okId(g.id) && !ids.has(g.id) ? g.id : UI.uid('g') };
+        ids.add(out.id);
+        KEYS.forEach((k) => { out[k] = str(g[k]); });
+        return out;
+      }).filter((g) => KEYS.some((k) => g[k].trim() && !(k === 'kind' && g[k].trim() === 'ギフト'))); // 「ギフト」は、足したときに初めから入っている種類
+      if (!e.gifts.length) delete e.gifts;
+    }
     // 生物の図の設定（形・表示・色）
     if (e.figure != null) {
       const fg = obj(e.figure);

@@ -36,6 +36,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       { key: 'height', label: '身長', half: true },
       { key: 'firstPerson', label: '一人称', placeholder: '俺 ／ 僕 など（複数は／で区切る）', hint: '台詞の一人称と照合します', check: true, half: true },
       { key: 'speech', label: '口調・口癖', type: 'textarea', placeholder: '語尾に「〜だぜ」、目上には敬語 など（AIチェックで参照します）' },
+      // mean … 言葉の意味（見出しのとなりに、いつも出す）。view … js/views/people.js の部品（言葉のちがい・ギフトのカード）
+      { section: '種族・民族・国籍', view: 'terms' },
+      { key: 'race', label: '種族', mean: '人間・エルフ・獣人など、生きものとしての種類', placeholder: '例：エルフ' },
+      { key: 'lifespan', label: '平均寿命', mean: 'その種族の人が、平均で何年生きるか', placeholder: '例：80年／1000年' },
+      { key: 'humanRace', label: '人種', mean: '肌や髪の色など、体の見た目で人を分けた呼び方', placeholder: '例：北方系（白い肌に、うすい色の髪）' },
+      { key: 'ethnic', label: '民族', mean: '言葉・文化・歴史を共にする人々のまとまり', placeholder: '例：森の民' },
+      { key: 'nation', label: '国籍', mean: 'どの国の一員か（2つ以上も選べます）', placeholder: '例：エルミナ王国（2つ以上は「／」で区切る）', wide: true },
       { section: '外見' },
       { key: 'hair', label: '髪', placeholder: '例：黒のショートヘア', hint: '髪色の描写と照合します', check: true, half: true },
       { key: 'eyes', label: '瞳', placeholder: '例：琥珀色', hint: '瞳の色の描写と照合します', check: true, half: true },
@@ -48,6 +55,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       { key: 'origin', label: '出自', type: 'select', options: ORIGINS },
       { key: 'originWorld', label: '元の世界・前世', placeholder: '例：現代の日本（前世は会社員）' },
       { key: 'arrival', label: '転生・転移した時期', placeholder: '例：王国暦327年 春（年表の時期）' },
+      { section: 'ギフト・特別な力', view: 'gifts' },
     ],
     place: [
       { key: 'kind', label: '種類', placeholder: '国／都市／村／建物／地形 など', half: true },
@@ -141,6 +149,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return out;
   }
 
+  /** 人物のギフト・特別な力（何か書いてあるもの） */
+  const giftsOf = (e) => (e.type === 'character' && NS.People ? NS.People.giftsOf(e) : []);
+
   /** 資料パネル用の要約 */
   function summaryList(e, p) {
     const dl = h('dl', { class: 'kv' });
@@ -161,6 +172,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       else if (f.type === 'select') v = v ? fieldText(f, v) : '';
       add(f.label, v);
     });
+    giftsOf(e).forEach((g) => add(NS.People.giftTitle(g), NS.People.giftBody(g) || '（内容は未記入）'));
     e.custom.forEach((c) => add(c.k, c.v));
     e.relations.forEach((r) => {
       const t = entryName(p, r.targetId);
@@ -184,6 +196,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         else if (f.type === 'select') v = v ? fieldText(f, v) : '';
         if (v && String(v).trim()) lines.push(`  - ${f.label}: ${String(v).replace(/\n/g, ' ')}`);
       });
+      giftsOf(e).forEach((g) => lines.push(`  - ${NS.People.giftTitle(g)}: ${NS.People.giftBody(g).replace(/\n/g, ' ')}`.trimEnd()));
       e.custom.forEach((c) => { if (c.k || c.v) lines.push(`  - ${c.k}: ${String(c.v || '').replace(/\n/g, ' ')}`); });
       e.relations.forEach((r) => {
         const t = entryName(p, r.targetId);
@@ -570,6 +583,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (!f.key || !e.fields[f.key]) return;
       fields.push([f.label, f.type === 'entry' ? entryName(p, e.fields[f.key]) : fieldText(f, e.fields[f.key])]);
     });
+    // ギフト・特別な力は、名前（「鑑定」など）でも中身でも見つける
+    giftsOf(e).forEach((g) => fields.push([NS.People.giftTitle(g), NS.People.giftBody(g), true]));
     // 自由項目は、項目名（「好きな食べ物」など）でも見つける
     (e.custom || []).forEach((c) => { if (c.k || c.v) fields.push([c.k || '自由項目', c.v || '', !!c.k]); });
     if (e.notes) fields.push(['メモ', e.notes]);
@@ -864,9 +879,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         list.map((c) => `「${c.word}」は${TYPE_LABEL[c.other.type] || ''}「${c.other.name || '名前なし'}」の${c.otherIsName ? '名前' : '別名'}でもあります`).join('。') +
         '。本文で数えるときや台詞を集めるとき、どちらのことか区別できません（別名を変えるか、どちらかから外すと確かになります）。'));
     };
+    const nameInput = textInput(e.name, (v) => { e.name = v; S.mentionCache = null; S.linesCache = null; changed(e, true); if (S.refreshFigure) S.refreshFigure(); syncDup(); }, { class: 'entry-name-input', placeholder: '名前' });
+    // 国の名前を変えたら、その国の国籍を持つ人物も直す（書き終えたとき）
+    if ((e.type === 'place' || e.type === 'org') && NS.PeopleView) nameInput.addEventListener('change', () => NS.PeopleView.follow());
     form.appendChild(h('div', { class: 'entry-head' },
       h('span', { class: 'type-badge t-' + e.type }, TYPE_LABEL[e.type]),
-      textInput(e.name, (v) => { e.name = v; S.mentionCache = null; S.linesCache = null; changed(e, true); if (S.refreshFigure) S.refreshFigure(); syncDup(); }, { class: 'entry-name-input', placeholder: '名前' }),
+      nameInput,
       more));
     form.appendChild(h('div', { class: 'grid-2' },
       UI.field('読み', textInput(e.reading, (v) => { e.reading = v; changed(e); }, { placeholder: 'ふりがな' })),
@@ -901,9 +919,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const a = fieldsList[i]; const b = fieldsList[i + 1];
       if (a.half && b.half && !a.section && !b.section) { halfKeys.add(a.key); halfKeys.add(b.key); i++; }
     }
+    // 人物の、種族・民族・国籍とギフトの部品（js/views/people.js）
+    const pv = e.type === 'character' && NS.PeopleView ? NS.PeopleView.forForm(e, { changed: () => changed(e), undo: undoToast, input: textInput }) : null;
+    if (pv) form.addEventListener('input', pv.sync); // 年齢や種族を書きかえたら、平均寿命の下の説明なども合わせる
     fieldsList.forEach((f) => {
       if (f.section) {
         form.appendChild(h('h3', { class: 'form-section' }, f.section, f.hint ? h('span', { class: 'check-note' }, f.hint) : null));
+        if (pv && f.view) form.appendChild(pv[f.view]());
         if (e.type === 'creature' && f.section === '生態') form.appendChild(ecologyAI(e));
         grid = h('div', { class: 'grid-2' });
         form.appendChild(grid);
@@ -921,11 +943,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           if (e.type === 'creature' && S.refreshFigure && (f.size || f.key === 'kind' || f.key === 'looks')) S.refreshFigure();
         }, { textarea: f.type === 'textarea', placeholder: f.placeholder });
       }
-      const fl = UI.field(f.label, input, f.hint);
+      const fl = UI.field(f.mean ? [h('span', { class: 'field-word' }, f.label), h('span', { class: 'field-mean' }, f.mean)] : f.label, input, f.hint);
       if (f.check) fl.classList.add('field-checked');
-      if (f.type === 'textarea') fl.classList.add('span-2');
-      if (halfKeys.has(f.key)) fl.classList.add('f-half');
-      grid.appendChild(fl);
+      // 欄のすぐ下に、選ぶ札など（ラベルの外に置く。札を押したとき、欄に字を打つ状態にならないように）
+      const cell = pv && f.mean ? h('div', { class: 'field-cell', dataset: { field: f.key } }, fl, pv.under(f.key, input)) : fl;
+      if (f.type === 'textarea' || f.wide) cell.classList.add('span-2');
+      if (halfKeys.has(f.key)) cell.classList.add('f-half');
+      grid.appendChild(cell);
     });
 
     // 人物：関係・呼び方、登場範囲
@@ -1059,6 +1083,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const bl = backlinksView(e);
       if (bl) form.appendChild(bl);
     }
+
+    // 組織（国）：この国の国籍を持つ人物
+    if (e.type === 'org') { const bl = backlinksView(e); if (bl) form.appendChild(bl); }
 
     // 用語：この魔法の魔法陣（文字・魔法陣の画面で作った陣のうち、この用語と結んだもの）
     if (e.type === 'term' && NS.SigilView) form.appendChild(termCirclesView(e));
@@ -1212,7 +1239,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /**
    * つながり：ほかの項目からこの項目へのリンク（逆リンク。Obsidian の「Backlinks」と同じ考え方）。
    * 人物：ほかの人物からの関係と呼ばれ方・代表をつとめる組織・主な構成員に名前がある組織
-   * 場所：この中にある場所・ここを拠点にする組織・ここで起きた出来事（年表）
+   * 場所：この中にある場所・ここを拠点にする組織・ここで起きた出来事（年表）。国の場所と組織：この国の国籍を持つ人物
    */
   function backlinksView(e, opts) {
     opts = opts || {};
@@ -1253,6 +1280,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (orgs.length) groups.push({ title: 'ここを拠点にする組織', items: orgs.map((x) => ({ x, text: x.fields.kind || '' })) });
       const evs = (p.timeline || []).filter((t) => t && t.place === e.id);
       if (evs.length) groups.push({ title: 'ここで起きた出来事（年表）', events: evs });
+    }
+    if ((e.type === 'place' || e.type === 'org') && NS.People && String(e.name || '').trim()) {
+      const folk = NS.People.peopleOf(p, e.name);
+      if (folk.length) groups.push({ title: '国籍がこの国の人物', items: folk.map((x) => ({ x, text: x.fields.role || '' })) });
     }
     if (!groups.length) return null;
     const box = h('section', { class: 'backlinks' },
@@ -2519,14 +2550,14 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       // ── 描く ──
       /** 丸から丸へ橋をかけて、まん中に「16年後」を書く。入りきらなければ「16年」に縮め、それでも入らなければ、橋もかけない（丸が混み合う所では、字のない橋は、どの字の橋か分からなくするので。間の長さは、内容の欄に書いてある） */
       const layHops = () => {
-        const round = TL.HOP.shape === 'round'; const deck = round ? K.chip + 1 : K.chip / 2 + 1; // 橋の高さ：角ばった橋は、字のまん中。丸い橋は、字のすぐ下
+        const deck = K.chip / 2 + 1; // 橋の高さ（字のまん中を通る）。まっすぐ上がって、横に渡り、まっすぐ降りる
         const foot = Math.max(3, pos.ball * 0.17); // 橋の足を、丸のまん中から、どれだけ離すか（となりの橋の足と、重ならないように）
         lanes.forEach((L) => {
           const wide = (text) => widthOf(text, K.gap) + 12; const seat = (o) => o.bunch || o; let d = '';
           const list = L.hops.map((o) => {
             const [from, to] = [seat(o.src), seat(o.dot)]; if (from === to) { o.chip.hidden = true; return null; } // 1つの丸にまとまった間
-            const [x1, x2] = [from.x + foot, to.x - foot]; const full = wide(o.text) <= x2 - x1 - 4; const r = Math.min(14, (x2 - x1) / 2); const f = (v) => v.toFixed(1);
-            const way = round ? `M${f(x1)} ${K.axis}V${deck + r}Q${f(x1)} ${deck} ${f(x1 + r)} ${deck}H${f(x2 - r)}Q${f(x2)} ${deck} ${f(x2)} ${deck + r}V${K.axis}` : `M${f(x1)} ${K.axis}V${deck}H${f(x2)}V${K.axis}`;
+            const [x1, x2] = [from.x + foot, to.x - foot]; const full = wide(o.text) <= x2 - x1 - 4;
+            const way = `M${x1.toFixed(1)} ${K.axis}V${deck}H${x2.toFixed(1)}V${K.axis}`;
             return { o, way, x: (x1 + x2) / 2, w: wide(full ? o.text : o.short), lim: full ? 0 : 13, p: 10, full };
           }).filter(Boolean);
           const at = TL.seats(list, { gap: 2, lo: 1, hi: total - 1 });
@@ -2673,7 +2704,6 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         const x = hold ? hold.x : (wrap.clientWidth + nameW) / 2;
         const at = hold ? hold.at : was ? timeAt(x) : null;
         if (!K || K.id !== form.id) {
-          wrap.classList.toggle('hop-round', TL.HOP.shape === 'round');
           const css = getComputedStyle(wrap); const px = (name, or) => parseFloat(css.getPropertyValue(name)) || or;
           K = Object.assign(form, { rule: px('--rule', 12), axis: px('--axis', 46), chip: px('--chip', 18), font: css.fontFamily }); sc = null; worn = null;
         }
@@ -4041,6 +4071,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
             else if (f.type === 'select') v = v ? fieldText(f, v) : '';
             rows.push([f.label, v]);
           });
+          giftsOf(e).forEach((g) => rows.push([NS.People.giftTitle(g), NS.People.giftBody(g, '\n') || '（内容は未記入）']));
           e.custom.forEach((c) => rows.push([c.k || '（項目）', c.v]));
           e.relations.forEach((r) => {
             const t = entryName(p, r.targetId);
