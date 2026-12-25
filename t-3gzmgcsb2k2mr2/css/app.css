@@ -1459,13 +1459,14 @@ ruby rt { font-size: 0.5em; }
   .pv-tools { width: 100%; }
   #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   #sidebar {
-    grid-row: 2; flex-direction: row; justify-content: space-around; padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    grid-row: 2; flex-direction: row; justify-content: space-around; gap: 0; padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
     border-right: 0; border-top: 1px solid var(--line); overflow-x: auto; overflow-y: hidden;
   }
   .brand, .nav-spacer { display: none; }
-  .nav-item { flex: 1 0 52px; padding: 5px 2px; font-size: 10.5px; }
+  /* 7つを、幅のせまいスマートフォン（360px や 320px）でも、右へはみ出さずに並べる */
+  .nav-item { flex: 1 1 0; min-width: 0; padding: 5px 0; font-size: 10.5px; white-space: nowrap; }
   /* 下の列に収まるよう、「使い方」は設定と作品一覧から開く */
-  .nav-help { display: none; }
+  .nav-help, .nav-ask { display: none; }
   #main { grid-row: 1; }
   #topbar { padding: 0 8px 0 12px; gap: 6px; }
   .view-title { display: none; }
@@ -1571,6 +1572,94 @@ ruby rt { font-size: 0.5em; }
   .home-news-head { grid-area: 2 / 1; }
   .home-news > .icon { grid-area: 1 / 2 / 3 / 3; }
 }
+
+/* ───── 質問する（js/views/ask.js） ───── */
+.ask { display: flex; flex-direction: column; gap: 14px; line-height: 1.75; }
+.ask-lead { margin: 0; outline: none; word-break: auto-phrase; }
+.ask-lead > span { font-weight: 700; color: var(--free); }
+.ask-form { display: flex; gap: 8px; }
+.ask-input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; }
+.ask-submit { flex: none; min-height: 44px; }
+.ask-main { display: flex; flex-direction: column; gap: 14px; }
+.ask-block, .ask-cards { display: flex; flex-direction: column; gap: 6px; }
+.ask-cards { gap: 10px; }
+.ask-h { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; }
+.ask-all { margin-top: 6px; padding-top: 16px; border-top: 1px solid var(--line); }
+/* 質問の題の一覧：1つずつを、押しやすい大きさの行にする */
+.ask-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.ask-list li + li { border-top: 1px solid var(--line); }
+.ask-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px 8px 14px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14.5px; line-height: 1.6; text-align: left; cursor: pointer; }
+.ask-item > span { flex: 1; min-width: 0; word-break: auto-phrase; overflow-wrap: anywhere; }
+.ask-item > .icon { flex: none; color: var(--accent); }
+.ask-item:hover { background: var(--accent-soft); }
+.ask-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
+/* 答え */
+.ask-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; outline: none; }
+.ask-asked { flex: 1; min-width: 0; margin: 0; color: var(--ink-2); font-size: 13.5px; overflow-wrap: anywhere; }
+.ask-asked strong { color: var(--ink); }
+.ask-back { flex: none; }
+.ask-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--accent); border-radius: 14px; background: var(--surface); }
+.ask-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; font-size: 16px; line-height: 1.6; word-break: auto-phrase; }
+.ask-badge { flex: none; padding: 1px 12px; border-radius: 999px; font-size: 14px; font-weight: 700; line-height: 1.8; white-space: nowrap; background: var(--accent-soft); color: var(--accent); }
+.ask-badge.is-no { background: var(--surface-3); color: var(--ink); }
+.ask-text { display: flex; flex-direction: column; gap: 6px; word-break: auto-phrase; text-wrap: pretty; }
+.ask-text p { margin: 0; font-size: 15px; line-height: 1.8; }
+.ask-text :is(.tour-steps, .tour-bullets) { margin: 0; gap: 7px; }
+.ask-text :is(.tour-steps, .tour-bullets) li { font-size: 15px; line-height: 1.75; }
+.ask-text .tour-chip { max-width: 100%; white-space: normal; }
+.ask-go .icon { order: 0; }
+.ask-go .place-go .icon { order: 2; }
+.ask-where { margin: 0; color: var(--ink-2); }
+.ask-maybe, .ask-none { margin: 0; padding: 10px 14px; border-radius: 12px; background: var(--surface-2); word-break: auto-phrase; }
+.ask-none { display: flex; flex-direction: column; gap: 6px; }
+.ask-none p { margin: 0; }
+.ask-none .tour-bullets { margin: 0; }
+.ask-rest > summary, .ask-ai > summary, .ask-group > summary { display: flex; align-items: center; gap: 10px; position: relative; min-height: 44px; padding: 8px 36px 8px 14px; border-radius: 12px; line-height: 1.6; cursor: pointer; list-style: none; }
+:is(.ask-rest, .ask-ai, .ask-group) > summary::-webkit-details-marker { display: none; }
+:is(.ask-rest, .ask-ai, .ask-group) > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+:is(.ask-rest, .ask-ai, .ask-group) > summary::after { content: ''; position: absolute; right: 16px; top: 50%; width: 8px; height: 8px; margin-top: -7px; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg); }
+:is(.ask-rest, .ask-ai, .ask-group)[open] > summary::after { margin-top: -2px; transform: rotate(-135deg); }
+.ask-rest, details.ask-ai { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.ask-rest > .ask-list { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; }
+/* AI に聞く：お金がかかることを、ボタンの前に、いつも見せる */
+.ask-ai .icon { flex: none; }
+.ask-ai > summary > .icon, .ask-ai > .ask-h > .icon { color: var(--paid); }
+section.ask-ai { display: flex; flex-direction: column; gap: 6px; }
+.ask-ai-in { display: flex; flex-direction: column; gap: 10px; word-break: auto-phrase; text-wrap: pretty; }
+section.ask-ai > .ask-ai-in { padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
+details.ask-ai > .ask-ai-in { padding: 4px 16px 16px; }
+.ask-ai-in p { margin: 0; font-size: 14px; }
+.ask-ai-in .tour-bullets { margin: 0; gap: 6px; }
+.ask-ai-in .tour-bullets li { font-size: 14px; line-height: 1.7; }
+.ask-ai-in .ask-ai-fee { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--paid-bg); color: var(--ink); font-size: 15px; line-height: 1.7; }
+.ask-ai-fee .icon { margin-top: 4px; color: var(--paid); }
+.ask-ai-in .ask-ai-note { color: var(--ink-2); font-size: 13px; }
+.ask-ai-now { font-weight: 600; }
+.ask-ai-state:empty, .ask-ai-out:empty { display: none; }
+.ask-ai-out { display: flex; flex-direction: column; gap: 14px; }
+.ask-ai-answer { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px dashed var(--paid); border-radius: 12px; outline: none; }
+.ask-ai-in .ask-ai-mark { display: flex; gap: 6px; align-items: flex-start; color: var(--paid); font-size: 13px; font-weight: 600; }
+.ask-ai-mark .icon { margin-top: 3px; }
+.ask-ai-in .ask-ai-text { font-size: 15px; line-height: 1.85; }
+.ask-tell { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ask-tell p { margin: 0; word-break: auto-phrase; }
+/* 一覧から選ぶ */
+.ask-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.ask-group { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
+.ask-group > summary > .icon { flex: none; color: var(--accent); }
+.ask-group-name { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.ask-group-name > span { color: var(--ink-2); font-size: 13px; word-break: auto-phrase; }
+.ask-group-n { flex: none; color: var(--ink-2); font-size: 13px; }
+.ask-group > .ask-list { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; }
+@media (min-width: 760px) {
+  .ask-examples .ask-list, .ask-group > .ask-list { display: grid; grid-template-columns: 1fr 1fr; }
+  :is(.ask-examples, .ask-group) > .ask-list li { border-top: 1px solid var(--line); }
+  .ask-examples > .ask-list li:nth-child(-n + 2) { border-top: 0; }
+  .ask-group > .ask-list li:nth-child(-n + 2) { border-top: 0; }
+  :is(.ask-examples, .ask-group) > .ask-list li:nth-child(2n) { border-left: 1px solid var(--line); }
+  :is(.ask-examples, .ask-group) > .ask-list .ask-item { height: 100%; }
+}
+@media (pointer: coarse) { :is(.ask .btn, .settings-ask) { min-height: 44px; padding-inline: 14px; } }
 
 /* ───── バックアップのお知らせ ───── */
 .backup-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 12px 16px; margin: 4px 0 8px; border-radius: 10px;
@@ -2126,8 +2215,8 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .tour-steps li::before { content: counter(ts); flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; line-height: 1; }
 .tour-bullets li { position: relative; padding-left: 14px; }
 .tour-bullets li::before { content: ''; position: absolute; left: 3px; top: .8em; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-.tour-text .tour-example { display: flex; gap: 8px; align-items: baseline; }
-.tour-example-label { flex: none; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted); font-size: 11.5px; font-weight: 700; line-height: 1.6; }
+:is(.tour-text, .tour-faq-a, .ask-text) .tour-example { display: flex; gap: 8px; align-items: baseline; }
+.tour-example-label { flex: none; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--ink-2); font-size: 11.5px; font-weight: 700; line-height: 1.6; }
 /* ことばの説明（W3C「Use Clear Words」・WCAG 3.1.3）。スマートフォンでは、たたんでおき、押すと開く */
 .tour-words { margin: 0; border-radius: 10px; background: var(--accent-soft); font-size: 14.5px; }
 .tour-words > summary { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 5px 12px; cursor: pointer; color: var(--accent); font-weight: 600; list-style: none; }
@@ -2331,6 +2420,13 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .ai-price caption { text-align: left; font-weight: 600; font-size: 13px; padding-bottom: 4px; }
 .ai-price th, .ai-price td { padding: 5px 16px 5px 0; border-top: 1px solid var(--line); text-align: left; font-weight: 400; white-space: nowrap; }
 .ai-price thead th { font-size: 13px; color: var(--ink-2); }
+/* キーがなければ動かないこと・選んだだけでは何も起きないこと（選ぶ所のすぐ上） */
+.ai-idle { display: grid; gap: 6px; padding: 12px 14px; border-radius: 10px; background: var(--free-bg); color: var(--ink); line-height: 1.75; }
+.ai-idle.has-key { background: var(--surface-2); }
+.ai-idle-big { font-size: 16px; font-weight: 700; line-height: 1.55; color: var(--free); }
+.ai-idle.has-key .ai-idle-big { color: var(--ink); }
+.ai-idle-big > span { display: inline-block; }
+.ai-idle ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
 .ai-models { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 8px; }
 .ai-model { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper); cursor: pointer; line-height: 1.65; }
 .ai-model:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
@@ -3092,7 +3188,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
     padding: max(2px, env(safe-area-inset-top)) 3px max(2px, env(safe-area-inset-bottom)) calc(3px + env(safe-area-inset-left)); overflow-x: hidden; overflow-y: auto; scrollbar-width: none;
   }
   #sidebar::-webkit-scrollbar { display: none; }
-  .brand, .nav-spacer, .nav-help, .nav-lock { display: none; }
+  .brand, .nav-spacer, .nav-help, .nav-ask, .nav-lock { display: none; }
   .nav-item { flex: 1 1 0; min-height: 40px; justify-content: center; padding: 2px 0; gap: 1px; font-size: 10px; border-radius: 9px; }
   #main { grid-row: 1; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0; }
   #topbar { height: calc(44px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 12px; gap: 8px; }

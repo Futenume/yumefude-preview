@@ -2718,31 +2718,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // ───── 「使い方」の一覧 ─────
   // 答えは、短い文に分け、手順には番号を、並べるものには「・」を付ける（rich で組む。W3C「Separate Each Instruction」「Keep Text Succinct」）。
   // 押すボタンは、画面と同じ絵で示す（{{絵:名前}}）
-  const FAQ = [
-    ['練習帳とは？', '使い方のレッスンで使う、練習用の作品です。\nレッスンで書いたものは、練習帳に入ります。あなたの作品は変わりません。\nいらなくなったら、次のどちらかで、ごみ箱へ移せます。\n・作品の一覧で、練習帳の {{more:その他の操作}} を押して「削除（ごみ箱へ）」を選ぶ\n・この画面の {{trash:練習帳をごみ箱へ}} を押す（練習帳があるときに出ます）\nごみ箱へ移した作品は、30日間は元に戻せます。'],
-    ['データはどこに保存されますか？', 'この端末のブラウザの中に保存します。外へは送りません。\nブラウザのデータを消すと、作品も消えます。ときどき、バックアップを書き出してください。\n1. 作品を開いて、画面の上の {{download:書き出し・バックアップ}} を押します。\n2. 「作品のバックアップ（.json）」を選びます。\nバックアップを読み込めば、別の端末へも作品を移せます。\nパソコンの Chrome・Edge なら、選んだフォルダへ自動でバックアップすることもできます（設定の「データ」）。'],
-    // 答えは js/backupguide.js（設定や、書き出したあとの画面と同じ言葉。端末に合わせて、見つけ方が変わる）
-    ['バックアップは、どこに送られますか？', () => (NS.BackupGuide ? NS.BackupGuide.faq(NS.BackupGuide.device(), { app: !!(NS.App && NS.App.standalone && NS.App.standalone()) }) : 'どこにも送りません。この端末の「ダウンロード」フォルダに、ファイルとして入ります。')],
-    ['ほかの人に作品を見られないようにできますか？', 'はい。パスワードを入れないと開けないようにできます。\n1. 設定の「セキュリティ」を開きます。\n2. 「パスワードだけ」か「メールアドレスとパスワード」を選びます。\nメールアドレスを入れたくないときは、「パスワードだけ」で大丈夫です。作品の守り方は同じで、あとから変えられます。\nすると、次のようになります。\n・この端末の作品を、暗号化して保存します。暗号化とは、鍵がないと読めない形にすることです。\n・開くたびに、選んだもの（パスワードなど）を入れます。\n・しばらく使わないと、自動でロックします（時間は選べます）。\n・すぐにロックするときは、{{lock:ロック}} を押します（メールアドレスを使うときは {{lock:ログアウト}}）。このボタンは、パソコンでは画面の横の列に、スマートフォンでは作品の一覧にあります。\n夢筆にはサーバーがありません。入れたものはどこにも送らず、この端末の中だけで確かめます。作者にも届きません。\nメールアドレスとパスワードは、そのままの形では保存しません。そのため、忘れると誰にも開けません。先にバックアップを書き出しておいてください。'],
-    ['前と変わった所は、どこで分かりますか？', '作品の一覧のいちばん上の {{bell:お知らせ}} を押します。\n新しい版で変わったことが、新しい順に並んでいます。\n設定の「データ」の「アプリの版と更新」からも開けます。'],
-    ['AIは必要ですか？', 'いいえ。AIがなくても、ほとんどの機能を使えます（添削・設定チェック・地図・生物の図など）。\nAIの添削や相談を使うときだけ、設定の「AI」で、Anthropic の APIキーを入れます。\nAPIキーは、AIを使うための文字列です。Claude Console（platform.claude.com）で作れます。\nキーは、人に見せないでください。使いすぎないように、1か月に使える金額の上限も、Claude Console で決めておいてください（決め方は、設定の「AI」に書いてあります）。'],
-    ['AIを使うと、だれにお金がかかりますか？', 'キーを入れて、AIのボタンを押した人だけです。使った分だけ、その人が Anthropic に払います。\n・キーを入れていない人は、0円です。画面に AI の名前が出ていても、かかりません。\n・夢筆を作った人や、ほかの人には、請求されません。\n・自分のキーを人に教えると、その人が使った分も、自分に請求されます。\n今月使った分の目安は、設定の「AI」のいちばん上に出ます。料金のしくみも、そこに書いてあります。'],
-    ['「4月」のような月がない世界の年表は？', '年表には、月があると分かる世界にだけ、月を書きます。「王国暦312年 春」のように書いた世界では、月を書きません。\n自分で決めるときは、設定資料の「年表」を開いて、{{calendar:月日を決める}} を押します。\n・月日はない：年と「3日後」のような言葉だけで書きます。\n・自分で決める：1年の月の数・1か月の日数・月の名前を決められます。'],
-    ['スマートフォンでも使えますか？', 'はい。画面の幅に合わせて、並びが変わります。\n{{download:アプリとして入れる}} を押すと、ホーム画面から開けるようになります。インターネットにつながっていなくても使えます。\nこのボタンは、作品の一覧と、設定の「データ」にあります（入れられるブラウザのときだけ出ます）。'],
-    ['ルビや傍点はどう書きますか？', 'いちばん簡単なのは、執筆画面の上の {{ルビ}} {{傍点}} のボタンです。\n手で書くときは、次のように書きます（カクヨムと同じ書き方）。\n・ルビ：|漢字《かんじ》（ルビを振る字は20字まで、読みは50字まで）\n・傍点：《《強調》》\n・ルビにしない「《」そのもの：｜《\n投稿サイトに出すときは、{{download:書き出し・バックアップ}} の「投稿サイト用に書き出す」を選びます。なろう・アルファポリス・pixiv の書き方に変換できます。'],
-    ['スペースキーで入る空白の幅は？', '本文やメモなど、文章を書く欄では、スペースキーで全角の空白（　）が入ります。段落の頭の字下げや、「！」「？」のあとの空白に使えます。\n・英数字のすぐあと（New York など）は、半角の空白です。\n・Shift＋スペースなら、いつでも半角の空白です。\n設定の「表示・入力」で切り替えられます。'],
-    ['書いた小説を採点できますか？', () => {
-      const works = (NS.Scoring && NS.Scoring.WORKS) || [];
-      const light = works.filter((w) => w.kind === 'light').length;
-      return 'はい。作品を開いて、画面の上の {{trophy:採点}} を押します。「面白さ」「奇抜さ」「売れるか」を、10点満点（小数1けた）で採点します。\n'
-        + '・「売れるか」が5.0点以上なら、「売れる可能性あり」です。\n'
-        + '・すぐに出る点は、文章の形から数えた目安です。この端末の中だけで計算します。\n'
-        + '・「項目ごとの内訳」で、どこで点が取れて、どこで引かれたかが分かります。\n'
-        + '・AI の APIキーがあれば、Claude に原稿を読んでもらい、理由つきでくわしく採点できます。\n'
-        + '基準には、いろいろなジャンルの人気作' + (works.length ? `${works.length}作（ライトノベル・Web 発は${light}作）` : '') + 'を使っています（本屋大賞・直木賞などの受賞作や、部数の大きいライトノベルなど）。一覧は、採点の画面の「基準にした人気作」で見られます。';
-    }],
-    ['書いた原稿を応募や投稿に使うには？', '作品を開いて、画面の上の {{download:書き出し・バックアップ}} を押します。出てくる一覧から、次のどれかを選びます。\n・投稿サイト用のテキスト（なろう・カクヨム・アルファポリス・pixiv）\n・Word（応募書式）\n・電子書籍（EPUB）\n・原稿用紙・応募書式での印刷（PDF）'],
-  ];
+  // 「よくある質問」に並べる答え（js/askdata.js の名前）。「質問する」と同じ文を使い、直す所を1つにする
+  const FAQ = ['practice', 'where-saved', 'backup', 'backup-where', 'lock', 'news', 'ai-need', 'ai-who', 'tl-months', 'phone', 'ruby', 'boten', 'indent', 'score', 'score-works', 'publish', 'prize'];
   // キー操作の一覧（パソコン。Mac は Ctrl の代わりに ⌘）
   const KEYS = [
     ['執筆', [['Ctrl+S', '今すぐ保存（ふだんは自動で保存されます）'], ['Ctrl+F', '検索・置換'], ['Enter / Shift+Enter', '検索：次へ・前へ'], ['Esc', '検索を閉じる・集中モードを終える'], ['スペース', '全角の空白（　）。英数字のすぐ後は半角'], ['Shift+スペース', '半角の空白']]],
@@ -2787,7 +2764,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     };
     const doneN = ORDER.filter((k) => d.includes(k)).length;
     const practiceRow = h('div', { class: 'row wrap tour-practice-row' });
-    const faq = h('div', { class: 'tour-faq' }, FAQ.map(([qq, a]) => h('details', null, h('summary', null, qq), h('div', { class: 'tour-faq-a small' }, rich(typeof a === 'function' ? a() : a)))));
+    const faq = h('div', { class: 'tour-faq' }, FAQ.map(NS.AskView.byId).filter(Boolean).map((e) => h('details', { dataset: { id: e.id } }, h('summary', null, e.q), h('div', { class: 'tour-faq-a small' }, NS.AskView.answer(e)))));
+    const askBtn = (cls, label) => btn(label, { icon: 'ask', small: true, class: cls, onClick: () => { close(); NS.AskView.open(); } });
     // その場のヒント（js/tips.js）：出す・出さない、もう一度はじめから
     let tipsBox = null;
     if (NS.Tips) {
@@ -2814,6 +2792,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     close = UI.modal({
       title: '使い方',
       body: h('div', { class: 'stack' },
+        h('div', { class: 'row wrap tour-ask' }, askBtn('tour-ask-top', '質問する'), h('span', { class: 'small' }, '「〇〇はできる？」「〇〇はどうやる？」を、ことばで聞けます（無料）。')),
         h('div', { class: 'tour-list tour-first' }, item(FIRST, 0, true)),
         screens,
         tipsBox,
@@ -2831,6 +2810,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         glossary,
         h('h3', { class: 'form-section' }, 'よくある質問'),
         faq,
+        h('div', { class: 'row' }, askBtn('tour-ask-more', 'ほかのことを質問する')),
         h('details', { class: 'tour-keys-box' }, h('summary', null, 'キー操作の一覧（パソコン。Mac は Ctrl の代わりに ⌘）'), keysPane()),
         h('div', { class: 'tour-feedback' },
           h('p', { class: 'small' }, '分かりにくかった所や、ほしい説明があれば、教えてください。Google フォームが、新しいタブで開きます。'),
@@ -2865,5 +2845,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     practiceId, isPractice, openPractice,
     /** 説明の文：{{絵:名前}} をボタンの形に（js/tips.js でも使う）・印のない文・ことばの説明 */
     inline, plain, rich, WORDS, SCREENS,
+    /** 画面を切り替える列と「使い方」の、ある所の言い方（js/views/ask.js） */
+    where: () => ({ nav: navWhere(), help: whereHelp() }),
   };
 })(window.Tsuzuri = window.Tsuzuri || {});

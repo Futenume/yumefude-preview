@@ -251,6 +251,7 @@
       if (NS.Tips) NS.Tips.hide();
       App.exportBackup(); // 書き出す前の画面 → ファイルができる → 入った所と見つけ方の画面
     }],
+    ask: ['質問してみる', 'ask', () => NS.AskView.open()],
     aicost: ['AI の料金の画面を見る', 'yen', () => App.openSettings('ai')],
     aikey: ['AI のキーの注意書きを見る', 'alert', () => App.openSettings('ai')],
     login: ['ログインの選び方を見る', 'lock', () => App.openSettings('security')],
@@ -265,6 +266,7 @@
     timeline: () => openExample(...ROWS, toSize('標準')),
     days: () => openExample(...DAYS, toSize('標準')),
     months: () => openExample(...MONTHS, toSize('最小')),
+    ask: () => openExample(...ROWS, () => { App.navigate('home'); return until(() => document.querySelector('.home-ask')); }), // 作品を開いておくと、答えの下に「〇〇を開く」が出る
     ai: () => { App.navigate('home'); App.openSettings('ai'); return until(() => document.querySelector('.modal .ai-bill')); },
   }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key)); // 今回の新しいものを、先に
   /** 今回の新しいところの一覧：1つずつ「動かして見る」「自分でさわる」を選べる */

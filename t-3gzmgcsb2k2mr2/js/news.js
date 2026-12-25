@@ -22,7 +22,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const KINDS = { add: '追加', change: '変更', fix: '修正' };
 
   // 新しいものが上。id … 公開した日（この文字の順で、新しい・古いを決める）
-  // topics … 変わった所ごと。name＝所の名前、at＝開く先（PLACES の名前。無くてもよい）、lines＝[種類, 文]
+  // topics … 変わった所ごと。name＝所の名前、at＝開く先（js/places.js の名前。無くてもよい）、lines＝[種類, 文]
   const NEWS = [
     {
       id: '2026-12-25-2',
@@ -37,6 +37,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           ['add', '無料のものと有料のもの、だれが払うのかを、表で見られます。'],
           ['add', '今月この端末で使った分の目安を、円で見られます。'],
           ['add', '選べるAIに、新しい「5.6」を足しました。いま選んでいるAIは、そのままです。'],
+          ['add', 'キーを入れなければAIが動かないことを、AIを選ぶ所に書きました。'],
         ] },
         { name: 'AIのボタン', lines: [
           ['add', '押すと何が送られ、だれに料金がかかるのかを、ボタンのそばに書きました。'],
@@ -217,32 +218,6 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     },
   ];
 
-  const A = () => NS.App;
-  const lore = (tab) => () => A().navigate('lore', { tab });
-  // 開く先。path … どこにあるか（ボタンに書く。画面のタブやボタンと同じ言葉）、work … 作品を開いているときだけ行ける
-  const PLACES = {
-    write: { path: '「執筆」', work: true, go: () => A().navigate('write') },
-    lore: { path: '「設定資料」', work: true, go: () => A().navigate('lore') },
-    person: { path: '設定資料の「人物」', work: true, go: () => {
-      // 人物がいれば、1人目を開く（新しい欄は、人物の画面の中にあるため）
-      const one = (A().project.entries || []).find((e) => e.type === 'character');
-      A().navigate('lore', one ? { id: one.id } : { tab: 'character' });
-    } },
-    timeline: { path: '設定資料の「年表」', work: true, go: lore('timeline') },
-    glyph: { path: '設定資料の「文字・魔法陣」', work: true, go: lore('sigil') },
-    score: { path: '「採点」', work: true, go: () => NS.ScoreView.open() },
-    shape: { path: '設定の「表示・入力」', go: () => {
-      A().openSettings('view');
-      // 設定を開くと、少しあとに最初の欄へ移る（js/util.js の modal）。そのあとで、「画面の形と向き」まで動かす（スマートフォンだけにある）
-      setTimeout(() => { const el = document.querySelector('.shape-settings'); if (el) el.scrollIntoView({ block: 'start' }); }, 80);
-    } },
-    security: { path: '設定の「セキュリティ」', go: () => A().openSettings('security') },
-    data: { path: '設定の「データ」', go: () => A().openSettings('data') },
-    ai: { path: '設定の「AI」', go: () => A().openSettings('ai') },
-    help: { path: '「使い方」', go: () => NS.Tour.menu() },
-    rename: { path: '名前のことをくわしく', go: () => A().showRenameHelp() },
-  };
-
   // ───── どこまで読んだか ─────
   let seen = null; // 保存できない環境でも、開いている間は覚えておく
   /** この端末で最後に読んだ id。毎回、保存した所から読む（ほかのタブで読んだら、このタブの「新着」も、次に一覧を出したときに消える） */
@@ -287,14 +262,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   function topic(t, close) {
-    const { h, btn } = NS.UI;
-    const p = t.at && PLACES[t.at];
-    const can = p && (!p.work || A().project);
+    const { h } = NS.UI;
     return h('section', { class: 'news-topic' },
       h('h4', null, t.name),
       h('ul', { class: 'news-lines' }, t.lines.map(([k, s]) => h('li', null, h('span', { class: 'news-kind is-' + k }, KINDS[k]), h('span', null, s)))),
-      can ? btn(p.path + (t.at === 'rename' ? '' : 'を開く'), { icon: 'right', small: true, class: 'news-go', onClick: () => { close(); p.go(); } })
-        : p ? h('p', { class: 'small news-where' }, 'ある所：' + p.path + '（作品を開くと使えます）') : null);
+      t.at ? NS.Places.button(t.at, close, { class: 'news-go', whereClass: 'news-where' }) : null);
   }
 
   /** お知らせの一覧を開く。読んでいないものと、いちばん新しいものは、開いた形で出す */
@@ -302,11 +274,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const { h, modal } = NS.UI;
     const news = unread();
     let shut = () => {};
-    // 行き先を開く前に、お知らせと（設定の中から開いたときは）設定を閉じる。行き先が、その裏に隠れないように
-    const close = () => {
-      shut();
-      document.querySelectorAll('.modal-overlay').forEach((o) => { if (o.querySelector('.settings')) o.remove(); });
-    };
+    const close = () => shut(); // 行き先を開く前に、お知らせを閉じる
     const list = NEWS.map((e, i) => {
       const isNew = news.includes(e);
       return h('details', { class: 'news-entry' + (isNew ? ' is-new' : ''), open: isNew || i === 0, dataset: { news: e.id } },
@@ -327,5 +295,5 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     document.querySelectorAll('.home-news.is-new').forEach((el) => { el.classList.remove('is-new'); el.querySelectorAll('.news-new').forEach((x) => x.remove()); });
   }
 
-  NS.News = { NEWS, KINDS, PLACES, KEY, started, begin, unread, markRead, day, strip, open };
+  NS.News = { NEWS, KINDS, KEY, started, begin, unread, markRead, day, strip, open };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

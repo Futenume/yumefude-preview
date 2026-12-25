@@ -214,7 +214,7 @@ async function main(browser, base, dev, name) {
   assert(refused.n === 0 && SORRY.test(refused.toast) && SORRY.test(refused.save) && SORRY.test(refused.imp) && !refused.dialog, '新しい作品・取り込み・バックアップの読み込みは断る（「' + refused.toast.slice(0, 24) + '…」）');
   await pv.evaluate(() => Tsuzuri.App.navigate('home')); await pv.waitForSelector('.otameshi-note');
   const home = await pv.evaluate(() => ({ btns: [...document.querySelectorAll('.home-hero button')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()), note: document.querySelector('.otameshi-note').textContent, news: String(OTAMESHI_INFO.label).split('|').map((t) => t.trim()).filter(Boolean), cards: [...document.querySelectorAll('.project-card h3')].map((x) => x.textContent), badge: (() => { const b = document.querySelector('.otameshi-badge'); const r = b.getBoundingClientRect(); return r.top === 0 && r.height <= 16 && r.width > 40 && getComputedStyle(b).pointerEvents === 'none'; })() }));
-  assert(home.btns.join() === '新しい作品,使い方を見る' && home.cards.every((t) => /練習帳/.test(t)), '作品の一覧に出るのは「' + home.btns.join('・') + '」と、練習帳だけ');
+  assert(home.btns.join() === '新しい作品,質問する,使い方を見る' && home.cards.every((t) => /練習帳/.test(t)), '作品の一覧に出るのは「' + home.btns.join('・') + '」と、練習帳だけ');
   await pv.evaluate(() => { const t = document.getElementById('toast'); if (t) t.textContent = ''; });
   const had = await pv.evaluate(async () => (await Tsuzuri.Store.listProjects()).length);
   await pv.locator('.home-hero button', { hasText: '新しい作品' }).click();

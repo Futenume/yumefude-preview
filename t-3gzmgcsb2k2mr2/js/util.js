@@ -147,6 +147,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     alert: 'M12 3 2 21h20z|M12 10v5|M12 18h.01',
     bell: 'M18 16.5V11a6 6 0 0 0-12 0v5.5L4.5 18.5h15z|M10 21.5h4',
     info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z|M12 11v6|M12 7.5h.01',
+    ask: 'M4 4h16v12.5H11.5L7 20.5v-4H4z|M9.7 8.6a2.3 2.3 0 0 1 4.5.6c0 1.5-2.2 1.9-2.2 3.2|M12 14.3h.01',
     star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
     tag: 'M3 12V3h9l9 9-9 9z|M7.5 7.5h.01',
     save: 'M5 3h11l3 3v15H5z|M8 3v5h7|M8 21v-7h8v7',
@@ -280,7 +281,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const TEXT_FIELD = 'textarea, [contenteditable=""], [contenteditable="true"], input:not([type]), input[type="text"], input[type="search"], ' +
     'input[type="url"], input[type="email"], input[type="password"], input[type="tel"], input[type="number"]';
 
-  /** モーダル。actions: [{label, primary, danger, onClick(close) -> false で閉じない}] */
+  /** モーダル。actions: [{label, primary, danger, onClick(close) -> false で閉じない}]。light … 打った字が消えても困らない（外側に触れたら閉じる） */
   function modal(opts) {
     const prevFocus = document.activeElement;
     // typing：字を打つ小さなダイアログ。スマホでは画面の上に出す（css の modal-type。全画面ではキーボードが出ても
@@ -329,7 +330,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     box.addEventListener('input', (e) => { if (e.target && e.target.matches && e.target.matches(TEXT_FIELD)) typed = true; }, true);
     overlay.addEventListener('mousedown', (e) => {
       if (e.target !== overlay) return;
-      if (typed) { nudge(box); return; }
+      if (typed && !opts.light) { nudge(box); return; }
       close();
     });
     document.addEventListener('keydown', onKey, true);

@@ -1928,15 +1928,25 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return t.length <= 30 && t.indexOf('\n') < 0 ? t : '';
   }
 
-  function openDict() {
-    S.dictQuery = selectedWord();
-    S.panelTab = 'dict';
-    PREF.panelTab = 'dict';
+  /** 右のパネルを、そのタブで開く（閉じていれば出す） */
+  function openPanel(tab) {
+    S.panelTab = tab;
+    PREF.panelTab = tab;
     savePref();
     if (S.hidePanel) togglePanel();
     renderPanel();
   }
+  function openDict() {
+    S.dictQuery = selectedWord();
+    openPanel('dict');
+  }
   V.openDict = function () { if (S) openDict(); };
+  // ほかの画面の「〇〇を開く」から使う（js/places.js）。集中モードのときは、もとの画面に戻してから開く
+  const shown = (fn) => (arg) => { if (!S) return; setFocusMode(false); fn(arg); };
+  V.openPanel = shown(openPanel);
+  V.openChapters = shown(() => { if (S.hideChapters) toggleChapters(); });
+  V.openFind = shown(openFind);
+  V.openHistory = shown(openHistory);
 
   function panelRef() {
     const p = P();

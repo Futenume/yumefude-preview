@@ -604,6 +604,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return { hit: false };
   }
 
+  V.openNames = function () { if (S) namesDialog(S.tab); }; // ほかの画面の「名前を考えるを開く」から（js/places.js）
   /** 名前を考える（候補から、そのまま設定資料に足せる） */
   function namesDialog(tab) {
     const p = P();

@@ -343,6 +343,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       }, icon(r.icon, 20), h('span', null, r.label)));
     });
     nav.appendChild(h('div', { class: 'nav-spacer' }));
+    // 「質問」と「使い方」は、いつも同じ所に並べる（WCAG 2.2「Consistent Help」）。スマートフォンでは、作品の一覧と設定から
+    nav.appendChild(h('a', {
+      href: '#', class: 'nav-item nav-ask', title: '質問する（使い方や「こんな機能はある？」を、ことばで聞けます。無料）', onclick: (e) => { e.preventDefault(); NS.AskView.open(); },
+    }, icon('ask', 20), h('span', null, '質問')));
     nav.appendChild(h('a', {
       href: '#', class: 'nav-item nav-help', title: '使い方（実際に操作しながら覚える体験レッスンと、よくある質問）', onclick: (e) => { e.preventDefault(); if (NS.Tour) NS.Tour.menu(); },
     }, icon('info', 20), h('span', null, '使い方')));
@@ -524,7 +528,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const body = h('div', { class: 'settings' });
     const tabBar = h('div', { class: 'tabs', role: 'tablist' });
     const pane = h('div', { class: 'settings-pane' });
-    const help = NS.Tour ? h('div', { class: 'row wrap settings-help' }, btn('使い方', { icon: 'info', small: true, ghost: true, title: '体験レッスン・よくある質問・キー操作の一覧', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } }), App.feedbackLink({ small: true, ghost: true })) : null;
+    const help = NS.Tour ? h('div', { class: 'row wrap settings-help' }, btn('質問する', { icon: 'ask', small: true, class: 'settings-ask', title: '使い方や「こんな機能はある？」を、ことばで聞けます（無料）', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.AskView.open(); } }), btn('使い方', { icon: 'info', small: true, ghost: true, title: '体験レッスン・よくある質問・キー操作の一覧', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } }), App.feedbackLink({ small: true, ghost: true })) : null;
     body.append(...[help, tabBar, pane].filter(Boolean));
     const show = (id) => {
       tabBar.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
@@ -964,6 +968,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
               if (b) { b.disabled = false; b.removeAttribute('aria-busy'); }
             }
           } }),
+          btn('質問する', { icon: 'ask', ghost: true, class: 'home-ask', title: '使い方や「こんな機能はある？」を、ことばで聞けます（無料）', onClick: () => NS.AskView.open() }),
           btn('使い方を見る', { icon: 'info', ghost: true, title: '実際に操作しながら覚える体験レッスンと、よくある質問', onClick: () => NS.Tour && NS.Tour.menu() }),
           Store.vault && Store.vault.on && NS.Lock ? (Store.vault.login
             ? btn('ログアウト', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐログアウトする（次に開くときに、メールアドレスとパスワードでログインします）', onClick: () => NS.Lock.lockNow('manual') })

@@ -63,7 +63,26 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   /** たたんである前のもののうち、いちばん新しくて、年表のことが書いてあるもの（開いたあとも、同じものを指す） */
   let old = null; const oldOne = () => { if (!old || !old.isConnected) old = entries().find((d) => !d.open && goTo('年表')(d)) || null; return old; };
 
+  // ───── 質問する ─────
+  const asked = () => q('.modal .ask-card');
+  const hinted = () => { const e = q('.modal .ask-item[data-id="ruby"]'); return e && e.closest('.ask-block'); }; // 打っている間に出る候補
+  /** 質問を打って、「調べる」を押す */
+  const wonder = async (el, a, text) => (await a.type(el, text)) && a.press(q('.modal .ask-submit'));
+
   return [
+    {
+      key: 'ask', name: '質問する', title: '質問する：聞くと答えが出る', icon: 'ask', own: 'ask',
+      what: '「どうやって使うの？」「こんな機能はある？」に、その場で答えます。無料です。',
+      open: () => ex.ask(), close: () => ex.seal('timeline'),
+      steps: [
+        { say: '作品の一覧に「質問する」を置きました。スマホは「設定」の中、パソコンは左の列にもあります。', at: () => q('.home-ask'), act: 'tap', then: () => q('.modal .ask-form'), ok: () => !!q('.modal .ask-form') },
+        { say: '聞きたいことを、ふだんの言葉で打ちます。打っている間に、候補も出ます。', at: () => q('.modal .ask-input'), act: (el, a) => a.type(el, 'ルビはどうやって付ける？'), more: 1600, then: hinted, ok: () => q('.modal .ask-input').value.length === 12 && !!hinted() },
+        { say: '「調べる」を押すと、答えが出ます。無料で、質問はどこにも送りません。', at: () => q('.modal .ask-submit'), act: 'tap', then: asked, ok: () => !!asked() && asked().dataset.id === 'ruby' },
+        { say: '下のボタンで、その場所をそのまま開けます。練習のあるものは、ここから始められます。', at: () => q('.modal .ask-card .ask-go'), ok: () => q('.modal .ask-card .ask-go').querySelectorAll('button').length === 2 },
+        { say: 'できないことは「できません」と答えます。代わりのやり方があれば、それも書きます。', at: () => q('.modal .ask-input'), act: (el, a) => wonder(el, a, '友だちと一緒に書ける？'), more: 1600, then: asked, ok: () => !!asked() && asked().dataset.id === 'collab' && !!asked().querySelector('.ask-badge.is-no') },
+        { say: 'AI にも聞けます。お金のことは、押す前にここで読めます。キーがなければ、ずっと0円です。', at: () => q('.modal .ask-ai > summary'), act: 'tap', then: () => q('.modal .ask-ai-in'), wait: 3200, ok: () => q('.modal .ask-ai').open && /0円/.test(q('.modal .ask-ai-in').textContent) && !q('.modal .ask-ai-go') },
+      ],
+    },
     {
       key: 'months', name: '年表の月日', title: '年表：世界ごとに決める月日', icon: 'calendar', own: 'months',
       what: '月があると分かる世界にだけ、月を書くようになりました。その世界だけの月も、自分で決められます。',
