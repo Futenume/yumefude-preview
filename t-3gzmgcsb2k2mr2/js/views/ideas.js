@@ -5,7 +5,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   'use strict';
   const UI = NS.UI;
   const { h, icon, btn, clear, toast } = UI;
-  const KINDS = ['アイデア', '台詞', 'シーン', '設定', '伏線', 'タイトル案', '読み方', '資料'];
+  const KINDS = ['アイデア', '台詞', 'シーン', '設定', '技名', '伏線', 'タイトル案', '読み方', '資料'];
+  /** 名前（表記）と読みを、別の欄に書く種類 */
+  const NAMED = ['技名', '読み方'];
 
   function P() { return NS.App.project; }
   function touch() { NS.App.touch(); }
@@ -29,6 +31,26 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       h('span', { class: 'fs-badge' + (it.resolved ? ' done' : '') }, it.resolved ? '回収済み' : '未回収'),
       h('span', { class: 'small muted' }, `${planted ? '張った：' + planted : '張った話：未設定'}${payoff ? '　→　' + (it.resolved ? '回収：' : '回収予定：') + payoff : ''}`));
   }
+  // ───── 名前と読みのあるメモ（技名・読み方）─────
+  /** 見出しにする言葉（技名・読み方は、その名前。ほかは、1行目） */
+  const headOf = (it) => it.word || (it.body || '').split('\n')[0];
+  /** 見出しのほかの中身 */
+  const restOf = (it) => (it.word ? it.body || '' : (it.body || '').split('\n').slice(1).join('\n'));
+  const bare = (s) => String(s || '').trim().replace(/^[|｜]/, '');
+  /** 技の名前の欄が空のときは、メモの1行目を名前にする（大きな欄に名前を書いた人が、書き直さなくてすむように） */
+  function skillName(word, body) {
+    const text = body.trim(); const name = bare(word);
+    if (name) return { name, text };
+    const [first, ...rest] = text.split('\n');
+    return bare(first).length <= 40 ? { name: bare(first), text: rest.join('\n').trim() } : { name: '', text };
+  }
+  /** 本文に書く形。読みがあればルビつき（|紅蓮斬《クリムゾンスラッシュ》） */
+  const rubyOf = (it) => (it.reading ? `|${it.word}《${it.reading}》` : it.word);
+  /** 人物の名前の候補（技を使う人） */
+  function peopleList(p) {
+    const id = UI.uid('dl');
+    return [id, h('datalist', { id }, p.entries.filter((e) => e.type === 'character' && e.name).map((e) => h('option', { value: e.name })))];
+  }
   const unresolvedCount = (p) => p.ideas.filter((i) => i.kind === '伏線' && !i.resolved).length;
 
   // ───────────── アイデア帳 ─────────────
@@ -47,49 +69,61 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     IS.view.appendChild(wrap);
 
     // すばやくメモ
-    const body = h('textarea', { class: 'input quick-input', rows: 3, placeholder: '思いついたことをすぐメモ（Ctrl+Enterで追加）\n例：主人公の剣は、実は亡き師匠の形見だった' });
+    const body = h('textarea', { class: 'input quick-input', rows: 3, placeholder: HINT() });
     const kindSel = h('select', { class: 'input', 'aria-label': '種類' }, KINDS.map((k) => h('option', { value: k }, k)));
     const tags = h('input', { class: 'input', type: 'text', placeholder: 'タグ（、区切り）', 'aria-label': 'タグ' });
-    // 種類「読み方」のときは、表記と読みを入れる欄を出す
-    const word = h('input', { class: 'input', type: 'text', placeholder: '表記（例：足）', 'aria-label': '表記' });
-    const reading = h('input', { class: 'input', type: 'text', placeholder: '読み（例：アルファ）', 'aria-label': '読み' });
-    const readingRow = h('div', { class: 'reading-inputs', hidden: true },
-      h('span', { class: 'small muted' }, '普段とは違う読み方を登録すると、そのルビは添削で指摘しなくなります。'),
-      h('div', { class: 'row' }, word, h('span', { class: 'muted' }, '《'), reading, h('span', { class: 'muted' }, '》')));
+    // 種類「読み方」「技名」のときは、表記（名前）と読みを入れる欄を出す
+    const word = h('input', { class: 'input', type: 'text' });
+    const reading = h('input', { class: 'input', type: 'text' });
+    const by = h('input', { class: 'input', type: 'text', placeholder: '例：リオ' });
+    const [peopleId, people] = peopleList(P());
+    by.setAttribute('list', peopleId);
+    const readingSay = h('span', { class: 'small idea-say' });
+    const line = (label, el) => h('label', { class: 'idea-line' }, h('span', { class: 'small' }, label), el);
+    const wordLine = line('表記', word); const byLine = line('使う人', by);
+    const readingRow = h('div', { class: 'reading-inputs', hidden: true }, readingSay, wordLine, line('読み', reading), byLine, people);
     const cur = NS.App.currentChapter && NS.App.currentChapter();
     const plantSel = chapterSelect(P(), cur ? cur.id : '', '伏線を張った話');
     const payoffSel = chapterSelect(P(), '', '回収する話');
     const fsRow = h('div', { class: 'reading-inputs', hidden: true },
       h('span', { class: 'small muted' }, '伏線は「張った話」と「回収する話」を記録しておくと、未回収のものを一覧できます。'),
       h('div', { class: 'row wrap' }, h('label', { class: 'small speak-opt' }, '張った話', plantSel), h('label', { class: 'small speak-opt' }, '回収する話', payoffSel)));
-    kindSel.addEventListener('change', () => {
-      const isReading = kindSel.value === '読み方';
-      fsRow.hidden = kindSel.value !== '伏線';
-      readingRow.hidden = !isReading;
-      body.placeholder = isReading ? 'メモ（任意）：使う場面、由来など' : '思いついたことをすぐメモ（Ctrl+Enterで追加）\n例：主人公の剣は、実は亡き師匠の形見だった';
-      if (isReading) word.focus();
-    });
+    const change = () => {
+      const kind = kindSel.value; const skill = kind === '技名';
+      fsRow.hidden = kind !== '伏線';
+      readingRow.hidden = !NAMED.includes(kind);
+      byLine.hidden = !skill;
+      readingSay.textContent = skill ? '技や魔法の名前です。読みと使う人は、空でもかまいません。' : '普段とは違う読み方を登録すると、そのルビは添削で指摘しなくなります。';
+      wordLine.firstChild.textContent = skill ? '技の名前' : '表記';
+      word.placeholder = skill ? '例：紅蓮斬' : '例：足';
+      reading.placeholder = skill ? '例：クリムゾンスラッシュ' : '例：アルファ';
+      body.placeholder = skill ? 'どんな技か（なくても可）\n例：炎をまとった剣で斬る。使うと、しばらく腕が上がらない' : kind === '読み方' ? 'メモ（任意）：使う場面、由来など' : HINT();
+    };
+    kindSel.addEventListener('change', () => { change(); if (NAMED.includes(kindSel.value)) word.focus(); });
     const add = () => {
-      const v = body.value.trim();
-      const isReading = kindSel.value === '読み方';
-      if (isReading && (!word.value.trim() || !reading.value.trim())) { (word.value.trim() ? reading : word).focus(); toast('表記と読みを入れてください'); return; }
-      if (!isReading && !v) { body.focus(); return; }
+      const kind = kindSel.value; const named = NAMED.includes(kind); const skill = kind === '技名';
+      const { name, text: v } = skill ? skillName(word.value, body.value) : { name: bare(word.value), text: body.value.trim() }; const yomi = reading.value.trim();
+      if (skill && !name) { word.focus(); toast('技の名前を入れてください'); return; }
+      if (kind === '読み方' && (!name || !yomi)) { (name ? reading : word).focus(); toast('表記と読みを入れてください'); return; }
+      if (!named && !v) { body.focus(); return; }
+      const twin = skill && P().ideas.some((i) => i.kind === '技名' && i.word === name); const first = skill && !P().ideas.some((i) => i.kind === '技名');
       P().ideas.unshift(Object.assign({
         id: UI.uid('i'), body: v, kind: kindSel.value, tags: splitTags(tags.value), color: '', pinned: false,
         createdAt: Date.now(), updatedAt: Date.now(),
-      }, isReading ? { word: word.value.trim().replace(/^[|｜]/, ''), reading: reading.value.trim() } : {},
+      }, named ? { word: name, reading: yomi } : {}, skill ? { by: by.value.trim() } : {},
       kindSel.value === '伏線' ? { plantedIn: plantSel.value, payoffIn: payoffSel.value, resolved: false } : {}));
       touch();
       body.value = '';
       word.value = '';
       reading.value = '';
+      by.value = '';
       renderFilters();
       renderGrid();
-      body.focus();
-      toast('メモしました');
+      (named ? word : body).focus();
+      toast(twin ? `メモしました（「${name}」という技は、もう1つあります）` : first ? 'メモしました。執筆の画面の「資料」から、本文に入れられます' : 'メモしました');
     };
     body.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); add(); } });
-    [word, reading].forEach((el) => el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } }));
+    [word, reading, by].forEach((el) => el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } }));
     wrap.appendChild(h('section', { class: 'quick-add card' },
       readingRow,
       fsRow,
@@ -101,6 +135,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     wrap.append(IS.filters, IS.grid);
     renderFilters();
     renderGrid();
+  }
+
+  /** 書く欄のうすい文字（Ctrl+Enter は、キーボードのある端末にだけ書く） */
+  function HINT() {
+    return (window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? '思いついたことをすぐメモ' : '思いついたことをすぐメモ（Ctrl+Enterで追加）') + '\n例：主人公の剣は、実は亡き師匠の形見だった';
   }
 
   function splitTags(s) {
@@ -132,7 +171,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     clear(IS.grid);
     const q = IS.q.trim();
     const list = p.ideas
-      .filter((i) => (!q || (i.body + ' ' + (i.word || '') + ' ' + (i.reading || '')).indexOf(q) >= 0 || i.tags.some((t) => t.indexOf(q) >= 0)) && (!IS.kind || i.kind === IS.kind) && (!IS.tag || i.tags.indexOf(IS.tag) >= 0) && (!IS.pinnedOnly || i.pinned) && (!IS.unresolved || (i.kind === '伏線' && !i.resolved)))
+      .filter((i) => (!q || [i.body, i.word, i.reading, i.by].filter(Boolean).join(' ').indexOf(q) >= 0 || i.tags.some((t) => t.indexOf(q) >= 0)) && (!IS.kind || i.kind === IS.kind) && (!IS.tag || i.tags.indexOf(IS.tag) >= 0) && (!IS.pinnedOnly || i.pinned) && (!IS.unresolved || (i.kind === '伏線' && !i.resolved)))
       .sort((a, b) => (b.pinned - a.pinned) || (b.updatedAt - a.updatedAt));
     if (!list.length) {
       IS.grid.appendChild(h('div', { class: 'empty' }, p.ideas.length ? '条件に合うメモはありません' : 'まだメモがありません。思いついたことは何でも上の欄に書き留めておきましょう。'));
@@ -142,17 +181,17 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   /**
-   * メモを設定資料の項目にする：1行目を名前、残りを説明（人物は「経歴」、生物は「姿の特徴」）に。
+   * メモを設定資料の項目にする：1行目（技名・読み方は、その名前）を名前、残りを説明（人物は「経歴」、生物は「姿の特徴」）に。
    * 種類は、メモの種類やタグから見当を付けて選べるようにする。元のメモは残す
    */
   function toLore(it) {
     const p = P();
-    const lines = it.body.split('\n');
-    const guess = it.kind === '台詞' ? 'character' : /竜|獣|魔物|生き物|生物/.test(it.body) ? 'creature' : /国|町|村|城|森|山|海|都/.test(lines[0]) ? 'place' : /団|ギルド|組織|学院|教会/.test(lines[0]) ? 'org' : 'term';
+    const head = headOf(it); const skill = it.kind === '技名';
+    const guess = skill ? 'term' : it.kind === '台詞' ? 'character' : /竜|獣|魔物|生き物|生物/.test(it.body) ? 'creature' : /国|町|村|城|森|山|海|都/.test(head) ? 'place' : /団|ギルド|組織|学院|教会/.test(head) ? 'org' : 'term';
     const types = [['character', '人物'], ['place', '場所'], ['term', '用語・アイテム'], ['org', '組織'], ['creature', '生物']];
     const DESC_KEY = { character: 'background', place: 'desc', term: 'desc', org: 'desc', creature: 'looks' };
     let type = guess;
-    const name = h('input', { class: 'input', type: 'text', value: lines[0].replace(/^[#＃\s]+/, '').slice(0, 40), placeholder: '名前' });
+    const name = h('input', { class: 'input', type: 'text', value: head.replace(/^[#＃\s]+/, '').slice(0, 40), placeholder: '名前' });
     const chips = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': '種類' }, types.map(([k, l]) => h('button', {
       type: 'button', class: 'chip' + (type === k ? ' active' : ''), 'aria-pressed': String(type === k),
       onclick: (e) => { type = k; chips.querySelectorAll('.chip').forEach((x) => { x.classList.remove('active'); x.setAttribute('aria-pressed', 'false'); }); e.currentTarget.classList.add('active'); e.currentTarget.setAttribute('aria-pressed', 'true'); },
@@ -162,7 +201,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       title: '設定資料にする',
       body: h('div', { class: 'stack' },
         UI.field('名前', name), UI.field('種類', chips),
-        h('p', { class: 'small muted' }, '2行目からは、説明（人物は「経歴」、生物は「姿の特徴」）に入ります。タグは「メモ」に残します。元のメモはそのまま残ります。')),
+        h('p', { class: 'small idea-say' }, (it.word ? '読みとメモも、いっしょに入ります。' : '2行目からは、説明（人物は「経歴」、生物は「姿の特徴」）に入ります。') + 'タグは「メモ」に残します。元のメモはそのまま残ります。')),
       actions: [
         { label: 'やめる' },
         { label: '作る', primary: true, onClick: () => {
@@ -170,9 +209,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           if (!nm) { toast('名前を入れてください', 'error'); return false; }
           if (same()) { toast(`「${nm}」はもう設定資料にあります`, 'error'); return false; }
           const e = NS.Lore.newEntry(type, nm);
-          const rest = lines.slice(1).join('\n').trim();
+          const rest = restOf(it).trim();
           if (rest) e.fields[DESC_KEY[type]] = rest;
-          if ((it.tags || []).length) e.notes = 'タグ：' + it.tags.join('、');
+          if (it.word && it.reading) e.reading = it.reading;
+          if (skill && type === 'term') e.fields.kind = '技';
+          e.notes = [skill && it.by ? '使う人：' + it.by : '', (it.tags || []).length ? 'タグ：' + it.tags.join('、') : ''].filter(Boolean).join('\n');
           p.entries.push(e);
           touch();
           toast(`設定資料の「${types.find(([k]) => k === type)[1]}」に「${nm}」を作りました`, 'success', { label: '開く', onClick: () => NS.App.navigate('lore', { id: e.id }) });
@@ -193,7 +234,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         { label: it.pinned ? 'ピン留めを外す' : 'ピン留め', icon: 'pin', onClick: () => { it.pinned = !it.pinned; touch(); renderGrid(); } },
         it.kind === '伏線' ? { label: it.resolved ? '未回収に戻す' : '回収済みにする', icon: 'check', onClick: () => { it.resolved = !it.resolved; it.updatedAt = Date.now(); touch(); renderFilters(); renderGrid(); } } : null,
         { label: 'プロットボードに送る', icon: 'columns', onClick: () => {
-          p.plot.cards.push({ id: UI.uid('c'), columnId: p.plot.columns[0].id, title: lines[0].slice(0, 40), body: lines.slice(1).join('\n'), chapterId: '', color: it.color });
+          p.plot.cards.push({ id: UI.uid('c'), columnId: p.plot.columns[0].id, title: headOf(it).slice(0, 40), body: restOf(it), chapterId: '', color: it.color });
           touch();
           toast('プロットボードの「' + p.plot.columns[0].title + '」に追加しました');
         } },
@@ -201,7 +242,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         { label: '今の話のメモに追記', icon: 'pen', onClick: () => {
           const ch = NS.App.currentChapter();
           if (!ch) return;
-          ch.memo = (ch.memo ? ch.memo + '\n' : '') + it.body;
+          ch.memo = (ch.memo ? ch.memo + '\n' : '') + (it.word ? [it.word + (it.reading ? `（${it.reading}）` : ''), it.body].filter(Boolean).join('　') : it.body);
           touch();
           toast(`「${ch.title}」のメモに追記しました`);
         } },
@@ -225,8 +266,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       it.pinned ? icon('pin', 14) : null,
       h('span', { class: 'muted small idea-date' }, UI.relTime(it.updatedAt)),
       more),
-    it.word && it.reading
-      ? h('div', { class: 'idea-body' }, h('div', { class: 'reading-big', html: NS.Text.rubyToHtml('|' + it.word + '《' + it.reading + '》', { vertical: false }) }), it.body ? h('p', null, it.body) : null)
+    it.word
+      ? h('div', { class: 'idea-body' }, h('div', { class: 'reading-big' + (it.reading ? '' : ' is-plain'), html: NS.Text.rubyToHtml(rubyOf(it), { vertical: false }) }),
+        it.kind === '技名' && it.by ? h('div', { class: 'idea-who' }, '使う人：' + it.by) : null, it.body ? h('p', null, it.body) : null)
       : h('div', { class: 'idea-body' }, h('strong', null, lines[0]), lines.length > 1 ? h('p', null, lines.slice(1).join('\n')) : null),
     it.kind === '伏線' ? foreshadowLine(p, it) : null,
     it.tags.length ? h('div', { class: 'idea-tags' }, it.tags.map((t) => h('span', { class: 'tag' }, '#' + t))) : null);
@@ -234,8 +276,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   function editIdea(it) {
     const body = h('textarea', { class: 'input', rows: 8, value: it.body });
-    const word = h('input', { class: 'input', type: 'text', value: it.word || '', placeholder: '表記' });
-    const reading = h('input', { class: 'input', type: 'text', value: it.reading || '', placeholder: '読み' });
+    const word = h('input', { class: 'input', type: 'text', value: it.word || '' });
+    const reading = h('input', { class: 'input', type: 'text', value: it.reading || '' });
     const kindSel = h('select', { class: 'input' }, KINDS.map((k) => h('option', { value: k, selected: it.kind === k }, k)));
     const tags = h('input', { class: 'input', type: 'text', value: it.tags.join('、') });
     const p = P();
@@ -243,8 +285,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const payoffSel = chapterSelect(p, it.payoffIn || '', '回収する話');
     const resolved = h('input', { type: 'checkbox', checked: !!it.resolved });
     const fsBox = h('div', { class: 'grid-2' }, UI.field('張った話', plantSel), UI.field('回収する話', payoffSel), h('label', { class: 'check' }, resolved, '回収済み'));
-    fsBox.hidden = it.kind !== '伏線';
-    kindSel.addEventListener('change', () => { fsBox.hidden = kindSel.value !== '伏線'; });
+    const by = h('input', { class: 'input', type: 'text', value: it.by || '', placeholder: 'なくても可' });
+    const [peopleId, people] = peopleList(p);
+    by.setAttribute('list', peopleId);
+    const wordField = UI.field('表記', word); const byField = h('div', null, UI.field('使う人', by), people);
+    const wordBox = h('div', { class: 'grid-2' }, wordField, UI.field('読み', reading), byField);
+    const change = () => {
+      const kind = kindSel.value;
+      fsBox.hidden = kind !== '伏線';
+      wordBox.hidden = !NAMED.includes(kind) && !it.word;
+      byField.hidden = kind !== '技名';
+      wordField.firstChild.textContent = kind === '技名' ? '技の名前' : '表記';
+      word.placeholder = kind === '技名' && !it.word ? '空なら、メモの1行目が名前になります' : '';
+    };
+    kindSel.addEventListener('change', change);
+    change();
     let color = it.color || '';
     const sw = h('div', { class: 'swatches' }, [''].concat(UI.SWATCHES).map((c) => h('button', {
       type: 'button', class: 'swatch' + (color === c ? ' active' : ''), style: { background: c || 'transparent' }, 'aria-label': c || '色なし',
@@ -253,14 +308,18 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     UI.modal({
       title: 'メモを編集', wide: true,
       body: h('div', { class: 'stack' },
-        it.kind === '読み方' || it.word ? h('div', { class: 'grid-2' }, UI.field('表記', word), UI.field('読み', reading)) : null,
+        wordBox,
         body, h('div', { class: 'grid-2' }, UI.field('種類', kindSel), UI.field('タグ', tags)), fsBox, UI.field('色', sw)),
       actions: [
         { label: 'キャンセル', ghost: true },
         { label: '保存', primary: true, onClick: () => {
-          it.body = body.value.trim() || (it.word ? '' : it.body);
-          if (it.kind === '読み方' || it.word) { it.word = word.value.trim(); it.reading = reading.value.trim(); }
-          it.kind = kindSel.value;
+          const kind = kindSel.value;
+          const { name, text } = kind === '技名' ? skillName(word.value, body.value) : { name: bare(word.value), text: body.value.trim() };
+          if (kind === '技名' && !name) { word.focus(); toast('技の名前を入れてください'); return false; }
+          if (!wordBox.hidden) { it.word = name; it.reading = reading.value.trim(); }
+          it.body = text || (it.word ? '' : it.body);
+          it.kind = kind;
+          if (kind === '技名') it.by = by.value.trim();
           if (it.kind === '伏線') { it.plantedIn = plantSel.value; it.payoffIn = payoffSel.value; it.resolved = resolved.checked; }
           it.tags = splitTags(tags.value);
           it.color = color;
@@ -558,6 +617,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     setTimeout(() => title.focus(), 50);
   }
 
+  Ideas.rubyOf = rubyOf;
   NS.Views.ideas = Ideas;
   NS.Views.plot = Plot;
 })(window.Tsuzuri = window.Tsuzuri || {});

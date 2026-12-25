@@ -187,6 +187,12 @@ async function keep(browser, base) {
   const words = () => page.evaluate(async () => { const all = await Tsuzuri.Store.listProjects(); const out = []; for (const x of all) { const p = await Tsuzuri.Store.loadProject(x.id); if (/自分で足した行/.test(p.chapters.map((c) => c.body).join())) out.push(p.title); } return out; });
   assert(await run('prize') && (await words()).length === 1 && (await only('見習い騎士')).length === 2, '練習帳の本文に自分で書き足したものは、そのまま残る（新しい例は、もう1冊に）');
   assert(await run('erase') && await run('erase') && (await only('島の地図')).length === 1, '地図の消し方の話も、くり返し見られる（元の島に戻って始まる）');
+  // アイデアのメモを使う話（技の名前）
+  const ideas = () => page.evaluate(() => (Tsuzuri.App.project.ideas || []).map((i) => i.word || i.body));
+  assert(await run('skill') && (await ideas()).join() === '紅蓮斬,流星斬' && await run('skill') && (await ideas()).join() === '紅蓮斬,流星斬' && (await only('技の名前')).length === 1, '技の名前の話は、もう一度見ても、はじめの形から始まる（技が重ならない）');
+  await page.evaluate(async () => { Tsuzuri.App.project.ideas.unshift(Object.assign({}, Tsuzuri.App.project.ideas[0], { id: 'mine1', word: '自分の技' })); Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
+  const kept = () => page.evaluate(async () => { const out = []; for (const x of await Tsuzuri.Store.listProjects()) { const p = await Tsuzuri.Store.loadProject(x.id); if ((p.ideas || []).some((i) => i.word === '自分の技')) out.push(p.title); } return out; });
+  assert(await run('skill') && (await kept()).length === 1 && (await only('技の名前')).length === 2, '自分でメモした技は、そのまま残る（新しい例は、もう1冊に）');
   assert(!t.errs.length, 'エラーなし ' + t.errs.join(' / ')); await t.ctx.close();
 }
 

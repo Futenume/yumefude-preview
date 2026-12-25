@@ -517,6 +517,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       i.color = color(i.color);
       if (i.word != null) i.word = str(i.word);
       if (i.reading != null) i.reading = str(i.reading);
+      if (i.by != null) i.by = str(i.by).slice(0, 60); // 技名：使う人
     });
     p.plot = obj(p.plot);
     p.plot.columns = arr(p.plot.columns).filter((c) => c && typeof c === 'object' && okId(c.id));

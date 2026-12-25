@@ -1270,8 +1270,13 @@ ruby rt { font-size: 0.5em; }
 
 .reading-inputs { display: flex; flex-direction: column; gap: 6px; padding: 4px 4px 8px; border-bottom: 1px dashed var(--line); }
 .reading-inputs .input { max-width: 220px; }
+.idea-say { color: var(--ink-2); }
+.idea-line { display: grid; grid-template-columns: 4.6em minmax(0, 340px); align-items: center; gap: 8px; color: var(--ink-2); }
+.idea-line .input { max-width: none; }
 .reading-big { font-family: var(--font-serif); font-size: 22px; line-height: 2; }
 .reading-big rt { font-size: 0.45em; color: var(--accent); }
+.reading-big.is-plain { line-height: 1.5; }
+.idea-who { font-family: var(--font-ui, inherit); font-size: 12.5px; color: var(--ink-2); }
 .reading-list { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
 .reading-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 0; background: none; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-family: var(--font-serif); font-size: 15px; line-height: 2; text-align: left; }
 .reading-row:hover { background: var(--surface-2); }

@@ -71,6 +71,19 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const prize = (sel) => q('.modal .prize-one ' + sel);
   const PEN = '夢野 筆';
 
+  // ───── 技名 ─────
+  const SK = { name: '紅蓮斬', yomi: 'クリムゾンスラッシュ', by: 'リオ' };
+  const line = (word) => { const l = all('.quick-add .idea-line').find((e) => e.textContent.trim().startsWith(word)); return l && l.querySelector('input'); };
+  const lines = () => ['技の名前', '読み', '使う人'].map(line);
+  const choose = async (el, a, word) => { if (!(await a.press(el))) return false; el.value = word; el.dispatchEvent(new Event('change', { bubbles: true })); return true; };
+  const seen = (e) => (e && e.getClientRects().length ? e : null);
+  const refTab = () => { const e = seen(q('.panel-tabs .tab[data-tab="ref"]')); const r = e && e.getBoundingClientRect(); return r && r.left >= 0 && r.right <= innerWidth ? e : null; };
+  const skillBox = () => seen(q('.panel-body .skill-box'));
+  const skillRow = () => { const b = skillBox(); return b && b.open ? [...b.querySelectorAll('.reading-row')].find((e) => e.textContent.includes(SK.name)) : null; };
+  /** 例の本文の、技の名前を入れる所（「」の中）に、カーソルを置いておく */
+  const hollow = () => { const t = q('.editor-input'); const i = t.value.indexOf('「」'); if (i >= 0) t.setSelectionRange(i + 1, i + 1); };
+  const novel = () => { const e = q('.editor-input'); return e ? e.value : ''; };
+
   // ───── 地図の消し方 ─────
   const tool = (id) => q(`.map-tool[data-tool="${id}"]`);
   // 例の島（seed 5）の、東の岬を、指で塗りつぶすようになぞる点（地図の中の位置）。岬がぜんぶ消える線を、高さを調べて選んだ
@@ -82,6 +95,20 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const wonder = async (el, a, text) => (await a.type(el, text)) && a.press(q('.modal .ask-submit'));
 
   return [
+    {
+      key: 'skill', name: '技の名前', title: '技名：技の名前をためて、本文に入れる', icon: 'sword', own: 'skill',
+      what: '「アイデア」の種類に「技名」を足しました。読みや使う人も書けて、本文にルビつきで入れられます。',
+      open: () => ex.skill(), close: () => ex.seal('skill'),
+      steps: [
+        { say: '「アイデア」の種類に、「技名」を足しました。選んでみます。', at: () => q('#view .quick-add select'), act: (el, a) => choose(el, a, '技名'), then: lines, ok: () => !!seen(line('技の名前')) && !!seen(line('使う人')) },
+        { say: '名前・読み・使う人を書きます。名前のほかは、空のままでも大丈夫です。', at: lines, more: 3000, act: async (el, a) => (await a.type(line('技の名前'), SK.name)) && (await a.type(line('読み'), SK.yomi)) && a.type(line('使う人'), SK.by), ok: () => line('技の名前').value === SK.name && line('使う人').value === SK.by },
+        { say: '「メモする」を押すと、技の札ができます。', at: () => [...document.querySelectorAll('#view .quick-add .btn')].find((b) => b.textContent.includes('メモする')), act: 'tap', then: () => all('.idea-card')[0], wait: 2200, ok: () => all('.idea-card')[0].textContent.includes(SK.name) },
+        { say: '書くときは、「執筆」の画面から使えます。', at: () => seen(q('#sidebar .nav-item[data-route="write"]')), act: 'tap', then: () => q('.editor-toolbar'), wait: 1200, ok: () => NS.App.route === 'write' && !!q('.editor-input') },
+        { say: '「資料」を開くと、下のほうの「技名」に、ためた技が並んでいます。', at: () => refTab() || q('.editor-toolbar button[title="添削パネルを表示/隠す"]'), more: 2400,
+          act: async (el, a) => { if (!el.matches('.tab') && !(await a.press(el))) return false; const tab = await a.find(refTab); if (!tab || !(await a.press(tab))) return false; const b = await a.find(skillBox); if (!b) return false; b.scrollIntoView({ block: 'center' }); await a.rest(500); return b.open || a.press(b.querySelector('summary')); }, then: skillRow, ok: () => !!skillRow() },
+        { say: '押すと、本文のカーソルの所に、ルビつきで入ります。', at: skillRow, act: (el, a) => { hollow(); return a.press(el); }, wait: 3000, ok: () => novel().includes(`「|${SK.name}《${SK.yomi}》」`) },
+      ],
+    },
     {
       key: 'prize', name: '新人賞', title: '新人賞：賞の形のファイルを作る', icon: 'trophy', own: 'prize',
       what: '52の新人賞を、締切の近い順に見られます。賞を選ぶと、その賞の形の Word や PDF を作れます。',

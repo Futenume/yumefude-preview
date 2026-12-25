@@ -149,6 +149,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       { id: UI.uid('i'), body: 'セレナは実は王家の血を引いている？', kind: '伏線', tags: ['セレナ'], color: '#5f4b8b', pinned: false, plantedIn: c1.id, payoffIn: '', resolved: false, createdAt: now - 3600e3, updatedAt: now - 3600e3 },
       { id: UI.uid('i'), body: '黒い空の正体\n第一話で空が黒く染まる。第三話で黒霧の主が原因と分かる', kind: '伏線', tags: ['黒霧'], color: '', pinned: false, plantedIn: c1.id, payoffIn: c3.id, resolved: false, createdAt: now - 7200e3, updatedAt: now - 7200e3 },
       { id: UI.uid('i'), body: '世界を変えた大災厄。人々はこう呼ぶ', word: '星降りの夜', reading: 'スターフォール', kind: '読み方', tags: ['読み方'], color: '#d9a441', pinned: false, createdAt: now - 1800e3, updatedAt: now - 1800e3 },
+      { id: UI.uid('i'), body: 'ガルドに習った、上から一息に斬り下ろす技。まだ一度も決まったことがない', word: '流星斬', reading: 'ながれぼし', by: 'リオ・アルベイン', kind: '技名', tags: ['リオ'], color: '#c8553d', pinned: false, createdAt: now - 5400e3, updatedAt: now - 5400e3 },
       { id: UI.uid('i'), body: '「泣くのは、全部終わってからにしなさい」', kind: '台詞', tags: ['セレナ'], color: '', pinned: false, createdAt: now - 7200e3, updatedAt: now - 7200e3 },
       { id: UI.uid('i'), body: 'ラストシーン\n星降りの丘で、二人が流星を見上げる', kind: 'シーン', tags: ['終盤'], color: '#d9a441', pinned: false, createdAt: now - 86400e3, updatedAt: now - 86400e3 },
     ];
