@@ -244,15 +244,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     root.style.setProperty('--pv-font', PREF.font === 'sans' ? 'var(--font-sans)' : 'var(--font-serif)');
     root.appendChild(h('section', { class: 'pv-print-cover' }, h('h1', null, p.title), p.author ? h('p', null, p.author) : null));
     chapters.forEach((c) => root.appendChild(h('section', { class: 'pv-print-chapter', html: chapterHtml(c, { vertical, blank: PREF.blank && !vertical }) })));
-    document.body.appendChild(root);
-    document.body.classList.add('printing');
-    const done = () => {
-      document.body.classList.remove('printing');
-      root.remove();
-      window.removeEventListener('afterprint', done);
-    };
-    window.addEventListener('afterprint', done);
-    setTimeout(() => { window.print(); setTimeout(() => { if (document.body.classList.contains('printing')) done(); }, 1000); }, 50);
+    UI.printRoot(root, ['printing'], { font: PREF.font === 'sans' ? '16px "Noto Sans JP"' : '16px "Noto Serif JP"' });
   }
 
   NS.Preview = { open, close, isOpen: () => !!V };

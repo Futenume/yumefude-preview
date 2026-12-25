@@ -1621,7 +1621,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       (() => {
         const pc = App().pace(p.goal, NS.Store.totalChars(p), p.log);
         if (!pc) return null;
-        return h('span', { class: 'status-pace' + (pc.late ? ' late' : ''), title: App().paceText(pc) }, pc.done ? '目標に到達' : pc.late ? '締め切りを過ぎています' : `締切まで${pc.daysLeft}日・1日${UI.fmtNum(pc.perDay)}字`);
+        return h('span', { class: 'status-pace' + (pc.late ? ' late' : ''), title: App().paceText(pc) }, pc.done ? '目標に到達' : pc.late ? '締め切りを過ぎています' : `締切まで${pc.daysLeft}日` + (pc.free ? '' : `・1日${UI.fmtNum(pc.perDay)}字`));
       })(),
       sprintChip(),
       h('span', { class: 'status-issues' }, issueSummary())];
@@ -1947,6 +1947,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   V.openChapters = shown(() => { if (S.hideChapters) toggleChapters(); });
   V.openFind = shown(openFind);
   V.openHistory = shown(openHistory);
+  /** ほかの画面で締め切りやあらすじを変えたとき：画面の下の残りの日数と、開いているパネルを書き直す */
+  V.refreshStatus = function () { if (!S) return; renderStatus(); if (S.panelTab === 'stats' || S.panelTab === 'ref') renderPanel(); };
 
   function panelRef() {
     const p = P();

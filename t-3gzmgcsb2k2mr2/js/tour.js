@@ -1023,7 +1023,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         {
           screen: 'map', title: 'ほかの道具',
           look: () => q('.map-tools'),
-          text: 'ほかの道具では、次のことができます。\n・{{brush:陸}} {{wave:海・湖}} {{mountain:起伏}} {{layers:地面}}：なぞって、地形を描きます。\n・{{route:道・川}} {{polygon:領域}} {{text:文字}}：道や国の範囲、地名を描き込みます。\n・{{ruler:距離}}：2つの所の道のりと、旅の日数を測ります。',
+          text: 'ほかの道具では、次のことができます。\n・{{brush:陸}} {{wave:海・湖}} {{mountain:起伏}} {{layers:地面}}：なぞって、地形を描きます。\n・{{eraser:消す}}：山・木・町などの素材を消します。陸を消すときは、{{wave:海・湖}} でなぞります。\n・{{route:道・川}} {{polygon:領域}} {{text:文字}}：道や国の範囲、地名を描き込みます。\n・{{ruler:距離}}：2つの所の道のりと、旅の日数を測ります。',
         },
       ],
     },
@@ -1045,7 +1045,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
             },
           ],
           leave: () => document.querySelectorAll('.popmenu').forEach((m) => m.remove()),
-          done: 'ときどき、バックアップを保存しましょう。ファイルは、この端末の「ダウンロード」に入ります。どこにも送りません。投稿サイト用の文章・Word・電子書籍・印刷も、同じメニューからできます。',
+          done: 'ときどき、バックアップを保存しましょう。ファイルは、この端末の「ダウンロード」に入ります。どこにも送りません。投稿サイト用の文章・新人賞の応募・Word・電子書籍・印刷も、同じメニューからできます。',
         },
         {
           screen: 'write', title: '作品を採点する',

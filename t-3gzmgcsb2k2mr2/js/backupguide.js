@@ -143,6 +143,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       h('h4', null, '気をつけること'), h('ul', { class: 'bk-notes' }, care.map((s) => h('li', null, s))));
   }
 
+  // ほかの画面（「新人賞に応募する」など）でも使う：保存したファイルが入る所と、見つけ方
+  G.placeNow = () => place(env().d);
+  G.ways = () => ways(env());
+
   /** 説明の画面を開く（作品の一覧のお知らせの「くわしく」など） */
   G.open = function () {
     const { h, modal } = UI();

@@ -83,19 +83,52 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       .replace(/"/g, '&quot;');
   }
 
+  /** 半角の英数字と記号を、全角にする（引用符は、そのまま） */
+  const toWide = (s) => s.replace(/[!#-&(-~]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0));
+  // 英文・メールアドレス・URL は、間の記号もいっしょに、ひと続きで見る
+  const RE_ASCII = /[0-9A-Za-z]+(?:[ ',.:;&/@_+=?#%~-]+[0-9A-Za-z]+)*[.,:;]?|[!?]{2}|[!-~]/g;
+  const RE_ASCII_WIDE = /[0-9A-Za-z]+(?:[ ',.:;&/@_+=?#%~-]+[0-9A-Za-z]+)*[.,:;]?|[!！?？]{2}|[!-~]/g;
+  /**
+   * 縦書きでの、半角の英数字と記号の置き方。字の数は変えない（W3C「日本語組版処理の要件」2.3.2・3.2.5、JIS X 4051 4.8）
+   *   1字（3・A）、大文字の略語（GDP）、3桁からの数字 … 全角にして、1字ずつまっすぐ（text）
+   *   2字（12・AI・Lv）と !? … 横に並べて、1字分の所に入れる（tcy＝縦中横）。Lv10 は「Lv」と「10」
+   *   英単語や英文（Hello, world.・Wi-Fi） … 半角のまま、横に寝かせる（side）
+   *   そのほかの半角の記号 … 全角にする（text）
+   * wide … 全角の「！？」も、縦中横にする　戻り値：[{ s, type: 'text' | 'tcy' | 'side' }]
+   */
+  function uprightRuns(s, wide) {
+    const out = [];
+    const add = (t, type) => {
+      const p = out[out.length - 1];
+      if (p && p.type === 'text' && type === 'text') p.s += t;
+      else if (t) out.push({ s: t, type });
+    };
+    s = String(s == null ? '' : s);
+    const re = wide ? RE_ASCII_WIDE : RE_ASCII;
+    let last = 0;
+    for (const m of s.matchAll(re)) {
+      if (m.index > last) add(s.slice(last, m.index), 'text');
+      last = m.index + m[0].length;
+      const t = m[0];
+      if (/^[!！?？]{2}$/.test(t)) { add(t.replace(/！/g, '!').replace(/？/g, '?'), 'tcy'); continue; }
+      if (!/^[0-9A-Za-z]/.test(t)) { add(toWide(t), 'text'); continue; }
+      if (/[A-Za-z]{3,}/.test(t.replace(/[A-Z]{3,}(?![a-z])/g, '-')) || (/[a-z]/.test(t) && /[0-9A-Za-z][ '-]+[0-9A-Za-z]/.test(t))) { add(t, 'side'); continue; }
+      const parts = /^[0-9A-Za-z]{2}$/.test(t) ? [t] : t.match(/[0-9]+|[A-Za-z]+|[^0-9A-Za-z]+/g);
+      parts.forEach((x) => { if (/^[0-9A-Za-z]{2}$/.test(x)) add(x, 'tcy'); else add(toWide(x), 'text'); });
+    }
+    if (last < s.length) add(s.slice(last), 'text');
+    return out;
+  }
+
   /** プレビュー用：ルビ・傍点・縦中横を HTML に変換（1 段落分） */
   function rubyToHtml(text, opts) {
     const vertical = !opts || opts.vertical !== false;
-    let s = tokenizeRuby(text).map((t) => {
-      if (t.type === 'text') return escapeHtml(t.text);
-      if (t.type === 'em') return '<em class="boten">' + escapeHtml(t.text) + '</em>';
-      return '<ruby>' + escapeHtml(t.base) + '<rt>' + escapeHtml(t.reading) + '</rt></ruby>';
+    const plain = (s) => (vertical ? uprightRuns(s, true).map((r) => (r.type === 'tcy' ? '<span class="tcy">' + escapeHtml(r.s) + '</span>' : escapeHtml(r.s))).join('') : escapeHtml(s));
+    return tokenizeRuby(text).map((t) => {
+      if (t.type === 'text') return plain(t.text);
+      if (t.type === 'em') return '<em class="boten">' + plain(t.text) + '</em>';
+      return '<ruby>' + plain(t.base) + '<rt>' + escapeHtml(t.reading) + '</rt></ruby>';
     }).join('');
-    if (vertical) {
-      s = s.replace(/(^|[^0-9A-Za-z])([0-9]{2})(?![0-9A-Za-z])/g, '$1<span class="tcy">$2</span>');
-      s = s.replace(/[!！][?？]|[?？][!！]|!!|！！|\?\?|？？/g, (m) => '<span class="tcy">' + m.replace(/！/g, '!').replace(/？/g, '?') + '</span>');
-    }
-    return s;
   }
 
   /** 段落（改行区切り） */
@@ -367,6 +400,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     KANJI,
     tokenizeRuby,
     takesBoten,
+    uprightRuns,
     maskRuby,
     stripRuby,
     rubyToHtml,

@@ -574,6 +574,20 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     p.goal.total = Number.isFinite(+p.goal.total) && p.goal.total !== null && p.goal.total !== '' ? Math.max(0, +p.goal.total) : 100000;
     // 締め切り（YYYY-MM-DD）
     if (!(typeof p.goal.deadline === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.goal.deadline))) delete p.goal.deadline;
+    // 新人賞に合わせて直したあらすじと、AI を使ったときの説明（js/views/prize-dialog.js）。鍵は「賞の名前」か「賞の名前/話の id」
+    if (p.prizes != null) {
+      const from = obj(p.prizes);
+      const to = {};
+      Object.keys(from).slice(0, 300).forEach((k) => {
+        if (!/^[a-z][a-z0-9-]{0,29}(\/[A-Za-z0-9_-]{1,80})?$/.test(k)) return;
+        const v = obj(from[k]);
+        const one = {};
+        if (str(v.syn).trim()) one.syn = str(v.syn).slice(0, 20000);
+        if (str(v.ai).trim()) one.ai = str(v.ai).slice(0, 4000);
+        if (one.syn || one.ai) to[k] = one;
+      });
+      if (Object.keys(to).length) p.prizes = to; else delete p.prizes;
+    }
     return p;
   }
 

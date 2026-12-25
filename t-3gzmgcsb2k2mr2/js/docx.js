@@ -1,7 +1,7 @@
 if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — Word（.docx）の書き出し
  * 新人賞の応募書式（A4・縦書き・40字×34行 など）に合わせた文書を作る。
- * ルビ（Word のルビ）・傍点（圏点）・縦中横（!? や2桁の数字）、扉（題と名前）、話ごとの改ページ。
+ * ルビ（Word のルビ）・傍点（圏点）・縦中横（!? や2桁の数字。Text.uprightRuns）、扉（題と名前）、話ごとの改ページ。
  * ZIP は EPUB と同じ自前のもの（無圧縮）を使う。ブラウザでも Node でも動く純粋関数のみ。
  */
 (function (NS) {
@@ -20,24 +20,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     });
   }
 
-  /** 縦書きのとき、2桁の半角数字と !? などを縦中横のかたまりに分ける */
+  /** 縦書きのとき、2桁の半角数字と !? などを縦中横のかたまりに分ける（1字の数字や略語は、まっすぐ置くために全角になる） */
   function tcySplit(s, vertical) {
     if (!vertical) return [{ s, tcy: false }];
-    const out = [];
-    const re = /(^|[^0-9A-Za-z])([0-9]{2})(?![0-9A-Za-z])|[!！][?？]|[?？][!！]|!!|！！|\?\?|？？/g;
-    let last = 0;
-    let m;
-    while ((m = re.exec(s))) {
-      let start = m.index;
-      let body = m[0];
-      if (m[2] != null) { start += m[1].length; body = m[2]; }
-      if (start > last) out.push({ s: s.slice(last, start), tcy: false });
-      out.push({ s: body.replace(/！/g, '!').replace(/？/g, '?'), tcy: true });
-      last = start + body.length;
-      re.lastIndex = last;
-    }
-    if (last < s.length) out.push({ s: s.slice(last), tcy: false });
-    return out;
+    return NS.Text.uprightRuns(s, true).map((r) => ({ s: r.s, tcy: r.type === 'tcy' }));
   }
 
   function run(text, rPr) {
@@ -103,21 +89,25 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const lineLen = Math.round(pitch * 20 * o.chars);
     const linePitch = Math.max(Math.round(pt * 20 * 1.15), Math.min(Math.round(stackMax / o.lines), Math.round(pt * 20 * 2.6)));
     const stack = linePitch * o.lines;
-    const mLine = Math.max(567, Math.round(((o.vertical ? ph : pw) - lineLen) / 2));
-    const mStack = Math.max(567, Math.round(((o.vertical ? pw : ph) - stack) / 2));
+    // 余白は、ぴったりより少しだけ（両側で1ポイント）せまくする。ぴったりだと、端数の丸めで、最後の1字や1行が入らないソフトがある
+    const mLine = Math.max(567, Math.floor(((o.vertical ? ph : pw) - lineLen) / 2) - 10);
+    const mStack = Math.max(567, Math.floor(((o.vertical ? pw : ph) - stack) / 2) - 10);
     return {
       pw, ph, land, pt, sizeHalf: Math.round(pt * 2), linePitch,
-      charSpace: Math.round((pitch - pt) * 4096),
+      charSpace: Math.floor((pitch - pt) * 4096),
       top: o.vertical ? mLine : mStack, bottom: o.vertical ? mLine : mStack,
       left: o.vertical ? mStack : mLine, right: o.vertical ? mStack : mLine,
     };
   }
 
-  function sectPr(L, o) {
+  /** 用紙の決まり。part … { front: 本文の前のページ（番号を付けない）, start: ここから番号を1にする } */
+  function sectPr(L, o, part) {
+    const x = part || {};
     return '<w:sectPr>' +
-      (o.pageNumbers ? '<w:footerReference w:type="default" r:id="rIdFooter"/>' : '') +
+      (o.pageNumbers && !x.front ? '<w:footerReference w:type="default" r:id="rIdFooter"/>' : '') +
       `<w:pgSz w:w="${L.pw}" w:h="${L.ph}"${L.land ? ' w:orient="landscape"' : ''}/>` +
       `<w:pgMar w:top="${L.top}" w:right="${L.right}" w:bottom="${L.bottom}" w:left="${L.left}" w:header="567" w:footer="567" w:gutter="0"/>` +
+      (x.start ? '<w:pgNumType w:start="1"/>' : '') +
       (o.vertical ? '<w:textDirection w:val="tbRl"/>' : '') +
       `<w:docGrid w:type="linesAndChars" w:linePitch="${L.linePitch}" w:charSpace="${L.charSpace}"/>` +
       '</w:sectPr>';
@@ -130,7 +120,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
       '<w:docDefaults><w:rPrDefault><w:rPr>' + font + `<w:kern w:val="2"/><w:sz w:val="${L.sizeHalf}"/><w:szCs w:val="${L.sizeHalf}"/><w:lang w:val="en-US" w:eastAsia="ja-JP" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>` +
       '<w:pPrDefault><w:pPr><w:widowControl w:val="0"/><w:snapToGrid w:val="1"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:pPrDefault></w:docDefaults>' +
-      '<w:style w:type="paragraph" w:default="1" w:styleId="a"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
+      // 字の大きさは「標準」のスタイルにも書く（LibreOffice は、ここに書かないと、1行の字数を12ポイントの字として数えてしまう）
+      `<w:style w:type="paragraph" w:default="1" w:styleId="a"><w:name w:val="Normal"/><w:qFormat/><w:rPr><w:sz w:val="${L.sizeHalf}"/><w:szCs w:val="${L.sizeHalf}"/></w:rPr></w:style>` +
       '<w:style w:type="paragraph" w:styleId="1"><w:name w:val="heading 1"/><w:basedOn w:val="a"/><w:next w:val="a"/><w:qFormat/><w:pPr><w:keepNext/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>' +
       '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="a"/><w:next w:val="a"/><w:qFormat/><w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="' + Math.round(L.sizeHalf * 1.6) + '"/></w:rPr></w:style>' +
       '<w:style w:type="paragraph" w:styleId="Footer"><w:name w:val="footer"/><w:basedOn w:val="a"/><w:pPr><w:jc w:val="center"/></w:pPr></w:style>' +
@@ -140,7 +131,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /**
    * 作品を Word 文書にする。
    * opts: { title, author, chapters（既定は全話）, vertical（既定 true）, paper（'A4'|'B5'）, chars（1行の字数）, lines（1枚の行数）,
-   *         ruby（'word'＝Word のルビ｜'paren'＝（）書き｜'none'＝外す）, font（'mincho'｜'gothic'）, titlePage（扉を付ける）, chapterBreak（話ごとに改ページ）, pageNumbers, date }
+   *         ruby（'word'＝Word のルビ｜'paren'＝（）書き｜'none'＝外す）, font（'mincho'｜'gothic'）, titlePage（扉を付ける）, chapterBreak（話ごとに改ページ）, pageNumbers, date,
+   *         front（本文の前のページ。[[行…]…]。題・名前・あらすじなど。扉の代わりに使う）, frontNumbers（前のページから番号を付ける。付けないときは、本文の1ページ目が1になる）,
+   *         lead（扉を付けず、本文の頭に題と名前を書く。原稿用紙と同じ書き方） }
    * 戻り値：{ data: Uint8Array, files: [名前…], layout }
    */
   function build(project, opts) {
@@ -165,7 +158,19 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const body = [];
     const para = (inner, pPr) => '<w:p>' + (pPr ? '<w:pPr>' + pPr + '</w:pPr>' : '') + inner + '</w:p>';
     const pageBreak = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
-    if (o.titlePage) {
+    const front = (Array.isArray(opts.front) ? opts.front : []).map((ls) => (ls.length ? ls : ['']));
+    const apart = front.length > 0 && !opts.frontNumbers; // 前のページだけ、番号のない用紙にする（Word の「セクション」を分ける）
+    if (front.length) {
+      front.forEach((ls, i) => ls.forEach((ln, k) => {
+        const end = apart && i === front.length - 1 && k === ls.length - 1;
+        body.push(para(ln.trim() ? lineRuns(ln, o) : '', (i > 0 && k === 0 ? '<w:pageBreakBefore/>' : '') + (end ? sectPr(L, o, { front: true }) : '')));
+      }));
+      if (!apart && chapters.length) body.push(pageBreak);
+    } else if (opts.lead) {
+      body.push(para(lineRuns('　　　' + title, o)));
+      if (author) body.push(para(run(author + '　'), '<w:jc w:val="right"/>'));
+      body.push(para(''));
+    } else if (o.titlePage) {
       body.push(para('', ''), para('', ''));
       body.push(para(lineRuns(title, o), '<w:pStyle w:val="Title"/>'));
       body.push(para('', ''));
@@ -180,7 +185,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       });
     });
     const NSW = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
-    const doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document ' + NSW + '><w:body>' + body.join('') + sectPr(L, o) + '</w:body></w:document>';
+    const doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document ' + NSW + '><w:body>' + body.join('') + sectPr(L, o, { start: apart }) + '</w:body></w:document>';
     const footer = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:ftr ' + NSW + '><w:p><w:pPr><w:pStyle w:val="Footer"/><w:jc w:val="center"/></w:pPr>' +
       '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>';
     const settings = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +

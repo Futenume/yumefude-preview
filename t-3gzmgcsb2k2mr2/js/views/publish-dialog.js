@@ -4,7 +4,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 (function (NS) {
   'use strict';
   const UI = NS.UI;
-  const { h, btn, clear, toast } = UI;
+  const { h, icon, btn, clear, toast } = UI;
   const PB = NS.Publish;
 
   const PREF = Object.assign({ format: 'narou', indent: 'keep', blankLines: false, fullwidthMarks: true, includeTitle: false }, UI.lsGet('tsuzuri.publishPref', {}));
@@ -24,7 +24,68 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     }
   }
 
-  /** 投稿サイト用に書き出す窓を開く。opts: { chapterId } */
+  /**
+   * 押したその場でコピーする。新しいタブが開くと、この画面はもう手前にいないので、
+   * あとから終わるコピー（navigator.clipboard）は「画面が手前にない」と断られることがある
+   */
+  function copyNow(ta) {
+    const from = document.activeElement;
+    const box = ta.closest('.modal-body');
+    const top = box ? box.scrollTop : 0;
+    let ok = false;
+    try {
+      ta.focus({ preventScroll: true });
+      ta.select();
+      ok = document.execCommand('copy');
+      ta.setSelectionRange(0, 0); // 選んだ跡は残さない
+    } catch (e) { ok = false; }
+    if (from && from.focus) from.focus({ preventScroll: true });
+    if (box) box.scrollTop = top;
+    return ok;
+  }
+
+  /**
+   * 投稿サイトへ移るボタン「コピーして、〇〇を開く」：文章をコピーして、そのサイトの作者の画面を新しいタブで開く。
+   * リンクにしておく：押した人が開いたことになるので、ポップアップとして止められない。長押しで開き方も選べる。
+   * 新しいタブで開くことは、絵と読み上げの言葉で、押す前に知らせる（W3C の技法 G201。「感想を送る」と同じ）。
+   */
+  function siteLink(site, out) {
+    const say = `コピーしました。${site.short}の本文の欄に、貼り付けてください`;
+    return h('a', {
+      class: 'btn btn-primary publish-go', href: site.url, target: '_blank', rel: 'noopener noreferrer',
+      onclick: (e) => {
+        const stop = (msg) => { e.preventDefault(); toast(msg, 'error'); };
+        if (!out.value.trim()) { stop('この話には、まだ本文がありません'); return; }
+        if (navigator.onLine === false) { stop(`インターネットにつながっていないので、${site.short}を開けません。つながってから、もう一度押してください`); return; }
+        if (copyNow(out)) { toast(say); return; }
+        // その場でコピーできない端末：先にコピーを終えてから開く。コピーできなければ、開かない（貼り付ける物がないまま移らないように）
+        e.preventDefault();
+        copyText(out.value, out).then((ok) => {
+          toast(ok ? say : 'コピーできませんでした。本文を選んでコピーしてください', ok ? undefined : 'error');
+          if (ok) window.open(site.url, '_blank', 'noopener,noreferrer');
+        });
+      },
+    }, h('span', { class: 'publish-go-say' }, h('span', null, 'コピーして、'), h('span', null, `${site.short}を開く`)), icon('external', 14), h('span', { class: 'visually-hidden' }, '（新しいタブで開きます）'));
+  }
+
+  /** 移る前に読む説明：どこが開くか・何をするか（くわしい所はたたんでおく） */
+  function siteGuide(site, name) {
+    return [
+      h('p', null, h('b', null, `「コピーして、${site.short}を開く」`), `を押すと、文章をコピーして、${site.page}を開きます。開いたら、本文の欄に貼り付けて、投稿します。`),
+      h('details', null,
+        h('summary', null, '開いたあと、どこを押す？'),
+        h('ul', null,
+          site.how.map(([when, what]) => h('li', null, h('b', null, when + '：'), what)),
+          h('li', null, h('b', null, 'ログインの画面が出たとき：'), 'ログインしてから、夢筆に戻って、もう一度ボタンを押す')),
+        h('a', { href: site.help, target: '_blank', rel: 'noopener noreferrer' }, `${name}の、公式の説明`, icon('external', 13), h('span', { class: 'visually-hidden' }, '（新しいタブで開きます）'))),
+    ];
+  }
+
+  /**
+   * 投稿サイト用に書き出す窓を開く。
+   * opts: { chapterId（'*' なら全話）, format（この窓でだけ、はじめに選んでおく書き出し先）,
+   *         guest（書き出し先の並びにないサイト。形は format と同じ。{ name, short, after はりつけたあとにすること, each, max }。「新人賞に応募する」から使う） }
+   */
   function open(opts) {
     opts = opts || {};
     const p = NS.App.project;
@@ -34,29 +95,48 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const text = NS.Views.write.getText();
       if (cur && text !== cur.body) { cur.body = text; NS.App.touch(); }
     }
-    let target = opts.chapterId && p.chapters.some((c) => c.id === opts.chapterId) ? opts.chapterId : (p.chapters[0] && p.chapters[0].id);
+    let target = opts.chapterId === '*' || p.chapters.some((c) => c.id === opts.chapterId) ? opts.chapterId : (p.chapters[0] && p.chapters[0].id);
+    let format = PB.FORMATS[opts.format] ? opts.format : PB.FORMATS[PREF.format] ? PREF.format : 'narou';
+    const guest = opts.guest || null;
 
     const body = h('div', { class: 'publish' });
     const out = h('textarea', { class: 'input publish-out', readonly: true, rows: 14, 'aria-label': '書き出した本文', spellcheck: false });
     const info = h('div', { class: 'publish-info small' });
     const fmtBox = h('div', { class: 'chips' });
     const note = h('p', { class: 'small muted' });
+    const guide = h('div', { class: 'publish-guide small' });
+    const copyBtn = btn('コピー', { onClick: async () => {
+      const ok = await copyText(out.value, out);
+      toast(ok ? 'コピーしました。投稿サイトの本文欄に貼り付けてください' : 'コピーできませんでした。本文を選んでコピーしてください', ok ? undefined : 'error');
+    } });
+    let go = null;
 
     const chapterSel = h('select', { class: 'input', 'aria-label': '書き出す話', onchange: (e) => { target = e.target.value; update(); } },
       p.chapters.map((c, i) => h('option', { value: c.id, selected: c.id === target }, `${i + 1}. ${c.title || '無題'}`)),
-      h('option', { value: '*' }, '全話'));
+      h('option', { value: '*', selected: target === '*' }, '全話'));
     const indentSel = h('select', { class: 'input', 'aria-label': '段落頭の字下げ', onchange: (e) => { PREF.indent = e.target.value; savePref(); update(); } },
       [['keep', '字下げはそのまま'], ['add', '地の文に字下げを付ける'], ['remove', '字下げを外す']].map(([v, l]) => h('option', { value: v, selected: PREF.indent === v }, l)));
     const check = (key, label) => h('label', { class: 'check small' },
       h('input', { type: 'checkbox', checked: !!PREF[key], onchange: (e) => { PREF[key] = e.target.checked; savePref(); update(); } }), label);
 
     function renderFormats() {
+      if (guest) { clear(guide); guide.append(h('p', null, `「コピー」を押して、${guest.name}の本文の欄にはりつけます。${guest.after || ''}`)); return; }
       clear(fmtBox);
       Object.keys(PB.FORMATS).forEach((k) => fmtBox.appendChild(h('button', {
-        type: 'button', class: 'chip' + (PREF.format === k ? ' active' : ''), 'aria-pressed': PREF.format === k ? 'true' : 'false',
-        onclick: () => { PREF.format = k; savePref(); renderFormats(); update(); },
+        type: 'button', class: 'chip' + (format === k ? ' active' : ''), 'aria-pressed': format === k ? 'true' : 'false',
+        onclick: () => { format = PREF.format = k; savePref(); renderFormats(); update(); },
       }, PB.FORMATS[k].label)));
-      note.textContent = PB.FORMATS[PREF.format].note;
+      const f = PB.FORMATS[format];
+      note.textContent = f.note;
+      // 投稿サイトを選んでいるときは、そこへ移るボタンが主役。サイトでない書き方では、「コピー」が主役
+      clear(guide);
+      guide.hidden = !f.site;
+      if (f.site) guide.append(...siteGuide(f.site, f.label));
+      const next = f.site ? siteLink(f.site, out) : null;
+      if (go) go.remove();
+      if (next) copyBtn.after(next);
+      go = next;
+      copyBtn.classList.toggle('btn-primary', !f.site);
     }
 
     function chaptersFor() {
@@ -64,12 +144,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     }
 
     function update() {
-      const res = PB.convertChapters(chaptersFor(), PREF.format, PREF);
+      const res = PB.convertChapters(chaptersFor(), format, PREF);
       out.value = res.text;
       clear(info);
       const st = res.stats;
-      info.appendChild(h('span', null, `${PB.visibleLength(res.text, PREF.format).toLocaleString('ja-JP')}字（記号・空白を除く）`));
-      if (st.emphasis && (PREF.format === 'narou' || PREF.format === 'alphapolis')) info.appendChild(h('span', { class: 'muted' }, `傍点 ${st.emphasis}か所を1字ずつルビの「・」に変換（句読点・括弧には打ちません）`));
+      info.appendChild(h('span', null, `${PB.visibleLength(res.text, format).toLocaleString('ja-JP')}字（記号・空白を除く）`));
+      PB.siteNotes(res.text, format, target === '*' ? p.chapters.length : 1, guest).forEach((x) => info.appendChild(h('span', { class: x.warn ? 'warn' : null }, x.text)));
+      if (st.emphasis && (format === 'narou' || format === 'alphapolis')) info.appendChild(h('span', { class: 'muted' }, `傍点 ${st.emphasis}か所を1字ずつルビの「・」に変換（句読点・括弧には打ちません）`));
       if (st.parenGuard) info.appendChild(h('span', { class: 'muted' }, `「漢字（かな）」${st.parenGuard}か所がルビにならないよう「|」を追加（なろうでは｜が消え、括弧はそのまま出ます）`));
       if (st.escapes) info.appendChild(h('span', { class: 'muted' }, `「《」${st.escapes}か所がルビにならないよう「|《」に`));
       if (st.longRuby.length) {
@@ -77,10 +158,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       }
     }
 
+    if (guest) copyBtn.classList.add('btn-primary');
     body.append(
-      h('div', { class: 'small muted' }, '書き出し先'),
-      fmtBox,
-      note,
+      guest ? '' : h('div', { class: 'small muted', tabindex: '-1', 'data-focus': 'top' }, '書き出し先'),
+      guest ? '' : fmtBox,
+      guide,
+      guest ? '' : note,
       h('div', { class: 'publish-opts' },
         UI.field('書き出す話', chapterSel),
         UI.field('段落頭', indentSel)),
@@ -90,26 +173,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         check('fullwidthMarks', '半角の ! ? を全角に')),
       out,
       info);
-    renderFormats();
-    update();
-
     UI.modal({
-      title: '投稿サイト用に書き出す',
+      title: guest ? `${guest.name}用に書き出す` : '投稿サイト用に書き出す',
       body,
       wide: true,
       actions: [
         { label: '.txt で保存', ghost: true, onClick: () => {
           const name = target === '*' ? p.title : p.title + '_' + ((p.chapters.find((c) => c.id === target) || {}).title || '');
-          UI.download(UI.safeFilename(name + '_' + PB.FORMATS[PREF.format].label) + '.txt', out.value);
+          UI.download(UI.safeFilename(name + '_' + (guest ? guest.name : PB.FORMATS[format].label)) + '.txt', out.value);
           return false;
         } },
-        { label: 'コピー', primary: true, onClick: async () => {
-          const ok = await copyText(out.value, out);
-          toast(ok ? 'コピーしました。投稿サイトの本文欄に貼り付けてください' : 'コピーできませんでした。本文を選んでコピーしてください', ok ? undefined : 'error');
-          return false;
-        } },
+        copyBtn,
       ],
     });
+    renderFormats();
+    update();
   }
 
   /** 電子書籍（EPUB）で書き出す */
@@ -151,6 +229,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         } },
       ],
     });
+  }
+
+  /** 「新人賞に応募する」への案内（Word と原稿用紙の画面に置く）。賞ごとの決まりに、自動で合わせられるため */
+  function toPrize() {
+    return h('div', { class: 'to-prize' }, h('p', null, '出す賞が決まっているときは、その賞の形に、まとめて合わせられます。'),
+      btn('新人賞に応募する', { icon: 'trophy', small: true, onClick: (e) => { const m = e.currentTarget.closest('.modal-overlay'); m.querySelector('.modal-header button').click(); NS.PrizeDialog.open(); } }));
   }
 
   /** Word（.docx）で書き出す：新人賞などの応募書式に合わせた文書 */
@@ -214,7 +298,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         h('div', { class: 'grid-3' }, UI.field('ルビ', ruby), UI.field('書体', font), UI.field('書き出す範囲', range)),
         h('div', { class: 'stack-sm' }, tp.el, cb.el, pn.el),
         info,
-        h('p', { class: 'small muted' }, '応募先の決まり（字数・行数・書体・扉の書き方など）は、募集要項で必ず確かめてください。')),
+        h('p', { class: 'small muted' }, '応募先の決まり（字数・行数・書体・扉の書き方など）は、募集要項で必ず確かめてください。'), toPrize()),
       actions: [
         { label: 'キャンセル', ghost: true },
         { label: '書き出す', primary: true, onClick: () => {
@@ -231,5 +315,5 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     });
   }
 
-  NS.PublishDialog = { open, openEpub, openDocx };
+  NS.PublishDialog = { open, openEpub, openDocx, copyText, toPrize };
 })(window.Tsuzuri = window.Tsuzuri || {});

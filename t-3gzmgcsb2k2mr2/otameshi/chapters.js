@@ -66,10 +66,57 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   // ───── 質問する ─────
   const asked = () => q('.modal .ask-card');
   const hinted = () => { const e = q('.modal .ask-item[data-id="ruby"]'); return e && e.closest('.ask-block'); }; // 打っている間に出る候補
+  // ───── 新人賞・投稿サイト ─────
+  const menuItem = (word) => [...document.querySelectorAll('.popmenu-item')].find((b) => b.textContent.includes(word)) || null;
+  const prize = (sel) => q('.modal .prize-one ' + sel);
+  const PEN = '夢野 筆';
+
+  // ───── 地図の消し方 ─────
+  const tool = (id) => q(`.map-tool[data-tool="${id}"]`);
+  // 例の島（seed 5）の、東の岬を、指で塗りつぶすようになぞる点（地図の中の位置）。岬がぜんぶ消える線を、高さを調べて選んだ
+  const CAPE = [[896, 284], [880, 296], [900, 302], [872, 314], [904, 320], [856, 332], [906, 338], [842, 346], [908, 354], [830, 360], [904, 368], [838, 374], [902, 382], [852, 386], [884, 390]];
+  const cape = (pts) => spot(() => { const to = onMap(); const p = (pts || CAPE).map(to); const [xs, ys] = [0, 1].map((d) => p.map((v) => v[d])); const [left, top, right, bottom] = [Math.min(...xs) - 8, Math.min(...ys) - 8, Math.max(...xs) + 8, Math.max(...ys) + 8]; return { left, top, right, bottom, width: right - left, height: bottom - top }; }, true);
+  const dry = ([x, y]) => { const m = NS.Views.map.current(); const E = NS.MapEngine; return E.sampleH(E.decodeHeights(m.height, m.gw * m.gh), m.gw, m.gh, m.cell, x, y) > 0; };
+
   /** 質問を打って、「調べる」を押す */
   const wonder = async (el, a, text) => (await a.type(el, text)) && a.press(q('.modal .ask-submit'));
 
   return [
+    {
+      key: 'prize', name: '新人賞', title: '新人賞：賞の形のファイルを作る', icon: 'trophy', own: 'prize',
+      what: '52の新人賞を、締切の近い順に見られます。賞を選ぶと、その賞の形の Word や PDF を作れます。',
+      open: () => ex.prize(), close: () => ex.seal('novel'),
+      steps: [
+        { say: '作品を開いて、右上の「↓」を押すと、書き出しの一覧が出ます。', at: () => q('#top-actions button[title="書き出し・バックアップ"]'), act: 'tap', then: () => menuItem('新人賞に応募する'), ok: () => !!menuItem('新人賞に応募する') },
+        { say: '「新人賞に応募する」を足しました。押すと、賞が、締切の近い順に並びます。', at: () => menuItem('新人賞に応募する'), act: 'tap', then: () => q('.modal .prize-item'), ok: () => document.querySelectorAll('.modal .prize-item').length > 40 },
+        { say: 'のこりの日数と、いまの長さが合うかが分かります。電撃小説大賞を開いてみます。', at: () => q('.modal .prize-item[data-id="dengeki"]'), act: 'tap', then: () => prize('.prize-step[data-step="1"] h3'), ok: () => !!q('.modal .prize-one[data-id="dengeki"]') },
+        { say: 'はじめに、公式ページで決まりを確かめます。下に、まとめも出ます。', at: () => prize('.prize-links'), ok: () => !!prize('a.prize-official, .prize-official a') || !!prize('.prize-official') },
+        { say: 'ペンネームやあらすじを入れると、この賞の形になります。見本も、すぐに変わります。', at: () => prize('.prize-names .field:last-child'), act: (el, a) => a.type(el.querySelector('input'), PEN), then: () => { const e = prize('.prize-sample'); return e && /夢野/.test(e.textContent) ? e : null; }, wait: 2600, ok: () => /夢野/.test(prize('.prize-sample').textContent) },
+        { say: 'ファイルを保存して、公式ページから、自分で送ります。夢筆からは、送りません。', at: () => prize('.prize-outs'), ok: () => !!prize('[data-make="docx"]') && !!prize('[data-make="pdf"]') },
+      ],
+    },
+    {
+      key: 'sites', name: '投稿サイトを開く', title: '投稿サイト：コピーしてすぐ開く', icon: 'upload', own: 'sites',
+      what: '小説家になろう・カクヨム・アルファポリス・pixiv の、投稿の画面を開くボタンを足しました。',
+      open: () => ex.sites(), close: () => ex.seal('novel'),
+      steps: [
+        { say: '右上の「↓」→「投稿サイト用に書き出す」の画面です。下に、新しいボタンがあります。', at: () => q('.modal .publish-go'), ok: () => /なろうを開く/.test(q('.modal .publish-go').textContent) },
+        { say: 'サイトを選ぶと、ボタンも変わります。「カクヨム」を押してみます。', at: () => [...document.querySelectorAll('.modal .publish .chip, .modal .chips .chip')].find((b) => b.textContent.trim() === 'カクヨム'), act: 'tap', then: () => q('.modal .publish-go'), ok: () => /カクヨムを開く/.test(q('.modal .publish-go').textContent) },
+        { say: '押すと、文章がコピーされて、カクヨムの画面が新しいタブで開きます（いまは押しません）。', at: () => q('.modal .publish-go') },
+        { say: '開いたあとにどこを押すかは、ここで読めます。貼り付けと投稿は、自分で行います。', at: () => q('.modal .publish-guide summary'), act: 'tap', then: () => q('.modal .publish-guide ul'), wait: 3000, ok: () => q('.modal .publish-guide details').open },
+      ],
+    },
+    {
+      key: 'erase', name: '地図の消し方', title: '地図：陸の消し方', icon: 'eraser', own: 'erase',
+      what: '「消す」で消えるのは、山や木などの素材だけです。陸の消し方を、画面に書きました。',
+      open: () => ex.island(), close: () => ex.seal('island'),
+      steps: [
+        { say: '「消す」を選ぶと、消える物と、陸の消し方が出ます。', at: () => tool('erase'), slow: 30000, act: 'tap', then: () => q('.map-hint'), wait: 3200, ok: () => /海・湖/.test(q('.map-hint').textContent) },
+        { say: '陸を消したいときは、「海・湖」を選びます。', at: () => tool('water'), act: 'tap', wait: 1200, ok: () => tool('water').getAttribute('aria-pressed') === 'true' },
+        { say: '陸をなぞると、そこが海になります。東の岬を、なぞってみます。', at: () => (onMap() ? cape() : null), more: 3500, act: (s, a) => a.trace(q('.map-canvas'), fine(CAPE).map(onMap())), wait: 1800, ok: () => CAPE.every((p) => !dry(p)) },
+        { say: '消しすぎても、上の「元に戻す」で戻せます。陸を足すときは、「陸」でなぞります。', at: () => q('.map-toolbar button[title^="元に戻す"], .map-bar button[title^="元に戻す"]') || [...document.querySelectorAll('#view button')].find((b) => /^元に戻す/.test(b.title)), act: 'tap', wait: 1600, ok: () => dry([872, 346]) },
+      ],
+    },
     {
       key: 'ask', name: '質問する', title: '質問する：聞くと答えが出る', icon: 'ask', own: 'ask',
       what: '「どうやって使うの？」「こんな機能はある？」に、その場で答えます。無料です。',

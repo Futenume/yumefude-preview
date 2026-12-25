@@ -155,8 +155,10 @@ async function buttons(browser, base) {
 async function keep(browser, base) {
   console.log('例が、見るたびにはじめの形に戻る・自分で書いたものは残る');
   const t = await open(browser, base, TALL); const { page } = t;
+  // 案内を終わらせ、開いたままの窓を上から閉じて、一覧に戻る
+  const shut = () => page.evaluate(async () => { OTAMESHI_SHOW.stop(); for (let i = 0; i < 6; i++) { const x = [...document.querySelectorAll('.modal-header button[title="閉じる"]')].pop(); if (!x) break; x.click(); await new Promise((r) => setTimeout(r, 120)); } Tsuzuri.App.navigate('home'); });
   const run = async (key, half) => {
-    await page.evaluate(() => { OTAMESHI_SHOW.stop(); Tsuzuri.App.navigate('home'); }); await t.press(`.show-list li[data-show=${key}] .show-go`);
+    await shut(); await t.press(`.show-list li[data-show=${key}] .show-go`);
     if (half) { await t.step(half); await t.press('.show-stop'); await page.waitForTimeout(400); return null; }
     await t.until((k) => { const s = OTAMESHI_SHOW.state(); return !s || (s.done && s.key === k); }, key, 90000); const s = await t.state(); return s && s.log.every(Boolean);
   };
@@ -177,6 +179,14 @@ async function keep(browser, base) {
   // 年表も同じ
   assert(await run('months') && await run('months') && await page.evaluate(() => Tsuzuri.App.project.timelineRows.map((r) => (r.cal ? r.cal.kind : '-')).join()) === '-,own', '月日の話は、もう一度見ても、はじめの形（月日なし）から始まる');
   assert(await run('dots') && await run('dots') && await run('sizes') && await run('news'), '年表・大きさ・お知らせの話も、くり返し見られる'); assert((await t.list()).length === 5, '年表の例は1冊ずつ（全部で ' + (await t.list()).length + ' 冊）');
+  // 本文を使う話（新人賞・投稿サイト）と、地図を描きかえる話
+  const only = async (word) => (await t.list()).filter((x) => x.includes(word));
+  assert(await run('prize') && await run('sites') && await run('prize') && await run('sites') && (await only('見習い騎士')).length === 1, '新人賞・投稿サイトの話は、同じ1冊を使う（名前を入れても、次は、はじめの形）');
+  await run('sites'); await shut(); await page.evaluate(() => Tsuzuri.App.navigate('write')); await page.waitForSelector('.editor-input');
+  await page.evaluate(async () => { const e = document.querySelector('.editor-input'); e.setRangeText('\n自分で足した行。', e.value.length, e.value.length, 'end'); e.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 1200)); await Tsuzuri.App.saveNow(); });
+  const words = () => page.evaluate(async () => { const all = await Tsuzuri.Store.listProjects(); const out = []; for (const x of all) { const p = await Tsuzuri.Store.loadProject(x.id); if (/自分で足した行/.test(p.chapters.map((c) => c.body).join())) out.push(p.title); } return out; });
+  assert(await run('prize') && (await words()).length === 1 && (await only('見習い騎士')).length === 2, '練習帳の本文に自分で書き足したものは、そのまま残る（新しい例は、もう1冊に）');
+  assert(await run('erase') && await run('erase') && (await only('島の地図')).length === 1, '地図の消し方の話も、くり返し見られる（元の島に戻って始まる）');
   assert(!t.errs.length, 'エラーなし ' + t.errs.join(' / ')); await t.ctx.close();
 }
 

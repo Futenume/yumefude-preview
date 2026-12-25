@@ -208,7 +208,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   /**
    * 締め切りまでのペース。goal：{ total, deadline: 'YYYY-MM-DD' }、written：今の字数、log：日ごとの記録（なくてもよい）
-   * 戻り値：{ daysLeft, remaining, perDay, recent（最近7日の1日平均）, etaDays, late, done } か null（締め切りなし）
+   * 戻り値：{ daysLeft, remaining, perDay, recent（最近7日の1日平均）, etaDays, late, done, free（作品の目標の字数がない：残りの日数だけを出す） } か null（締め切りなし）
    */
   App.pace = function (goal, written, log) {
     if (!goal || !/^\d{4}-\d{2}-\d{2}$/.test(goal.deadline || '')) return null;
@@ -222,8 +222,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       Object.keys(log).forEach((k) => { if (/^\d{4}-\d{2}-\d{2}$/.test(k) && t - day(k) < 7 && t - day(k) >= 0) sum += Math.max(0, (log[k].last || 0) - (log[k].start || 0)); });
       recent = Math.round(sum / 7);
     }
+    const free = !(goal.total > 0);
     return {
-      deadline: goal.deadline, daysLeft, remaining, done: remaining <= 0, late: daysLeft <= 0 && remaining > 0,
+      deadline: goal.deadline, daysLeft, remaining, free, done: !free && remaining <= 0, late: daysLeft <= 0 && (free || remaining > 0),
       perDay: daysLeft > 0 ? Math.ceil(remaining / daysLeft) : remaining,
       recent, etaDays: recent ? Math.ceil(remaining / recent) : null,
     };
@@ -234,6 +235,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const [, mm, dd] = pc.deadline.split('-').map(Number);
     const when = `${mm}月${dd}日`;
     if (pc.done) return `締め切り（${when}）までに、目標の字数に届いています`;
+    if (pc.free) return pc.late ? `締め切り（${when}）を過ぎています` : `締め切り（${when}）まであと${pc.daysLeft}日。「作品の目標（字）」を入れると、1日に何字書けば間に合うかも出ます`;
     if (pc.late) return `締め切り（${when}）を過ぎています。残り${UI.fmtNum(pc.remaining)}字`;
     let t = `締め切り（${when}）まであと${pc.daysLeft}日。残り${UI.fmtNum(pc.remaining)}字は、1日${UI.fmtNum(pc.perDay)}字で間に合います`;
     if (pc.recent != null) {
@@ -392,6 +394,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         { label: '表示中の話をテキストで書き出す', icon: 'file', onClick: () => App.exportChapterTxt() },
         { label: '全話をテキストで書き出す', icon: 'book', onClick: () => App.exportAllTxt() },
         { label: '投稿サイト用に書き出す（なろう・カクヨム・アルファポリス・pixiv）', icon: 'upload', onClick: () => NS.PublishDialog.open({ chapterId: (App.currentChapter() || {}).id }) },
+        { label: '新人賞に応募する（公募の一覧・応募の形）', icon: 'trophy', onClick: () => NS.PrizeDialog.open() },
         { label: '電子書籍（EPUB）で書き出す', icon: 'book2', onClick: () => NS.PublishDialog.openEpub({ chapterId: (App.currentChapter() || {}).id }) },
         { label: 'Word（.docx）で書き出す（応募書式）', icon: 'file', onClick: () => NS.PublishDialog.openDocx({ chapterId: (App.currentChapter() || {}).id }) },
         { label: '原稿用紙・応募書式で印刷（PDF）', icon: 'printer', onClick: () => NS.Manuscript.open() },
@@ -1056,7 +1059,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           const pc = App.pace({ total: m.goal, deadline: m.deadline }, m.chars);
           if (!pc) return null;
           return h('div', { class: 'project-card-pace' + (pc.late ? ' late' : pc.done ? ' done' : '') },
-            pc.done ? '目標の字数に届きました' : pc.late ? `締め切りを過ぎています（残り${UI.fmtNum(pc.remaining)}字）` : `締め切りまであと${pc.daysLeft}日・1日${UI.fmtNum(pc.perDay)}字`,
+            pc.done ? '目標の字数に届きました' : pc.free ? (pc.late ? '締め切りを過ぎています' : `締め切りまであと${pc.daysLeft}日`)
+              : pc.late ? `締め切りを過ぎています（残り${UI.fmtNum(pc.remaining)}字）` : `締め切りまであと${pc.daysLeft}日・1日${UI.fmtNum(pc.perDay)}字`,
             m.goal ? h('span', { class: 'meter' }, h('span', { style: { width: Math.min(100, Math.round((m.chars || 0) / m.goal * 100)) + '%' } })) : null);
         })());
         listEl.appendChild(card);

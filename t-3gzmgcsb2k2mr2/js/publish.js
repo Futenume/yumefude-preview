@@ -12,6 +12,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
  *   カクヨム：親文字20字・ルビ50字まで。｜《 で「《」を出す。《《 》》が傍点。
  *   アルファポリス：ルビ設定ボタンが入れる #親文字__ルビ__#（縦棒は省けない）。傍点設定ボタンは #字__・__#。
  *   pixiv：2026年4月2日から傍点 [[emphasismark:文字 > ﹅]]（太字 [b:] ・斜体 [i:] も）が使える。
+ * 投稿する画面（site。本人の要望 2026-12-25：「ここからそれぞれのWebサイトに、応募と同じよう飛ばす機能って作れます？」）
+ *   short … ボタンに書く呼び名　url … 開くアドレス　page … 開く画面　how … 開いたあとに押す所（[どんなとき, 押す所]）
+ *   each … 1話ずつ投稿するサイト　max … 1話の字数の上限（公式の説明に書いてあるものだけ）　emoji … 絵文字を保存できないことがある
+ *   help … 公式の説明
+ *   ほかのサイトの欄に、夢筆から書き込むことはできない。貼り付けるのも投稿するのも、使う人がそのサイトで行う。
+ *   根拠は README「投稿サイト用の書き出し」。アドレスには、作品の名前などを何も足さない。
  * ブラウザでも Node でも動く純粋関数のみ（記法の分解は textstats.js の Text.tokenizeRuby を使う）。
  */
 (function (NS) {
@@ -20,10 +26,22 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const T = () => NS.Text;
 
   const FORMATS = {
-    narou: { label: '小説家になろう', note: 'ルビは |漢字《かんじ》、傍点はルビの「・」で代用します。「漢字（かな）」などが勝手にルビになるのを |（ で防ぎます。親文字は10字、読みは20字（かな以外を含むと10字）までです。' },
-    kakuyomu: { label: 'カクヨム', note: 'ルビ |漢字《かんじ》 と傍点 《《傍点》》 をそのまま使えます（親文字20字・ルビ50字まで）。「《」そのものは |《 にします。' },
-    alphapolis: { label: 'アルファポリス', note: 'ルビは #漢字__かんじ__#（ルビ設定ボタンと同じ形）、傍点は1字ずつ #字__・__# にします。' },
-    pixiv: { label: 'pixiv', note: 'ルビは [[rb:漢字 > かんじ]]、傍点は [[emphasismark:傍点 > ﹅]]、話の題は [chapter:題]、話の区切りは [newpage] にします。' },
+    narou: { label: '小説家になろう', note: 'ルビは |漢字《かんじ》、傍点はルビの「・」で代用します。「漢字（かな）」などが勝手にルビになるのを |（ で防ぎます。親文字は10字、読みは20字（かな以外を含むと10字）までです。',
+      site: { short: 'なろう', url: 'https://syosetu.com/usernovel/list/', page: '小説家になろうの「作品の作成・編集」', each: true, max: 70000, emoji: true,
+        how: [['はじめての作品', '「新しい作品を作成」→「保存して本文を書く」'], ['続きの話', '作品を選んで、「新しいエピソードを追加」']],
+        help: 'https://syosetu.com/helpcenter/helppage/helppageid/31' } },
+    kakuyomu: { label: 'カクヨム', note: 'ルビ |漢字《かんじ》 と傍点 《《傍点》》 をそのまま使えます（親文字20字・ルビ50字まで）。「《」そのものは |《 にします。',
+      site: { short: 'カクヨム', url: 'https://kakuyomu.jp/my', page: 'カクヨムの「ワークスペース」', each: true,
+        how: [['はじめての作品', '「新しい小説を作成」→「新しいエピソードを書く」'], ['続きの話', '小説を選んで、「次のエピソードを執筆」']],
+        help: 'https://kakuyomu.jp/help/entry/works_new' } },
+    alphapolis: { label: 'アルファポリス', note: 'ルビは #漢字__かんじ__#（ルビ設定ボタンと同じ形）、傍点は1字ずつ #字__・__# にします。',
+      site: { short: 'アルファポリス', url: 'https://www.alphapolis.co.jp/mypage/content', page: 'アルファポリスの「マイページ」', each: true, max: 100000,
+        how: [['はじめての作品', '「小説・漫画の投稿」→「小説を投稿する」→「新しい話を追加する」'], ['続きの話', '作品を選んで、「新しい話を追加する」']],
+        help: 'https://www.alphapolis.co.jp/novel/guide' } },
+    pixiv: { label: 'pixiv', note: 'ルビは [[rb:漢字 > かんじ]]、傍点は [[emphasismark:傍点 > ﹅]]、話の題は [chapter:題]、話の区切りは [newpage] にします。',
+      site: { short: 'pixiv', url: 'https://www.pixiv.net/novel/upload.php', page: 'pixiv の、小説を投稿する画面',
+        how: [['本文', '開いた画面の、本文の欄に貼り付ける'], ['続きもの', '投稿の形で「シリーズ」を選ぶ']],
+        help: 'https://www.pixiv.help/hc/ja/articles/235584228' } },
     paren: { label: 'ルビを（）書き', note: '漢字（かんじ）の形にします。傍点の記号は外します。メールや、ルビが使えない場所向け。' },
     plain: { label: 'ルビなし', note: 'ルビと傍点の記号を外した本文だけにします。' },
   };
@@ -163,5 +181,23 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return Array.from(s.replace(/[\s　]/g, '')).length;
   }
 
-  NS.Publish = { FORMATS, tokenize, convert, convertChapters, visibleLength, narouRubyOk };
+  /**
+   * 投稿する前に知らせておくこと：[{ text, warn（直さないと、つまずくこと） }]
+   * n … 書き出した話の数。字数は、サイトの数え方が分からないので、記号と空白も入れて数える（多めに出る）
+   */
+  function siteNotes(text, format, n, other) {
+    const f = FORMATS[format];
+    const site = other || (f && f.site);
+    if (!site) return [];
+    const out = [];
+    const s = String(text || '');
+    const len = Array.from(s.replace(/\n/g, '')).length;
+    if (site.each && n > 1) out.push({ text: '全話をまとめてコピーします。1話ずつ投稿するときは、「書き出す話」で選んでください' });
+    if (site.max && len > site.max) out.push({ warn: true, text: `${site.short}は、1話 ${site.max.toLocaleString('ja-JP')}字までです（いまは、記号と空白も入れて ${len.toLocaleString('ja-JP')}字）` });
+    const emoji = site.emoji ? (s.match(/[\u{1F000}-\u{1FAFF}]/gu) || []).length : 0;
+    if (emoji) out.push({ warn: true, text: `絵文字が ${emoji}つあります。${site.short}では、保存できないことがあります` });
+    return out;
+  }
+
+  NS.Publish = { FORMATS, tokenize, convert, convertChapters, visibleLength, narouRubyOk, siteNotes };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

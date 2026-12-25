@@ -4281,15 +4281,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
   function doPrintBook(sel) {
     const root = bookRoot(P(), sel);
-    document.body.appendChild(root);
-    document.body.classList.add('printing-lore');
-    const done = () => {
-      document.body.classList.remove('printing-lore');
-      root.remove();
-      window.removeEventListener('afterprint', done);
-    };
-    window.addEventListener('afterprint', done);
-    setTimeout(() => { window.print(); setTimeout(() => { if (document.body.classList.contains('printing-lore')) done(); }, 1000); }, 60);
+    UI.printRoot(root, ['printing-lore'], { font: '16px "Noto Serif JP"' });
   }
 
   NS.Lore = { TYPE_LABEL, TYPE_ICON, SCHEMA, newEntry, summaryList, printBook, bookRoot };

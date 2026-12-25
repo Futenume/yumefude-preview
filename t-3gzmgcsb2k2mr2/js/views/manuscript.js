@@ -45,37 +45,77 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
   function clampInt(v, a, b) { return Math.max(a, Math.min(b, Math.round(+v || a))); }
 
-  function mm(v) { return v.toFixed(2) + 'mm'; }
+  function mm(v) { return v.toFixed(3) + 'mm'; }
 
-  /** 1枚を作る */
-  function renderPage(lines, f, g, no, total) {
+  // 続けて並べれば、1字がちょうど1マスになる字（かな・漢字・全角の記号）。長い作品でも軽いように、これは続けて1つの文字列にする。
+  // 「…」「―」や半角の英数字などは、字体によって幅が変わるので、1つずつマスに入れる
+  const FULL = /[\u3000-\u3002\u3005-\u3011\u3014\u3015\u3041-\u3096\u309d\u309e\u30a1-\u30fe\u3400-\u9fff\uf900-\ufaff\uff01-\uff5d]/;
+  function fillLine(el, ln) {
+    const cells = ln.hang ? ln.cells.concat([Object.assign({ hang: true }, ln.hang)]) : ln.cells;
+    let last = cells.length;
+    while (last > 0 && !cells[last - 1].t) last--;
+    let run = '';
+    const flush = () => { if (run) el.appendChild(document.createTextNode(run)); run = ''; };
+    for (let k = 0; k < last; k++) {
+      const c = cells[k];
+      const t = c.t || '　';
+      if (t.length === 1 && !c.boten && !c.hang && FULL.test(t)) { run += t; continue; }
+      flush();
+      const s = document.createElement('span');
+      if (c.side) {
+        // 横に寝かせる英文は、続きをまとめて、字の間が自然になるようにする（2字で1マス分の長さは、そのまま）
+        let word = t; let n = 1;
+        while (k + 1 < last && cells[k + 1].side && !cells[k + 1].hang && !cells[k + 1].boten === !c.boten) { word += cells[++k].t; n++; }
+        s.className = 'gc side' + (c.boten ? ' boten' : '');
+        s.style.inlineSize = `calc(var(--gc) * ${n})`;
+        s.textContent = word;
+        el.appendChild(s);
+        continue;
+      }
+      // ぶら下げが2つ（「。」」など）のときは、半分の大きさで1マスに収める
+      s.className = 'gc' + (c.tcy ? ' tcy' : '') + (c.boten ? ' boten' : '') + (c.hang ? ' hang' : '') + (c.two ? ' two' : '');
+      s.textContent = t;
+      el.appendChild(s);
+    }
+    flush();
+  }
+
+  /** 1枚を作る。label … ページ番号 */
+  function renderPage(lines, f, g, label) {
     const page = h('div', { class: 'genko-page' + (f.grid ? ' genko-grid' : '') });
     const body = h('div', { class: 'genko-body', style: { right: mm(g.right), top: mm(g.top), height: mm(g.bodyH), width: mm(g.bodyW) } });
-    const lineStyle = { inlineSize: mm(g.bodyH), blockSize: mm(g.pitch), paddingLeft: mm((g.pitch - g.cell) / 2), paddingRight: mm((g.pitch - g.cell) / 2) };
-    if (f.grid) lineStyle.backgroundSize = `100% 100%, 100% ${mm(g.cell)}, 100% 100%`;
-    const cellStyle = `inline-size:${mm(g.cell)};block-size:${mm(g.cell)};font-size:${mm(g.cell * 0.86)};line-height:${mm(g.cell)}`;
+    body.style.setProperty('--gc', mm(g.cell));
+    body.style.setProperty('--gp', mm(g.pitch));
     for (let i = 0; i < f.lines; i++) {
-      if (f.hashira && i === f.lines / 2) body.appendChild(h('div', { class: 'genko-hashira', style: { blockSize: mm(g.pitch) } }));
-      const ln = lines[i];
-      const el = h('div', { class: 'genko-line', style: lineStyle });
-      if (ln) {
-        const cells = ln.hang ? ln.cells.concat([Object.assign({ hang: true }, ln.hang)]) : ln.cells;
-        let last = cells.length;
-        while (last > 0 && !cells[last - 1].t) last--;
-        for (let k = 0; k < last; k++) {
-          const c = cells[k];
-          const s = document.createElement('span');
-          s.className = 'gc' + (c.tcy ? ' tcy' : '') + (c.boten ? ' boten' : '') + (c.hang ? ' hang' : '');
-          // ぶら下げが2つ（「。」」など）のときは、半分の大きさで1マスに収める
-          s.setAttribute('style', c.two ? `inline-size:${mm(g.cell)};block-size:${mm(g.cell)};font-size:${mm(g.cell * 0.5)};line-height:${mm(g.cell)}` : cellStyle);
-          s.textContent = c.t || '　';
-          el.appendChild(s);
-        }
-      }
+      if (f.hashira && i === f.lines / 2) body.appendChild(h('div', { class: 'genko-hashira' }));
+      const el = h('div', { class: 'genko-line' });
+      if (lines[i]) fillLine(el, lines[i]);
       body.appendChild(el);
     }
-    page.append(body, h('div', { class: 'genko-no' }, total > 1 ? `${no} / ${total}` : ''));
+    page.append(body, h('div', { class: 'genko-no' }, label || ''));
     return page;
+  }
+  /** ページ番号（1枚だけのときは付けない） */
+  const label = (no, total) => (total > 1 ? `${no} / ${total}` : '');
+
+  /** ページを並べて印刷する。pages … [{ lines, no }]（lines は js/genko.js の layout の1ページ）　f … { chars, lines, grid, hashira }　name … PDF にするときのファイルの名前 */
+  function print(pages, f, name) {
+    const g = geometry(f);
+    const root = h('div', { class: 'genko-print' });
+    pages.forEach((x) => root.appendChild(renderPage(x.lines, f, g, x.no)));
+    return UI.printRoot(root, ['printing', 'printing-genko'], { css: '@media print { @page { size: A4 landscape; margin: 0; } }', font: '16px "Noto Serif JP"', title: name });
+  }
+  /** はじめの数ページの見本（小さくして横に並べる） */
+  function strip(pages, f) {
+    const g = geometry(f);
+    return h('div', { class: 'genko-strip' }, pages.map((x) => h('div', { class: 'genko-thumb' }, renderPage(x.lines, f, g, x.no))));
+  }
+  /** 見本の大きさを、枠の幅に合わせる（紙の幅は 297mm。1ページがちょうど入り、となりのページのはしが少し見える） */
+  function fit(box) {
+    const s = box && box.querySelector('.genko-strip');
+    if (!s || !box.clientWidth) return;
+    const small = Math.min(0.36, Math.max(0.18, (box.clientWidth - 36) / (297 / 25.4 * 96))).toFixed(4);
+    if (s.style.getPropertyValue('--small') !== small) s.style.setProperty('--small', small);
   }
 
   function chaptersFor(p) {
@@ -88,7 +128,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       chars: f.chars, lines: f.lines, title: PREF.title ? p.title : '', author: PREF.title ? (p.author || '') : '',
       chapterTitles: PREF.chapterTitles, pageBreak: PREF.pageBreak, ruby: PREF.ruby,
     });
-    return { f, r, g: geometry(f) };
+    return { f, r };
   }
 
   function open() {
@@ -110,7 +150,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const ruby = h('select', { class: 'input', 'aria-label': 'ルビ' }, h('option', { value: 'drop', selected: PREF.ruby === 'drop' }, 'ルビは外す（漢字だけ）'), h('option', { value: 'paren', selected: PREF.ruby === 'paren' }, 'ルビは（）で書く'));
     const chk = (key, label) => h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: !!PREF[key], onchange: (e) => { PREF[key] = e.target.checked; savePref(); update(); } }), label);
     const info = h('div', { class: 'small genko-info' });
-    const prevBox = h('div', { class: 'genko-preview' });
+    const prevBox = h('div', { class: 'genko-preview', tabindex: '0', role: 'img', 'aria-label': 'はじめの2枚の見本' });
 
     function update() {
       PREF.format = fmt.value;
@@ -121,14 +161,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       PREF.ruby = ruby.value;
       savePref();
       custom.hidden = PREF.format !== 'custom';
-      const { f, r, g } = compute(p);
+      const { f, r } = compute(p);
       clear(info);
       const n400 = chaptersFor(p).reduce((a, c) => a + NS.Text.countChars(c.body), 0);
       info.append(h('strong', null, `この書式で ${r.pages.length}枚`), h('span', { class: 'muted' }, `（本文 ${UI.fmtNum(n400)}字・400字詰め換算 ${Math.ceil(n400 / 400)}枚の目安）`));
       clear(prevBox);
-      const strip = h('div', { class: 'genko-strip' });
-      r.pages.slice(0, 2).forEach((pg, i) => strip.appendChild(h('div', { class: 'genko-thumb' }, renderPage(pg, f, g, i + 1, r.pages.length))));
-      prevBox.appendChild(strip);
+      prevBox.appendChild(strip(r.pages.slice(0, 2).map((lines, i) => ({ lines, no: label(i + 1, r.pages.length) })), f));
+      fit(prevBox);
     }
     [fmt, chars, lines, grid, range, ruby].forEach((el) => el.addEventListener('change', update));
 
@@ -142,33 +181,22 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         h('div', { class: 'grid-2' }, UI.field('ルビ', ruby), h('div', { class: 'stack-sm' }, chk('title', '題と名前を最初に入れる'), chk('chapterTitles', '話の題を入れる'), chk('pageBreak', '話ごとに新しい紙から'))),
         info,
         prevBox,
-        h('p', { class: 'small muted' }, '句読点や閉じ括弧が行の頭に来るときは前の行の下にぶら下げ、開き括弧は行の終わりに置かない、半角の数字は2桁で1マス、といった原稿用紙の書き方で割り付けます。応募先の規定（字数・行数・ページ番号など）も確かめてください。')),
+        h('p', { class: 'small muted' }, '句読点や閉じ括弧が行の頭に来るときは前の行の下にぶら下げ、開き括弧は行の終わりに置かない、2桁の数字は1マスに横に並べる、といった縦書きの決まりで割り付けます。応募先の規定（字数・行数・ページ番号など）も確かめてください。'),
+        NS.PublishDialog.toPrize()),
       actions: [
         { label: 'キャンセル', ghost: true },
         { label: '印刷・PDF', primary: true, onClick: () => { setTimeout(() => doPrint(p), 80); } },
       ],
     });
     update();
+    if (window.ResizeObserver) new ResizeObserver(() => fit(prevBox)).observe(prevBox); // 端末を横にしたとき
   }
 
   function doPrint(p) {
-    const { f, r, g } = compute(p);
-    const root = h('div', { class: 'genko-print' });
-    r.pages.forEach((pg, i) => root.appendChild(renderPage(pg, f, g, i + 1, r.pages.length)));
-    const style = h('style', null, '@media print { @page { size: A4 landscape; margin: 0; } }');
-    document.head.appendChild(style);
-    document.body.appendChild(root);
-    document.body.classList.add('printing', 'printing-genko');
-    const done = () => {
-      document.body.classList.remove('printing', 'printing-genko');
-      root.remove();
-      style.remove();
-      window.removeEventListener('afterprint', done);
-    };
-    window.addEventListener('afterprint', done);
-    setTimeout(() => { window.print(); setTimeout(() => { if (document.body.classList.contains('printing-genko')) done(); }, 1500); }, 60);
+    const { f, r } = compute(p);
+    print(r.pages.map((lines, i) => ({ lines, no: label(i + 1, r.pages.length) })), f);
     toast(`${r.pages.length}枚を印刷します`);
   }
 
-  NS.Manuscript = { open, FORMATS, geometry };
+  NS.Manuscript = { open, FORMATS, geometry, print, strip, fit };
 })(window.Tsuzuri = window.Tsuzuri || {});

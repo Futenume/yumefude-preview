@@ -1,2 +1,2 @@
 if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } // 夢筆 — この版（tools/build.mjs が作ります。手で書き換えないでください）
-(function (NS) { NS.VERSION = { id: '77629f1013b4', date: '2026-12-25' }; })(window.Tsuzuri = window.Tsuzuri || {});
+(function (NS) { NS.VERSION = { id: '119999148628', date: '2026-12-26' }; })(window.Tsuzuri = window.Tsuzuri || {});

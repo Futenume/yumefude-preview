@@ -14,13 +14,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const TOOLS = [
     { id: 'select', label: '選択', icon: 'cursor', key: 'v', hint: 'クリックで選択、ドラッグで移動。何もない所をドラッグで範囲選択（Shift で追加）。Delete で削除' },
     { id: 'pan', label: '移動', icon: 'hand', key: 'h', hint: 'ドラッグで地図を動かします（スペースキー・中ボタン・2本指でも可）' },
-    { id: 'land', label: '陸', icon: 'brush', key: 'b', brush: true, terrain: true, hint: 'なぞった所を陸地にします' },
-    { id: 'water', label: '海・湖', icon: 'wave', key: 'n', brush: true, terrain: true, hint: 'なぞった所を海や湖にします' },
+    { id: 'land', label: '陸', icon: 'brush', key: 'b', brush: true, terrain: true, hint: 'なぞった所を陸地にします。海や湖を消すときも、これでなぞります' },
+    { id: 'water', label: '海・湖', icon: 'wave', key: 'n', brush: true, terrain: true, hint: 'なぞった所を海や湖にします。陸を消すときも、これでなぞります' },
     { id: 'relief', label: '起伏', icon: 'mountain', key: 'r', brush: true, terrain: true, hint: '土地を高く・低く・なだらかにします（陰影が変わります）' },
     { id: 'ground', label: '地面', icon: 'layers', key: 'g', brush: true, hint: '森の地面・砂漠・雪原・農地などの質感を塗ります' },
     { id: 'stamp', label: '素材', icon: 'tree', key: 's', hint: 'クリックした所に素材を置きます。Q/E で回転、[ ] で大きさ' },
     { id: 'scatter', label: '散布', icon: 'sparkles', key: 'f', brush: true, hint: 'なぞった所に森や山脈をまとめて描きます' },
-    { id: 'erase', label: '消す', icon: 'eraser', key: 'x', brush: true, hint: 'なぞった所の素材を消します' },
+    { id: 'erase', label: '消す', icon: 'eraser', key: 'x', brush: true, hint: 'なぞった所の素材（山・木・町など）を消します。陸は消えません。陸を消すときは「海・湖」でなぞります' },
     { id: 'path', label: '道・川', icon: 'route', key: 'l', hint: 'ドラッグでフリーハンド、クリックで点を打ってダブルクリック／Enterで確定' },
     { id: 'area', label: '領域', icon: 'polygon', key: 'a', hint: 'ドラッグで囲むか、クリックで頂点を打ち、始点をクリック／Enterで確定' },
     { id: 'label', label: '文字', icon: 'text', key: 't', hint: 'クリックした所に地名などの文字を置きます' },
@@ -164,6 +164,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   V.unmount = function () {
+    document.documentElement.classList.remove('on-map');
     if (!M) return;
     if (M.toolBefore && PREF.tool === 'area') { PREF.tool = M.toolBefore; savePref(); }
     if (M.raf) cancelAnimationFrame(M.raf);
@@ -177,6 +178,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   // ───── 地図がないとき ─────
   function renderEmpty() {
+    document.documentElement.classList.remove('on-map');
     clear(M.view);
     M.view.appendChild(h('div', { class: 'map-empty' },
       h('div', { class: 'empty big' },
@@ -400,6 +402,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // ───── 地図を開く ─────
   function openMap(map) {
     const p = P();
+    document.documentElement.classList.add('on-map'); // 知らせを、下にある道具の列の上に出す（css の html.on-map）
     p.lastMapId = map.id;
     E.migrate(map);
     M.map = map;
@@ -1094,6 +1097,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   function eraseAt(wx, wy) {
     if (layerLocked('stamps')) return;
+    if (!M.drag.changed && M.drag.under !== 'line') M.drag.under = eraseMiss(wx, wy) || M.drag.under;
     const R = PREF.erase.size;
     const gone = [];
     M.map.stamps = M.map.stamps.filter((st) => { const keep = Math.hypot(st.x - wx, (st.y - wy) * 1.1) > R; if (!keep) gone.push(st); return keep; });
@@ -1103,6 +1107,28 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       (M.drag.erased || (M.drag.erased = [])).push(...gone);
       draw();
     }
+  }
+
+  /** 消しゴムの下にある、「消す」では消えない物：'line'（道・川・文字）か 'land'（陸） */
+  function eraseMiss(wx, wy) {
+    const it = hitTest(wx, wy);
+    if (it && it.k !== 'stamp' && it.k !== 'area') return 'line';
+    return E.sampleH(M.H, M.map.gw, M.map.gh, M.map.cell, wx, wy) > 0 ? 'land' : null;
+  }
+
+  /**
+   * 「消す」でなぞったのに、消える物がなかったとき：何の道具なら消えるかを、その場で知らせる
+   * （本人の声 2026-12-25：「地図機能で、陸とかって消せなくなってません？」「説明で書いてくれると嬉しいです」）。
+   * 木を1本ずつ消していて、少し外しただけのときに何度も出ないよう、しばらく（1分）は出さない
+   */
+  let eraseTold = 0; // 前に知らせた時刻
+  function tellErase(d) {
+    if (!d.under || d.changed) return;
+    const now = Date.now();
+    if (now - eraseTold < 60000) return;
+    eraseTold = now;
+    if (d.under === 'line') toast('道・川・文字は「消す」では消えません。「選択」で選んで削除します', null, { label: '「選択」にする', onClick: () => { if (M && M.map) setTool('select', true); } });
+    else toast('陸は「消す」では消えません。「海・湖」でなぞると消えます', null, { label: '「海・湖」にする', onClick: () => { if (M && M.map) setTool('water', true); } });
   }
 
   /** 素材の描く順：前後の指定（z）→ 奥（上）から手前（下）へ */
@@ -1864,6 +1890,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const d = M.drag;
     M.drag = null;
     if (!d) return;
+    if (PREF.tool === 'erase') tellErase(d);
     flushTerrain(d.kind === 'stroke' ? d : null);
     const terrain = TERRAIN_TOOLS.includes(PREF.tool);
     if (d.changed) {
@@ -7085,6 +7112,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return box;
   }
 
+  /** 「消す」で消えない物の消し方：押すと、その道具に替わる */
+  function eraseWays() {
+    const way = (what, id, label, first) => {
+      const t = TOOLS.find((x) => x.id === id);
+      return h('li', null, h('span', null, what), btn(label, { icon: t.icon, small: true, onClick: () => { if (first) first(); setTool(id, true); } }));
+    };
+    return h('div', { class: 'erase-ways' },
+      h('p', { class: 'small' }, h('b', null, 'ほかの物を消すとき')),
+      h('ul', null,
+        way('陸', 'water', '海・湖でなぞる'),
+        way('海・湖', 'land', '陸でなぞる'),
+        way('道・川・文字など', 'select', '選択して削除'),
+        way('地面の色', 'ground', '草原でなぞる', () => { PREF.biome = 0; savePref(); })));
+  }
+
   function toolPane() {
     const t = TOOLS.find((x) => x.id === PREF.tool) || TOOLS[0];
     const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -7157,7 +7199,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       parts.push(UI.field('密度', range(PREF.scatter.density, 0.4, 2, 0.1, (v) => { PREF.scatter.density = v; savePref(); }, (v) => Math.round(v * 100) + '%')));
       parts.push(UI.field('素材の大きさ', range(PREF.scatter.scale, 0.4, 3, 0.05, (v) => { PREF.scatter.scale = v; savePref(); }, (v) => Math.round(v * 100) + '%')));
     }
-    if (t.id === 'erase') parts.push(UI.field('消しゴムの大きさ（[ ]）', range(PREF.erase.size, 3, 120, 1, (v) => { PREF.erase.size = v; savePref(); draw(); })));
+    if (t.id === 'erase') parts.push(UI.field('消しゴムの大きさ（[ ]）', range(PREF.erase.size, 3, 120, 1, (v) => { PREF.erase.size = v; savePref(); draw(); })), eraseWays());
     if (t.id === 'path') {
       parts.push(h('div', { class: 'swatch-grid' }, Object.keys(PATH_KINDS).map((k) => h('button', {
         type: 'button', class: 'swatch-btn' + (PREF.path.kind === k ? ' active' : ''), onclick: () => { PREF.path.kind = k; savePref(); renderInspector(); },

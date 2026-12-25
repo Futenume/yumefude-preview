@@ -310,6 +310,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     };
     const footer = h('div', { class: 'modal-footer' });
     (opts.actions || []).forEach((a) => {
+      if (a && a.nodeType) { footer.appendChild(a); return; } // でき上がったボタンやリンクは、そのまま並べる
       footer.appendChild(btn(a.label, {
         primary: a.primary, danger: a.danger, ghost: a.ghost,
         onClick: async () => {
@@ -476,6 +477,57 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return (prefix || '') + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   }
 
+  /**
+   * 画面の代わりに、root だけを印刷する（印刷の画面で「PDF に保存」もできる）
+   * cls … 印刷の間、body に付ける名前（見た目は css/app.css の @media print）
+   * opts … { css 用紙の決まり（@page）, font 使う字体（字の形を、先に読み込んでおく） }
+   *
+   * スマホでは、印刷が終わっても片づけずにおき、次に画面をさわったときに片づける。Android の Chrome（143 まで）は、印刷の画面を出すと
+   * すぐに「終わった」（afterprint）と知らせてきて、中身を取りに来るのはそのあと。用紙を選び直すたびに、もう一度取りに来る。
+   * 先に片づけると、原稿ではなく、夢筆の画面が印刷されてしまう（Chromium の printing_context_android.cc と print_render_frame_helper.cc で確かめた）
+   */
+  let dropPrint = null;
+  async function printRoot(root, cls, opts) {
+    opts = opts || {};
+    if (dropPrint) dropPrint();
+    const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform || '') && navigator.maxTouchPoints > 1);
+    const style = opts.css ? h('style', null, opts.css) : null;
+    let back = 0; // 印刷の画面から戻った時刻
+    let title = null;
+    const touched = () => { if (back && Date.now() - back > 700) done(); };
+    function done() {
+      if (dropPrint !== done) return;
+      dropPrint = null;
+      document.body.classList.remove(...cls);
+      root.remove();
+      if (style) style.remove();
+      if (title != null && document.title === opts.title) document.title = title;
+      window.removeEventListener('afterprint', after);
+      ['pointerdown', 'keydown'].forEach((t) => document.removeEventListener(t, touched, true));
+    }
+    const after = () => { if (!phone) done(); };
+    dropPrint = done;
+    // 画面に出ていない字の形は、まだ読み込まれていないことがある。先に読み込まないと、その字だけ別の字体で印刷される
+    if (opts.font && document.fonts && document.fonts.load) {
+      const wait = setTimeout(() => toast('印刷の用意をしています…'), 400);
+      const chars = [...new Set(root.textContent)].join('');
+      await Promise.race([document.fonts.load(opts.font, chars).catch(() => null), new Promise((ok) => setTimeout(ok, 8000))]);
+      clearTimeout(wait);
+      if (dropPrint !== done) return; // 待っている間に、別の印刷を始めた
+    }
+    if (style) document.head.appendChild(style);
+    // PDF に保存するときの、はじめのファイルの名前は、ページの題になる
+    if (opts.title) { title = document.title; document.title = opts.title; }
+    document.body.appendChild(root);
+    document.body.classList.add(...cls);
+    window.addEventListener('afterprint', after);
+    await new Promise((ok) => setTimeout(ok, 60));
+    window.print();
+    back = Date.now();
+    if (phone) ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, touched, true));
+    else setTimeout(done, 1500); // afterprint を送らないブラウザのため
+  }
+
   function download(filename, content, type) {
     const blob = content instanceof Blob ? content : new Blob([content], { type: type || 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -575,7 +627,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   NS.UI = {
-    h, append, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, pickFile, readFileText,
+    h, append, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, printRoot, pickFile, readFileText,
     fmtDate, relTime, today, fmtNum, safeFilename, field, lsGet, lsSet, SWATCHES, afterPaint, hideToast, closeOnBack,
     /** その名前の絵があるか（ない名前は icon() が「i」の絵で代わりに描く。説明の文のボタンの絵を確かめるのに使う） */
     hasIcon: (name) => Object.prototype.hasOwnProperty.call(ICONS, name),
