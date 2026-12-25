@@ -300,12 +300,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         const kindOf = (t) => NS.Timeline.kindOf(NS.Timeline.kindsOf(p), t);
         const line = (t, mates, then) => out.push(`- ${t.when || ''}　${t.title || ''}${t.place && entryName(p, t.place) ? '（' + entryName(p, t.place) + '）' : ''}${t.now ? '【物語の今】' : ''}${kindOf(t) ? `【${NS.Timeline.kindName(kindOf(t))}】` : ''}${mates ? `［同じ時期：${mates}］` : ''}${then ? `［このとき：${then}］` : ''}${t.desc ? '：' + t.desc.replace(/\n/g, ' ') : ''}`);
         const rows = NS.Timeline.rowsOf(p);
-        if (!rows.length) p.timeline.forEach((t) => line(t));
+        if (!rows.length) { if (calText(p.timelineCal)) out.push(`月日：${calText(p.timelineCal)}`, ''); p.timeline.forEach((t) => line(t)); }
         // 段に分けた年表は、段ごとに。ほかの段の同じ時期の出来事と、ほかの段ではいつにあたるかを添える
         const { periods, here } = timelineLayout(p);
         rows.forEach((r, k) => {
           out.push(`### ${NS.Timeline.rowName(rows, k)}`, '');
           if (NS.Timeline.paceOf(r)) out.push(`時間の進み方：${paceText(rows, k)}`, '');
+          if (calText(r.cal)) out.push(`月日：${calText(r.cal)}`, '');
           periods.forEach((q) => q.items.filter((m) => m.r === k).forEach((m) => line(m.t, q.items.filter((o) => o.r !== k).map((o) => `${NS.Timeline.rowName(rows, o.r)}「${eventName(o.t)}」`).join('・'),
             rows.map((_, r2) => (q.items.some((o) => o.r === r2) ? '' : thenOn(here(r2, q)) && `${NS.Timeline.rowName(rows, r2)}では${thenOn(here(r2, q))}`)).filter(Boolean).join('・'))));
           if (k < rows.length - 1) out.push('');
@@ -1645,6 +1646,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       }
     } });
     secBase.appendChild(UI.field('作品のあらすじ', h('div', { class: 'stack-sm' }, synIn, h('div', { class: 'row wrap syn-row' }, synLen, synChars, synBtn))));
+    if (NS.AI) secBase.appendChild(NS.AI.costLine('全話の本文と設定資料', 'synopsis'));
 
     // 舞台（どこの世界か・惑星の性質）と、設定どうしの食い違い
     secStage(section('stage', '舞台', '舞台（どこの世界か・惑星）', false, '設定の矛盾チェック'));
@@ -1866,7 +1868,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: cal.noWeek, onchange: (e) => { cal.noWeek = e.target.checked; touch(); } }), 'この世界には曜日がない'),
       h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: cal.noClock, onchange: (e) => { cal.noClock = e.target.checked; touch(); } }), 'この世界には時計がない（「三時」「十分後」「五秒」を指摘）'),
       UI.field('時刻の言い方（なくても可）', textInput(cal.timeNote, (v) => { cal.timeNote = v; touch(); }, { placeholder: '例：一日を十二の鐘で数える（一の鐘＝日の出）' })),
-      UI.field('季節・一年のメモ（なくても可）', textInput(cal.yearNote, (v) => { cal.yearNote = v; touch(); }, { textarea: true, rows: 2, placeholder: '例：一年は360日。春分の日が新年。夏至に収穫祭' })));
+      UI.field('季節・一年のメモ（なくても可）', textInput(cal.yearNote, (v) => { cal.yearNote = v; touch(); }, { textarea: true, rows: 2, placeholder: '例：一年は360日。春分の日が新年。夏至に収穫祭' })),
+      h('div', { class: 'row wrap' }, btn('年表の月日を決める', { icon: 'calendar', small: true, onClick: () => { NS.App.navigate('lore', { tab: 'timeline' }); const pane = document.querySelector('.tl-pane'); if (pane) pane.openMonths(); } }),
+        h('span', { class: 'small muted' }, '月の名前は、年表でも使います。1年の月の数・1か月の日数や、月日のない世界にするかどうかは、年表のほうで決めます。')));
     showCount();
 
     // 文明の水準
@@ -2005,6 +2009,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const TL = NS.Timeline; const q = TL.paceOf(rows[k]); const b = TL.baseRow(rows);
     return q ? `${b < 0 ? 'ふつうの時間' : `「${TL.rowName(rows, b)}」`}の${TL.amount(q.base, q.baseUnit)} ＝ この段の${TL.amount(q.own, q.ownUnit)}` : '';
   };
+  /** 本人が決めた月日（js/timeline.js の calOf）を、言葉に：「1年＝10か月・300日（霜の月・雨の月…）」。決めていなければ '' */
+  const calText = (cal) => {
+    const TL = NS.Timeline; const q = TL.calOf({ cal }); if (!q) return ''; if (q.kind === 'none') return 'ない'; if (q.kind === 'earth') return '1月〜12月';
+    const each = Array.isArray(q.days); const month = (m) => (q.names || [])[m] || `${m + 1}月`;
+    return `1年＝${q.n}か月・${TL.yearOf(q).len}日${q.names || each ? `（${Array.from({ length: q.n }, (_, m) => month(m) + (each ? `${q.days[m]}日` : '')).join('・')}）` : ''}`;
+  };
   /** その段での時期（arrange の here）を、それだけで分かる言葉に：「王国暦296年ごろ」「「生まれ変わる」の約15日後」 */
   const thenOn = (o) => (!o ? '' : !o.from ? o.text : `「${eventName(o.from)}」${/^約/.test(o.text) ? 'の' : 'と'}${o.text}`);
   /** 時期の字を、年・月・日の切れ目だけで折り返せるように分ける（「2026年4月」→ 2026年／4月、「王国暦312年 春」→ 王国暦／312年／春） */
@@ -2018,8 +2028,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     svg.append(...['on', 'halo', 'mark'].map((c) => svgEl('path', { class: c, d: shape[2] }))); return svg; // on … 内容を出しているときの、ふち
   }
   const calendarMonths = (p) => ((p.rules.calendar || {}).months || []).filter(Boolean);
+  /** 年表の、段ごとの月日（js/timeline.js の bookOf）。出来事や段を書き換えたら、作り直す。段に分けていない年表は、1つの段とみなす */
+  const calendarBook = (p, rows) => NS.Timeline.bookOf(p.timeline, rows.length ? rows : [{ id: '', name: '', cal: p.timelineCal }], calendarMonths(p));
   /** 段に分けた年表の並び（書き出し・印刷・画面で同じものを使う） */
-  const timelineLayout = (p) => NS.Timeline.arrange(p.timeline, NS.Timeline.rowsOf(p), calendarMonths(p));
+  const timelineLayout = (p) => { const rows = NS.Timeline.rowsOf(p); return NS.Timeline.arrange(p.timeline, rows, calendarBook(p, rows)); };
   let tlLeave = null; // 年表を離れるときにすること（画面の向きを元に戻し、向きの見張りをやめる）
   let tlSeen = { id: '', left: 0 }; // 段の表で、横のどこを（left）、どの大きさで（size）見ていたか・どの出来事の内容を出していたか（open … id の並び）。ほかの画面から戻っても、元に戻しても、同じ所から見られるように。アプリを開き直したら、忘れる（いつも、標準の大きさで始める）
 
@@ -2031,30 +2043,31 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const inRows = rows.length > 0;
     const tones = TL.tones(rows); // 段の色
     const asList = !inRows || UI.lsGet(TL_VIEW, 'rows') === 'list';
-    const months = () => calendarMonths(p);
+    const book = () => calendarBook(p, rows); // 段ごとの月日。くり返しの中では、先に1つ作っておいて使う
     const places = p.entries.filter((e) => e.type === 'place');
     const alive = () => !!S && S.tab === 'timeline' && P() === p;
     const box = h('div', { class: 'entry-form tl-pane' + (asList ? '' : ' tl-wide') + (inRows ? ' in-rows' : '') });
     box.closeDialog = () => { if (closeDialog) closeDialog(); };
     /** 段に分けた年表は、見えている順（左から右）を、そのまま年表の順にする（地図の番号や書き出しの順と合わせる） */
     const setOrder = (list) => { if (list.length === p.timeline.length && list.every((t) => p.timeline.includes(t))) p.timeline = list; };
-    const tidy = () => { if (inRows) setOrder(TL.arrange(p.timeline, rows, months()).order); };
+    const tidy = () => { if (inRows) setOrder(TL.arrange(p.timeline, rows, book()).order); };
     let show = () => {}; // いまの見方（一覧か段の表）を描き直す
     let lastRow = null; // 続けて足すときの段（最後に書いた段）
     let closeDialog = null; // 開いている、書く画面・段を決める画面を閉じる
     /** 時期や段を書き直した出来事を、年の順の所や、同じ時期の出来事とそろう所へ動かす。動かしたら true */
-    const settle = (t, fresh) => { const list = inRows && TL.settle(p.timeline, t, rows, months(), fresh); if (list) setOrder(list); return !!list; };
+    const settle = (t, fresh) => { const list = inRows && TL.settle(p.timeline, t, rows, book(), fresh); if (list) setOrder(list); return !!list; };
 
     // ── 人物の年齢：「物語の今」の年齢から、その出来事のときの年齢を出す（出来事に名前が出てくる人物を先に） ──
     const C = NS.Consistency;
     const people = () => p.entries.filter((e) => e.type === 'character').map((e) => ({ e, age: C && C.parseAgeSetting ? C.parseAgeSetting(e.fields.age) : null })).filter((x) => x.age);
     const fmtAge = (a) => (a.min === a.max ? `${a.min}歳` : `${a.min}〜${a.max}歳`);
-    const fillAges = (el, t) => {
+    /** a … 段に分けているときの、並べた結果（TL.arrange）。B … 段ごとの月日（続けて何度も書くとき） */
+    const fillAges = (el, t, a, B) => {
       clear(el);
       const now = p.timeline.find((x) => x.now);
       if (!W || !t || !now || now === t) return;
-      const at = W.parseWhen(t.when, months()); const nowAt = W.parseWhen(now.when, months());
-      if (!at || !nowAt || at.era !== nowAt.era) return;
+      const cal = a ? a.book : B || book(); const [at, nowAt] = [t, now].map((x) => cal.read(TL.rowIndex(rows, x), x.when).w);
+      if (!at || !nowAt || at.era !== nowAt.era || (a && a.on(t).c !== a.on(now).c)) return; // 暦の違う年どうし（現代の「2026年」と、異世界の「312年」）は、引き算しない
       const text = (t.title || '') + ' ' + (t.desc || '');
       const all = people();
       const named = all.filter((x) => [x.e.name].concat(x.e.aliases || []).some((n) => n && n.length >= 2 && text.includes(n)));
@@ -2093,10 +2106,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
      */
     const recount = (t) => {
       if (!inRows) return null;
-      const a = TL.arrange(p.timeline, rows, months()); const r = TL.rowIndex(rows, t); const lane = a.order.filter((x) => TL.rowIndex(rows, x) === r); const i = lane.indexOf(t); const next = lane[i + 1];
+      const a = TL.arrange(p.timeline, rows, book()); const r = TL.rowIndex(rows, t); const lane = a.order.filter((x) => TL.rowIndex(rows, x) === r); const i = lane.indexOf(t); const next = lane[i + 1];
       if (!next || !TL.laterText(next.when) || TL.laterSure(next.when) !== 2) return null;
       const ax = TL.axis(a, rows); const o = ax.seq[r][i]; const by = o.sure === 2 ? Math.round(o.d) : 0; if (o.sure === 2 && !by) return null;
-      const date = TL.dateOf(ax, r, ax.seq[r][i + 1].k); const when = by ? TL.shiftLater(next.when, -by) : date && TL.dateLike(t.when, date, months());
+      const date = TL.dateOf(ax, r, ax.seq[r][i + 1].k); const when = by ? TL.shiftLater(next.when, -by) : date && TL.dayWhen([t], 0, { date, n: null });
       return when ? { t: next, when } : null;
     };
     function remove(t) {
@@ -2126,7 +2139,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         touch();
         return '';
       }
-      const r = TL.move(p.timeline, t, dir, rows, months());
+      const r = TL.move(p.timeline, t, dir, rows, book());
       if (r.stop === 'end') return dir < 0 ? 'いちばん前です' : 'いちばん後ろです';
       if (r.stop) return `「${eventName(r.by)}」より${dir < 0 ? '前' : '後ろ'}へは動かせません。時期か「同じ時期」で、順番が決まっています`;
       setOrder(r.list);
@@ -2162,9 +2175,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     function listView() {
       const list = h('div', { class: 'timeline' });
       // 前の出来事との間（「15年後」など）。時期の欄を書き換えたら、その下の間も書き直す
-      const fillGap = (el, i) => {
+      const fillGap = (el, i, B) => {
         clear(el);
-        const g = W && i > 0 ? TL.gapBefore(p.timeline, i, rows, months()) : null;
+        const g = W && i > 0 ? TL.gapBefore(p.timeline, i, rows, B) : null;
         if (!g) return;
         el.classList.toggle('tl-gap-back', g.back);
         // 段に分けていると、すぐ上の出来事が別の段のことがある。そのときは、どの出来事から数えたかを書く
@@ -2173,9 +2186,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       };
       const fillMates = (el, a, t) => { el.textContent = thenText(thenOf(a, t)); };
       const refresh = () => {
-        list.querySelectorAll('.tl-gap').forEach((el) => fillGap(el, +el.getAttribute('data-gap')));
-        list.querySelectorAll('.tl-ages').forEach((el) => fillAges(el, p.timeline[+el.getAttribute('data-i')]));
-        if (inRows) { const a = TL.arrange(p.timeline, rows, months()); list.querySelectorAll('.tl-mates').forEach((el) => fillMates(el, a, p.timeline[+el.getAttribute('data-i')])); }
+        const B = book(); const a = inRows ? TL.arrange(p.timeline, rows, B) : null;
+        list.querySelectorAll('.tl-gap').forEach((el) => fillGap(el, +el.getAttribute('data-gap'), B));
+        list.querySelectorAll('.tl-ages').forEach((el) => fillAges(el, p.timeline[+el.getAttribute('data-i')], a, B));
+        if (a) list.querySelectorAll('.tl-mates').forEach((el) => fillMates(el, a, p.timeline[+el.getAttribute('data-i')]));
       };
       show = () => {
         clear(list);
@@ -2250,7 +2264,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const { panel, fill } = cardsPanel();
       const el = h('div', { class: 'tlb-box' }, guide, h('div', { class: 'tlb-top' }, nav,
         h('div', { class: 'tlb-zooms', role: 'group', 'aria-label': '年表の大きさ' }, outBtn, minBtn, stdBtn, maxBtn, inBtn), backBtn),
-      h('div', { class: 'tlb-main' }, h('div', { class: 'tlb-side' }, wrap, keys, legend), panel));
+      h('div', { class: 'tlb-main' }, h('div', { class: 'tlb-side' }, wrap, keys, h('div', { class: 'tlb-notes' }, legend, monthsBtn())), panel));
       const view = h('div', { class: 'tlb-mini-view' });
 
       let a = null; let ax = null; let sc = null; let pos = null; // 並べた結果・長さの計算に使う形・大きさごとの見せ方（TL.scales）・いまの丸の場所
@@ -2294,7 +2308,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         if (tipOff) tipOff();
         clear(wrap); clear(mini); clear(guide); dots = []; bands = []; lanes = []; drawn = null; worn = null; day = null; bunches.clear(); blanks.clear(); lists.clear();
         open.forEach((t) => { if (!p.timeline.includes(t)) open.delete(t); }); // 消した出来事
-        a = TL.arrange(p.timeline, rows, months()); ax = TL.axis(a, rows);
+        a = TL.arrange(p.timeline, rows, book()); ax = TL.axis(a, rows);
         mini.style.setProperty('--rows', String(rows.length));
         inner = h('div', { class: 'tlb-in' + (a.periods.some((q) => q.same) ? '' : ' no-band') });
         const layer = h('div', { class: 'tlb-bands', 'aria-hidden': 'true' });
@@ -2322,7 +2336,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           let was = null; let seen = null; // すぐ前の出来事と、時期の分かる、いちばん近い前の出来事
           a.periods.forEach((q) => q.items.filter((m) => m.r === k).forEach((m) => {
             const { t } = m; const kind = TL.kindOf(kinds, t);
-            const g = TL.gapBefore(a.order, place.get(t), rows, months());
+            const g = TL.gapBefore(a.order, place.get(t), rows, a.book);
             const bad = [a.skipped.includes(t) ? '「同じ時期」の順番が入れ違っています' : '', g && g.back ? `前の出来事より${g.text}です` : ''].filter(Boolean);
             // 橋：前の出来事から、どれだけあとか。「3日後」とだけ書いてある出来事は、すぐ前の出来事から
             const rel = was && TL.laterText(t.when);
@@ -2385,7 +2399,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const bunchOf = (g) => {
         const key = g.r + '|' + g.ks.join(); if (bunches.has(key)) return bunches.get(key);
         const L = lanes[g.r]; const list = L.dots.filter((o) => g.ks.includes(o.col)); const now = list.some((o) => o.now); const bad = list.some((o) => o.bad.length);
-        const G = { r: g.r, col: g.k, key, days: g.days, list, words: g.kind === 1 ? '1週間' : '1か月', now, x: 0, num: h('b', { class: 'tlb-num', 'aria-hidden': 'true', hidden: true }) };
+        const sp = ax.own[g.r]; const wide = g.kind === 1 ? ['1週間', '7日'] : ['1か月', '30日']; // 月を書かない段や、1か月が30日くらいではない段では、日の数で
+        const G = { r: g.r, col: g.k, key, days: g.days, list, words: wide[sp.show && (g.kind === 1 || Math.abs(sp.len / sp.n - 30) < 5) ? 0 : 1], now, x: 0, num: h('b', { class: 'tlb-num', 'aria-hidden': 'true', hidden: true }) };
         G.card = h('button', {
           type: 'button', class: 'tlb-card', 'aria-expanded': 'false', 'aria-controls': panel.id, title: `${rangeOf(G)}（出来事${list.length}件）`,
           'aria-label': `${rangeOf(G)}の出来事${list.length}件を、まとめた丸（${G.words}）。${list.slice(0, 5).map((o) => `「${eventName(o.t)}」`).join('')}${list.length > 5 ? 'など' : ''}${now ? '。物語の今が入っています' : ''}。押すと、中の一覧が出ます`,
@@ -2397,12 +2412,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       };
       const laneOf = (r) => lanes[r].dots.map((o) => o.t); // 段の出来事（古い順）
       /** 段 r の日付 d（TL.dateOf）を、近くの出来事の書き方で。書けなければ '' */
-      const dateText = (r, i, d) => (d ? TL.dayWhen(laneOf(r), i, { date: d, n: null }, months()) : '');
+      const dateText = (r, i, d) => (d ? TL.dayWhen(laneOf(r), i, { date: d, n: null }) : '');
       const whenOf = (o) => dateText(o.r, lanes[o.r].dots.indexOf(o), TL.dateOf(ax, o.r, o.col));
       /** まとまりの、いつからいつまで：「2026年4月9日〜12日」。日付が分からなければ、はじめの出来事と、そこからの長さ */
       const rangeOf = (G) => {
         const [first, end] = [G.list[0], G.list[G.list.length - 1]]; const [s, e] = [first, end].map(whenOf);
-        if (!s || !e) return `${first.t.when || `「${eventName(first.t)}」`}から${G.days < 1 ? '1日' : TL.spanText(G.days / 365)}`;
+        if (!s || !e) return `${first.t.when || `「${eventName(first.t)}」`}から${G.days < 1 ? '1日' : TL.spanText(G.days / ax.own[G.r].len, ax.own[G.r])}`;
         if (s === e) return s;
         let n = 0; while (s[n] === e[n]) n++;
         return `${s}〜${e.slice(n ? Math.max(...['年', '月', ' ', '　'].map((c) => e.lastIndexOf(c, n - 1))) + 1 : 0)}`; // 同じ年・同じ月なら、くり返さない
@@ -2411,7 +2426,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       /** 書いていない日の、すぐ前と、すぐ次の出来事 */
       const beside = (d) => [d.prev, d.next].map((k) => (k < 0 ? null : lanes[d.r].dots.find((o) => o.col === k).t));
       /** その日に足す出来事の、時期の書き方 */
-      const dayWhen = (d) => TL.dayWhen(laneOf(d.r), lanes[d.r].dots.findIndex((o) => o.col === d.prev), d, months());
+      const dayWhen = (d) => TL.dayWhen(laneOf(d.r), lanes[d.r].dots.findIndex((o) => o.col === d.prev), d);
       /** 書いていない日を、言葉に：「「交通事故にあう」の翌日」「「入学式」の2日前」。日付も時期も分からなければ '' */
       const dayAbout = (d) => {
         const [prev, next] = beside(d);
@@ -2419,6 +2434,27 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       };
       /** 丸の下に書く日付：「10」。出来事のある日・月の初め・日が飛んだあとは「4/9」。日付が分からない段では「翌日」「2日後」 */
       const dateWords = (d, n, full) => (d && d.d ? (full || d.d === 1 ? `${d.m}/${d.d}` : String(d.d)) : n >= 1 && n < 1000 ? TL.laterWords(n) : ''); // 「214128日後」のような長い字は、丸の下には書かない
+      /**
+       * 月に名前がある世界では、丸の下の日付も、名前で書く（「雨の月10日」）。名前を付けるのは、月の初めの日・日が飛んだあと・出来事のある日。
+       * となりの字と重なるときは、同じ月の名前がすぐ近くに見えていれば「10日」、見えていなければ「6/10」
+       */
+      const nameDays = (L) => {
+        const named = (d) => !!(d && d.d && d.sp && d.sp.names.some(Boolean)); const { days } = L; if (!L.dots.some((o) => !o.bunch && named(o.on)) && !days.some((d) => named(d.date))) return;
+        const list = []; L.dots.forEach((o) => { if (o.bunch || !o.on || !o.on.d) return; const p = list[list.length - 1]; if (p && p.key === o.dayOf) { p.x = (p.x0 + o.x) / 2; p.all.push(o); } else list.push({ all: [o], key: o.dayOf, d: o.on, x: o.x, x0: o.x, dot: true, top: o.on.d === 1 }); });
+        days.forEach((o) => { if (o.date) list.push({ all: [o], d: o.date, x: xOf(o), top: o.head || o.date.d === 1 }); });
+        list.sort((a, b) => a.x - b.x);
+        list.forEach((q) => { q.ok = named(q.d); q.text = !q.ok ? dateWords(q.d, null, q.dot || q.top) : q.dot ? `${q.d.d}日` : String(q.d.d); q.half = widthOf(q.text, K.no) / 2; });
+        const fits = (q, i, half) => [list[i - 1], list[i + 1]].every((o) => !o || Math.abs(o.x - q.x) >= half + o.half + 3);
+        [(q) => q.top, (q) => q.dot].forEach((turn) => list.forEach((q, i) => { // 月の初めの日と、日が飛んだあとを、先に
+          if (!q.ok || q.long || !turn(q)) return; const text = `${q.d.sp.names[q.d.m - 1] || `${q.d.m}月`}${q.d.d}日`; const half = widthOf(text, K.no) / 2; if (fits(q, i, half)) Object.assign(q, { long: true, text, half });
+        }));
+        let near = null; // いちばん近い、左の、名前の付いた日
+        list.forEach((q, i) => {
+          if (q.long) near = i; const same = (o) => o.d.c === q.d.c && o.d.y === q.d.y && o.d.m === q.d.m; const next = list[i + 1];
+          if (q.ok && !q.long && (q.dot || q.top) && !(near != null && i - near <= 5 && same(list[near])) && !(q.dot && next && next.long && next.d.c === q.d.c && next.d.d === 1)) q.text = `${q.d.m}/${q.d.d}`;
+          q.all.forEach((o) => { if (q.dot) o.day = q.text; else o.word = q.text; });
+        });
+      };
       /** 見せ方が変わったとき（まとまった・1日ずつになった・元に戻った）：どの丸を見せるかを決める */
       const wear = (layer) => {
         worn = layer; dots.forEach((o) => { o.bunch = null; });
@@ -2429,7 +2465,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         });
         dots.forEach((o) => {
           o.el.hidden = !!o.bunch; o.mini.hidden = !!o.bunch && o.bunch.list[0] !== o; o.mini.classList.toggle('is-bunch', !!o.bunch);
-          const d = lanes[o.r].by ? layer.num.get(o.r + '|' + o.col) : null; o.day = d ? dateWords(d, d.n, true) : ''; o.dayOf = d ? [d.c, d.y, d.m, d.d, d.n].join() : ''; if (!o.day) { o.date.textContent = ''; o.date.style.translate = ''; }
+          const d = lanes[o.r].by ? layer.num.get(o.r + '|' + o.col) : null; o.on = d; o.day = d ? dateWords(d, d.n, true) : ''; o.dayOf = d ? [d.c, d.y, d.m, d.d, d.n].join() : ''; if (!o.day) { o.date.textContent = ''; o.date.style.translate = ''; }
         });
         if (day) { const key = dayKey(day); day = layer.days.find((d) => dayKey(d) === key) || null; }
         settleLast(); showKeys();
@@ -2602,9 +2638,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           if (!e) { e = h('li', { class: 'tlb-day' }, h('button', { type: 'button', class: 'tlb-blank', tabindex: '-1', 'aria-expanded': 'false', 'aria-controls': panel.id }, blankMark(), h('span', { class: 'tlb-under', 'aria-hidden': 'true' }))); blanks.set(key, e); lanes[d.r].line.appendChild(e); }
           const b = e.firstChild;
           if (e.day !== d) { // はじめてか、見せる日の数が変わって、組み直したとき
-            e.day = d; b.item = d; b.lastChild.textContent = dateWords(d.date, d.n, d.head); const name = dayWhen(d) || dayAbout(d); b.title = name;
+            e.day = d; b.item = d; const name = dayWhen(d) || dayAbout(d); b.title = name;
             b.setAttribute('aria-label', `${name}。まだ何も書いていません`); b.setAttribute('aria-expanded', String(d === day)); b.classList.toggle('is-open', d === day);
           }
+          const word = d.word || dateWords(d.date, d.n, d.head); if (b.lastChild.textContent !== word) b.lastChild.textContent = word;
           e.style.transform = `translateX(${xOf(d).toFixed(1)}px)`;
         });
       };
@@ -2657,7 +2694,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         inner.style.width = nameW + total + 'px'; inner.style.setProperty('--ball', pos.ball.toFixed(1) + 'px'); inner.style.setProperty('--tall', K.ball + 'px');
         if (fresh) wear(layer);
         dots.forEach((o) => { if (o.bunch) return; o.x = X(o.col); o.el.style.transform = `translateX(${o.x.toFixed(1)}px)`; o.mini.style.left = part(o.x); });
-        lanes.forEach((L) => { if (L.by) sameDays(L); });
+        lanes.forEach((L) => { if (L.by) { nameDays(L); sameDays(L); } });
         lanes.forEach((L) => {
           L.shown.forEach((o) => { if (!o.list) return; o.x = X(o.col); o.el.style.transform = `translateX(${o.x.toFixed(1)}px)`; o.list[0].mini.style.left = part(o.x); });
           const e = [L.shown[L.shown.length - 1], L.days[L.days.length - 1]].filter(Boolean).map(xOf); // いちばん右の丸
@@ -2823,7 +2860,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       /** 出来事の、くわしい内容（時期と題のほか） */
       const facts = ({ t, bad, text }) => {
         const then = thenOf(a, t); const same = [].concat(...then.map((q) => q.mates)); const others = then.filter((q) => q.text);
-        const ages = h('div', { class: 'tl-ages small' }); fillAges(ages, t); const where = t.place && entryName(p, t.place);
+        const ages = h('div', { class: 'tl-ages small' }); fillAges(ages, t, a); const where = t.place && entryName(p, t.place);
         return [
           t.desc ? h('p', { class: 'tlb-panel-desc' }, t.desc) : null,
           text && text !== t.when ? line('いつ', `前の出来事から${text}`) : null,
@@ -2904,8 +2941,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (!inRows) { p.timeline.push(t); touch(); show(); renderTabs(); return; }
       t.row = rowId || (rows.find((r) => r.id === lastRow) || rows[0]).id;
       lastRow = t.row;
-      p.timeline = TL.place(p.timeline.concat([t]), t, rows, months(), mate);
-      const linked = mate && TL.link(p.timeline, t, mate, rows, months(), UI.uid('ts'));
+      p.timeline.push(t); p.timeline = TL.place(p.timeline, t, rows, book(), mate);
+      const linked = mate && TL.link(p.timeline, t, mate, rows, book(), UI.uid('ts'));
       if (linked) setOrder(linked.list); else tidy();
       touch(); show(); renderTabs();
       if (board) eventDialog(t, true);
@@ -2920,10 +2957,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const was = next && next.when; let now = was;
       const recount = () => {
         if (!was || next.when !== now) return ''; // 書き直したあとに、本人が書き換えていたら、触らない
-        next.when = now = was; const a = TL.arrange(p.timeline, rows, months()); const r = TL.rowIndex(rows, t); const lane = a.order.filter((x) => TL.rowIndex(rows, x) === r); const i = lane.indexOf(t); if (i < 0 || lane[i + 1] !== next) return '';
-        const o = TL.axis(a, rows).seq[r][i]; const to = o.sure === 2 ? TL.shiftLater(was, Math.round(o.d)) : null;
+        next.when = now = was; const a = TL.arrange(p.timeline, rows, book()); const r = TL.rowIndex(rows, t); const lane = a.order.filter((x) => TL.rowIndex(rows, x) === r); const i = lane.indexOf(t); if (i < 0 || lane[i + 1] !== next) return '';
+        const ax = TL.axis(a, rows); const o = ax.seq[r][i]; const sp = ax.own[r]; const to = o.sure === 2 ? TL.shiftLater(was, Math.round(o.d)) : null;
         // 「数日後」「1か月後」のような、日の数がはっきりしない書き方は、書き直せない。目に見えて動くとき（その長さの1割以上）は、知らせる
-        if (!to && TL.laterText(was) && o.d >= TL.laterBy(was) * 36.5) return `すぐあとの「${eventName(next)}」（${was}）は、この出来事から数えることになります。ちがうときは、あとで時期を直してください`;
+        if (!to && TL.laterText(was) && o.d >= (TL.laterBy(was, sp) * sp.len) / 10) return `すぐあとの「${eventName(next)}」（${was}）は、この出来事から数えることになります。ちがうときは、あとで時期を直してください`;
         if (!to || to === was) return '';
         next.when = now = to; return `すぐあとの「${eventName(next)}」の時期を、「${was}」から「${to}」に書き直しました（同じ日のままです）`;
       };
@@ -2955,8 +2992,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       /** 書き換えたあと：並べ直して、後ろの表とこの画面の案内を描き直す */
       const update = (msg, bad) => { tidy(); touch(); show(); renderTabs(); tell(msg, bad); drawInfo(); };
       const drawInfo = () => {
-        fillAges(ages, t);
-        const a = TL.arrange(p.timeline, rows, months());
+        const a = TL.arrange(p.timeline, rows, book());
+        fillAges(ages, t, a);
         const at = TL.periodOf(a, t);
         const mine = TL.rowIndex(rows, t);
         // 順番
@@ -2977,11 +3014,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           if (linked && !on) crossed = linked;
           const sel = others.length ? h('select', { class: 'input', 'data-row': k, 'aria-label': `「${name}」の、同じ時期の出来事`, onchange: (ev) => {
             const mate = ev.target.value === '' ? null : others[+ev.target.value];
-            const res = TL.link(p.timeline, t, mate, rows, months(), UI.uid('ts'), k);
+            const res = TL.link(p.timeline, t, mate, rows, book(), UI.uid('ts'), k);
             if (!res) update(`「${eventName(mate)}」とは、順番が入れ違うので、そろえられません。先に「前へ」「後ろへ」で順番を直してください`, true);
             else {
               setOrder(res.list);
-              const still = !mate && matesOf(TL.arrange(p.timeline, rows, months()), t).some((m) => m.r === k);
+              const still = !mate && matesOf(TL.arrange(p.timeline, rows, book()), t).some((m) => m.r === k);
               update(mate ? `「${eventName(mate)}」と同じ時期にしました${res.moved ? '（順番も合わせました）' : ''}` : `「同じ時期」を外しました${still ? '。時期の書き方が同じなので、そろったままです' : ''}`);
             }
             const again = mateBox.querySelector(`select[data-row="${k}"]`); if (again) again.focus();
@@ -3044,18 +3081,23 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       });
     }
 
+    const setCal = (cal) => { if (cal) p.timelineCal = cal; else delete p.timelineCal; }; // 段に分けていない年表の、月日
     /** 段の変更を入れる（元に戻せる） */
     function applyRows(newRows, rowFor, msg) {
-      const was = { rows: p.timelineRows, old: p.timelineRowsOld, order: p.timeline.slice(), row: new Map(p.timeline.map((t) => [t, t.row])) };
+      const was = { rows: p.timelineRows, old: p.timelineRowsOld, cal: p.timelineCal, order: p.timeline.slice(), row: new Map(p.timeline.map((t) => [t, t.row])) };
       p.timeline.forEach((t) => { const id = rowFor(t); if (id) t.row = id; });
       p.timelineRows = newRows;
       p.timelineRowsOld = newRows.length ? [] : rows; // やめても、段の名前と、どの段の出来事だったかは残しておく
-      if (newRows.length) setOrder(TL.arrange(p.timeline, newRows, months()).order);
+      if (!newRows.length) { // 1本に戻すと、月日の決まりも1つ。出来事のある段が、どれも同じ決まりなら、それを使う。違えば、おまかせ
+        const used = rows.filter((r, k) => p.timeline.some((t) => TL.rowIndex(rows, t) === k)); const same = new Set(used.map((r) => JSON.stringify(TL.calOf(r))));
+        setCal(same.size === 1 ? used[0].cal : null);
+      } else if (!rows.length) setCal(null); // 分けたら、月日は段ごとに決める（前に決めたことは、いまある出来事の段が引きつぐ。下の rowsDialog）
+      if (newRows.length) setOrder(TL.arrange(p.timeline, newRows, calendarBook(p, newRows)).order);
       touch();
       if (alive()) renderDetail();
       undoToast(msg, () => {
         const pane = document.querySelector('.tl-pane'); if (pane && pane.closeDialog) pane.closeDialog(); // 書く画面を開いたまま戻したら、先に閉じる
-        p.timelineRows = was.rows; p.timelineRowsOld = was.old;
+        p.timelineRows = was.rows; p.timelineRowsOld = was.old; setCal(was.cal);
         was.row.forEach((id, t) => { if (id == null) delete t.row; else t.row = id; });
         p.timeline = TL.restoreOrder(was.order, p.timeline);
         touch();
@@ -3071,7 +3113,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     /** 時間の進み方（世界によって、時間の速さが違うとき）を決める画面。「保存」を押すまでは変えない */
     function paceDialog(focusAt) {
       const now = TL.rebase(rows); const b = TL.baseRow(now); // b … もとになる段（この段と比べて決める）
-      const a = TL.arrange(p.timeline, rows, months());
+      const a = TL.arrange(p.timeline, rows, book());
       const nameOf = (k) => `「${TL.rowName(rows, k)}」`;
       const lost = (k) => { const q = a.apart.find((o) => o.r === k || o.r === b); return !!q || !a.periods.some((o) => o.same && [b, k].every((r) => o.items.some((m) => m.r === r))); };
       const num = (v) => { const n = Number(String(v).normalize('NFKC').replace(/,/g, '').trim()); return n > 0 && n <= 1000000 ? n : 0; }; // 全角の数字でも読む
@@ -3086,9 +3128,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           clear(say); say.classList.remove('error-text');
           const q = paceFor(d);
           if (!q) { say.classList.add('error-text'); say.appendChild(h('p', null, '0より大きく、1000000までの数を入れてください。')); return; }
-          const s = TL.speedOf({ pace: q });
+          const [from, to] = [b, k].map((r) => a.book.main(r)); // 1年の長さは、世界によって違うことがある
+          const days = (from.len * q.own * TL.daysIn(to, q.ownUnit)) / (q.base * TL.daysIn(from, q.baseUnit)); // もとの段の1年のあいだに、この段でたつ日数
           say.append(h('p', null, `${nameOf(k)}で${TL.amount(q.own * 10, q.ownUnit)}すごすと、${nameOf(b)}では${TL.amount(q.base * 10, q.baseUnit)}たっています。`),
-            h('p', null, `${nameOf(b)}で1年たつと、${nameOf(k)}では${TL.spanText(1 / s)}たっています。`));
+            h('p', null, `${nameOf(b)}で1年たつと、${nameOf(k)}では${TL.spanText(days / to.len, to)}たっています。`));
         };
         const set = (on) => { d.on = on; draw(k); box.querySelector('[aria-pressed=true]').focus(); };
         const chip = (on, label) => h('button', { type: 'button', class: 'chip' + (d.on === on ? ' active' : ''), 'aria-pressed': String(d.on === on), autofocus: k === (focusAt == null || focusAt === b ? boxes.findIndex(Boolean) : focusAt) && d.on === on, onclick: () => { if (d.on !== on) set(on); } }, label);
@@ -3099,7 +3142,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         UI.append(box, [h('div', { class: 'tl-pace-name' }, h('i', { class: 'tl-mark' }), TL.rowName(rows, k)),
           h('div', { class: 'chips', role: 'group', 'aria-label': '進み方' }, chip(false, `${nameOf(b)}と同じ速さ`), chip(true, 'ちがう速さ'))]);
         if (!d.on) return;
-        const tied = TL.paceFromTies(a, k, b, months());
+        const tied = TL.paceFromTies(a, k, b);
         const examples = (tied ? [Object.assign({ tied: true }, tied)] : []).concat([['d', 1, 'y'], ['h', 1, 'y'], ['d', 10, 'd'], ['y', 1, 'd']].map(([baseUnit, own, ownUnit]) => ({ base: 1, baseUnit, own, ownUnit })));
         UI.append(box, [h('div', { class: 'tl-pace-row' }, part(b, 'base', 'baseUnit'), part(k, 'own', 'ownUnit', '＝')),
           h('div', { class: 'field' }, h('span', { class: 'field-hint' }, `例（押すと入ります。左が${nameOf(b)}、右が${nameOf(k)}）`),
@@ -3130,9 +3173,104 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       });
     }
 
+    const monthsBtn = () => btn('月日を決める', { icon: 'calendar', small: true, ghost: true, class: 'tlb-months', title: 'その世界に月日があるかどうかと、1年の月の数・1か月の日数・月の名前を決めます', onClick: () => monthsDialog() });
+    /** おまかせのとき、なぜそう書くのか（js/timeline.js の bookOf の why） */
+    const WHY = {
+      wrote: '出来事に「4月」のように書いてあるので、月日のある世界とみなしています。', names: '世界観ルールに月の名前があるので、その名前で書きます。',
+      earth: '地球と同じとみなして、1月〜12月で書きます。', none: '月が書いていないので、月日のない世界とみなしています。年と「3日後」だけで書きます。',
+    };
+    /**
+     * 月日を決める画面：その世界（段）に月日があるか・1年が何か月で、1か月が何日か・月の名前（js/timeline.js の calOf）。「保存」を押すまでは変えない
+     * 段に分けていない年表では、年表ぜんたいで1つ（p.timelineCal）
+     */
+    function monthsDialog() {
+      const lanes = inRows ? rows : [{ id: '', name: '', cal: p.timelineCal }]; const nameOf = (k) => (inRows ? `「${TL.rowName(rows, k)}」` : 'この年表');
+      const named = calendarMonths(p); const auto = TL.bookOf(p.timeline, lanes.map((r) => Object.assign({}, r, { cal: null })), named); // named … 世界観ルールの、月の名前
+      const st = p.rules.setting && W.isOtherWorld(p.rules.setting) ? p.rules.setting : null; const long = st && st.yearDays !== 365 ? st.yearDays : 0; // 「舞台」で決めてある、1年の日数
+      const whole = (v, most) => { const n = Number(String(v).normalize('NFKC').trim()); return Number.isInteger(n) && n >= 1 && n <= most ? n : 0; }; // 全角の数字でも読む
+      const cut = (v) => { const a = String(v || '').trim().split(/\s*[、,，]\s*|\s+/); while (a.length && !a[a.length - 1]) a.pop(); return a; }; // 「霜月、、花月」… 2月には、名前がない
+      const draft = lanes.map((r, k) => {
+        const q = TL.calOf(r); const own = q && q.kind === 'own' ? q : null; const n = own ? own.n : auto.main(k).n; const each = own && Array.isArray(own.days) ? own.days : null;
+        return { kind: q ? q.kind : 'auto', n: String(n), days: String(each ? each[0] : own ? own.days : long % n === 0 && long / n >= 1 && long / n <= TL.CAL.days ? long / n : 30), each: each && each.map(String), names: (own ? own.names || [] : named).join('、') };
+      });
+      /** 書いてあるものを、年表の決まりに：{ cal }。数がおかしければ { bad: 直す欄, say: 知らせること } */
+      const read = (d) => {
+        if (d.kind !== 'own') return { cal: d.kind === 'auto' ? null : { kind: d.kind } };
+        const n = whole(d.n, TL.CAL.months); if (!n) return { bad: 'n', say: `1年の月の数は、1から${TL.CAL.months}までの数を入れてください。` };
+        const days = (d.each ? Array.from({ length: n }, (_, m) => (m in d.each ? d.each[m] : d.days)) : [d.days]).map((v) => whole(v, TL.CAL.days)); const m = days.indexOf(0);
+        if (m >= 0) return { bad: d.each ? 'm' + m : 'days', say: `${d.each ? `${m + 1}か月目` : '1か月'}の日数は、1から${TL.CAL.days}までの数を入れてください。` };
+        const names = cut(d.names); if (names.length > n) return { bad: 'names', say: `月の名前が${names.length}個あり、月の数（${n}）より多くなっています。`, n: names.length <= TL.CAL.months ? names.length : 0 };
+        return { cal: TL.calOf({ cal: { kind: 'own', n, days: d.each ? days : days[0], names } }) };
+      };
+      const boxes = lanes.map((_, k) => h('div', { class: 'tl-pace tl-cal tone-' + (tones[k] || 'none'), role: 'group', 'aria-label': `${nameOf(k)}の月日` }));
+      const says = [];
+      /** どの世界の案内も書き直す（おまかせの段は、同じ暦の段の決まりに合わせるので、ほかの段を変えても変わる） */
+      const tell = () => {
+        const all = draft.map(read); const B = TL.bookOf(p.timeline, lanes.map((r, k) => Object.assign({}, r, { cal: all[k].cal || null })), named);
+        draft.forEach((d, k) => {
+          const el = says[k]; const { bad, say, n, cal } = all[k]; clear(el); el.classList.toggle('error-text', !!bad); const line = (text) => el.appendChild(h('p', null, text));
+          if (bad) { line(say); if (n) el.appendChild(btn(`月の数を${n}にする`, { small: true, onClick: () => { d.n = String(n); draw(k); tell(); boxes[k].querySelector('[data-cal="n"]').focus(); } })); return; }
+          if (!cal) { const o = B.main(k); line(o.why === 'same' ? `${nameOf(o.of)}と同じ暦なので、同じ決まりにします。` : WHY[o.why]); return; }
+          if (cal.kind === 'none') { line('月は書きません。年と「3日後」だけで書きます。'); return; }
+          const sp = cal.kind === 'own' ? TL.yearOf(cal) : TL.EARTH; const names = cal.names || []; const m = Math.min(4, sp.n);
+          line(`1年は${sp.n}か月・${sp.len}日です。「${names[m - 1] || `${m}月`}${Math.min(10, sp.at[m] - sp.at[m - 1])}日」のように書きます。`);
+          if (cal.kind !== 'own') return;
+          if (sp.len !== 365) line(`地球の1年（365日）より、${Math.abs(sp.len - 365)}日${sp.len > 365 ? '長く' : '短く'}なります。`);
+          if (long && sp.len !== long) line(`世界観ルールの「舞台」では、1年は${UI.fmtNum(long)}日になっています。`);
+          if (names.length && names.length < sp.n) line(`月の名前は${names.length}個です。${names.length + 1}か月目からは「${names.length + 1}月」と書きます。`);
+        });
+      };
+      const draw = (k) => {
+        const d = draft[k]; const box = boxes[k]; clear(box); says[k] = h('div', { class: 'small tl-say', role: 'status' });
+        UI.append(box, [inRows ? h('div', { class: 'tl-pace-name' }, h('i', { class: 'tl-mark' }), TL.rowName(rows, k)) : null,
+          h('div', { class: 'chips tl-cal-kinds', role: 'group', 'aria-label': '月日' }, [['auto', 'おまかせ'], ['none', '月日はない'], ['earth', '地球と同じ'], ['own', '自分で決める']].map(([id, label]) => h('button', {
+            type: 'button', class: 'chip' + (d.kind === id ? ' active' : ''), 'aria-pressed': String(d.kind === id), autofocus: !k && d.kind === id,
+            onclick: () => { if (d.kind === id) return; d.kind = id; draw(k); tell(); box.querySelector('[aria-pressed=true]').focus({ preventScroll: true }); },
+          }, label)))]);
+        if (d.kind === 'own') {
+          const num = (key, label, value, set) => h('input', { type: 'text', inputmode: 'numeric', class: 'input', maxlength: '4', value, 'data-cal': key, 'aria-label': `${nameOf(k)}の${label}`, oninput: (ev) => { set(ev.target.value); tell(); } });
+          const part = (label, input, unit) => h('div', { class: 'tl-pace-part' }, h('span', null, label), input, h('span', null, unit));
+          const grid = h('div', { class: 'tl-cal-days', role: 'group', 'aria-label': '月ごとの日数' });
+          /** 月ごとの日数の欄。月の数を変えたら、欄を足す・減らす（書いた日数は残す） */
+          const fill = () => {
+            clear(grid); grid.hidden = !d.each; if (!d.each) return; const names = cut(d.names);
+            Array.from({ length: whole(d.n, TL.CAL.months) }, (_, m) => { if (!(m in d.each)) d.each[m] = d.days; grid.appendChild(h('div', { class: 'tl-cal-day' }, h('span', null, names[m] || `${m + 1}月`), num('m' + m, `${m + 1}か月目の日数`, d.each[m], (v) => { d.each[m] = v; }), h('span', null, '日'))); });
+          };
+          const same = part('1か月は', num('days', '1か月の日数', d.days, (v) => { d.days = v; }), '日'); same.hidden = !!d.each;
+          const names = textInput(d.names, (v) => { d.names = v; const a = cut(v); [...grid.children].forEach((e, m) => { e.firstChild.textContent = a[m] || `${m + 1}月`; }); use.hidden = !named.length || cut(v).join() === named.join(); tell(); }, { textarea: true, rows: 3, placeholder: '例：霜の月、雪解けの月、芽吹きの月、…' }); names.setAttribute('data-cal', 'names');
+          const use = h('button', { type: 'button', class: 'chip', hidden: !named.length || cut(d.names).join() === named.join(), onclick: () => { d.names = named.join('、'); draw(k); tell(); boxes[k].querySelector('[data-cal="names"]').focus({ preventScroll: true }); } }, '世界観ルールの月の名前を使う');
+          fill();
+          UI.append(box, [h('div', { class: 'tl-pace-row' }, part('1年は', num('n', '1年の月の数', d.n, (v) => { d.n = v; fill(); }), 'か月'), same,
+            btn(d.each ? 'どの月も同じ日数にする' : '月ごとに日数を変える', { small: true, class: 'tl-cal-each', onClick: () => { d.each = d.each ? null : Array.from({ length: whole(d.n, TL.CAL.months) }, () => d.days); draw(k); tell(); box.querySelector('.tl-cal-each').focus({ preventScroll: true }); } })),
+          grid, h('div', { class: 'field' }, UI.field('月の名前（なくてもよい）', names, '1月から順に、「、」で区切って書きます。'), use)]);
+        }
+        box.appendChild(says[k]);
+      };
+      boxes.forEach((_, k) => draw(k)); tell();
+      closeDialog = UI.modal({
+        title: '月日を決める',
+        onClose: () => { closeDialog = null; backToPane(); },
+        body: h('div', { class: 'stack tl-dlg' },
+          h('p', { class: 'small' }, `「4月10日」のような月日が、その世界にあるかどうかを決めます。ない世界では、年表に月を書きません。`),
+          boxes,
+          h('p', { class: 'small muted' }, '出来事に自分で書いた時期（「王国暦312年4月」など）は、どれを選んでも、そのまま残ります。')),
+        actions: [
+          { label: 'キャンセル', ghost: true },
+          { label: '保存', primary: true, onClick: () => {
+            const all = draft.map(read); const at = all.findIndex((q) => q.bad);
+            if (at >= 0) { boxes[at].querySelector(`[data-cal="${all[at].bad}"]`).focus(); return false; }
+            if (all.every((q, k) => JSON.stringify(q.cal) === JSON.stringify(TL.calOf(lanes[k])))) return undefined;
+            if (inRows) { applyRows(rows.map((r, k) => { const o = Object.assign({}, r); if (all[k].cal) o.cal = all[k].cal; else delete o.cal; return o; }), () => null, '月日を変えました'); return undefined; }
+            const was = p.timelineCal; const put = (cal) => { setCal(cal); touch(); if (alive()) renderDetail(); };
+            put(all[0].cal); undoToast('月日を変えました', () => put(was)); return undefined;
+          } },
+        ],
+      });
+    }
+
     /** 時間がまだそろっていない2つの段から、同じころの出来事を1つずつ選んで、そろえる画面 */
     function matchDialog(r, to) {
-      const { order } = TL.arrange(p.timeline, rows, months());
+      const { order } = TL.arrange(p.timeline, rows, book());
       const say = h('p', { class: 'small tl-say', role: 'status' });
       const pick = [Math.min(r, to), Math.max(r, to)].map((k, i) => {
         const list = order.filter((t) => TL.rowIndex(rows, t) === k);
@@ -3155,7 +3293,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
             if (none) return bad(`「${TL.rowName(rows, none.k)}」の出来事を選んでください。`, none.sel);
             const [x, y] = pick.map((o) => o.list[+o.sel.value]);
             const was = { order: p.timeline.slice(), sync: new Map(p.timeline.map((t) => [t, t.sync])) };
-            const res = TL.link(p.timeline, x, y, rows, months(), UI.uid('ts'));
+            const res = TL.link(p.timeline, x, y, rows, book(), UI.uid('ts'));
             if (!res) return bad('この2つは、順番が入れ違うので、そろえられません。ほかの組を選んでください。', pick[0].sel);
             setOrder(res.list); touch(); show(); renderTabs();
             setTimeout(() => { if (board && alive()) board.reveal(y); }, 60);
@@ -3186,7 +3324,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const list = h('div', { class: 'stack tl-rows-list' });
       const moved = h('div', { class: 'small tl-say', role: 'status' });
       // はじめて分けるとき：いまある出来事を入れる段。年の書き方から、現代（西暦・元号）か、別の世界かを見当づける
-      const real = () => { const w = p.timeline.map((t) => W.parseWhen(t.when, months())).filter(Boolean); return !w.length || w.filter((x) => x.era ? /^(令和|平成|昭和|大正|明治|西暦)$/.test(x.era) : x.y >= 1800).length * 2 >= w.length; };
+      const real = () => { const B = book(); const w = p.timeline.map((t) => B.read(0, t.when).w).filter(Boolean); return !w.length || w.filter((x) => x.era ? /^(令和|平成|昭和|大正|明治|西暦)$/.test(x.era) : x.y >= 1800).length * 2 >= w.length; };
       const guess = !old.length && loose && !real() ? 1 : 0;
       let home = draft[guess].id;
       const homeSel = h('select', { class: 'input', onchange: (ev) => { home = ev.target.value; } });
@@ -3238,7 +3376,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       };
       const examples = start.length ? null : h('div', { class: 'chips', role: 'group', 'aria-label': '段の名前の例' }, ROW_EXAMPLES.map((x) => h('button', { type: 'button', class: 'chip', onclick: () => { x.names.forEach((name, k) => { if (draft[k]) draft[k].name = name; else draft.push({ id: UI.uid('tr'), name }); }); fixTones(); home = draft[x.home == null ? guess : x.home].id; draw(); } }, x.names.join('・'))));
       const save = () => {
-        const clean = TL.rebase(draft.map((r, k) => Object.assign({ id: r.id, name: nameOf(r, k), tone: r.tone }, r.mark === undefined ? {} : { mark: r.mark }, TL.paceOf(r) ? { pace: r.pace } : {})));
+        const clean = TL.rebase(draft.map((r, k) => Object.assign({ id: r.id, name: nameOf(r, k), tone: r.tone }, r.mark === undefined ? {} : { mark: r.mark }, TL.paceOf(r) ? { pace: r.pace } : {}, TL.calOf(r) ? { cal: r.cal } : {})));
+        const kept = !inRows && TL.calOf({ cal: p.timelineCal }) && clean.find((r) => r.id === home && !r.cal); if (kept) kept.cal = p.timelineCal; // 分けるとき：年表で決めてあった月日は、いまある出来事の段へ（その段で決めてあれば、そちらを使う）
         const rowFor = (t) => { const id = goesTo.get(rowIdOf(t)) || rowIdOf(t); return clean.some((r) => r.id === id) ? id : home; };
         applyRows(clean, rowFor, inRows ? '段を変えました' : `年表を${clean.length}つの段に分けました`);
       };
@@ -3366,7 +3505,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (asList) body = listView(); else { board = rowsView(); body = board.el; }
     // 時期で並べ替え：「〇〇年」と読める出来事だけを、同じ暦どうしで年・月・日の順に。読めない出来事はその場所のまま
     const sortBtn = btn('時期の順に並べ替え', { icon: 'list', small: true, ghost: true, title: '「王国暦312年 春」のように年が書いてある出来事を、古い順に並べます（年の読めない出来事は動かしません）', onClick: () => {
-      const { list, dated } = TL.sortByTime(p.timeline, rows, months());
+      const { list, dated } = TL.sortByTime(p.timeline, rows, book());
       if (!dated) { toast('年の書いてある出来事が2つ以上ないと並べ替えられません'); return; }
       if (list.every((t, k) => t === p.timeline[k])) { toast('もう時期の順に並んでいます'); return; }
       const before = p.timeline.slice();
@@ -3378,7 +3517,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     } });
     const addBtn = btn('出来事を追加', { icon: 'plus', onClick: () => addEvent() });
     if (asList) {
-      box.appendChild(h('div', { class: 'row wrap' }, sortBtn));
+      box.appendChild(h('div', { class: 'row wrap' }, sortBtn, monthsBtn()));
       box.appendChild(body);
       box.appendChild(addBtn);
     } else {
@@ -3387,6 +3526,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       box.appendChild(h('div', { class: 'row wrap tl-adds' }, addBtn, sortBtn));
     }
     watchShape();
+    box.openMonths = () => monthsDialog();
     return box;
   }
 
@@ -3428,7 +3568,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         b.textContent = label;
       }
     } });
-    return h('div', { class: 'row wrap eco-ai' }, b, h('span', { class: 'small muted' }, '空いている欄だけを埋めます'));
+    return h('div', { class: 'stack-sm' }, h('div', { class: 'row wrap eco-ai' }, b, h('span', { class: 'small muted' }, '空いている欄だけを埋めます')),
+      NS.AI ? NS.AI.costLine(e.art ? 'この生き物の設定と絵、世界観の文' : 'この生き物の設定と、世界観の文', 'eco') : null);
   }
 
   /**
@@ -3859,6 +4000,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         btn('画像で保存（PNG）', { small: true, icon: 'download', onClick: () => saveFigure(e, 'png') }),
         btn('SVGで保存', { small: true, ghost: true, icon: 'download', onClick: () => saveFigure(e, 'svg') }),
         aiBtn));
+      if (aiBtn && NS.AI) tools.appendChild(NS.AI.costLine('この生き物の設定', 'shape'));
     };
     box.append(h('h3', { class: 'form-section' }, '姿の図', h('span', { class: 'check-note' }, '体の形と大きさの設定から描きます。自分の絵も貼れます')), stage, note, pinList, tools);
     renderTools();
@@ -4115,20 +4257,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         const rows = NS.Timeline.rowsOf(p);
         const { periods, here } = timelineLayout(p);
         const tones = NS.Timeline.tones(rows);
-        const pace = (k) => (NS.Timeline.paceOf(rows[k]) ? h('div', { class: 'book-then' }, paceText(rows, k)) : null);
+        const cal = (q) => (calText(q) ? h('div', { class: 'book-then' }, `月日：${calText(q)}`) : null);
+        const pace = (k) => [NS.Timeline.paceOf(rows[k]) ? h('div', { class: 'book-then' }, paceText(rows, k)) : null, cal(rows[k].cal)]; // 時間の進み方と、月日の決まり
         const kindOf = (t) => NS.Timeline.kindOf(NS.Timeline.kindsOf(p), t);
         const what = (t) => [kindOf(t) ? h('span', { class: 'book-kind' }, kindMark(kindOf(t)), h('span', { class: 'book-reading' }, NS.Timeline.kindName(kindOf(t)) + '　')) : null, h('strong', null, t.title || ''), t.place && entryName(p, t.place) ? h('span', { class: 'book-reading' }, '（' + entryName(p, t.place) + '）') : null, t.desc ? h('div', null, t.desc) : null];
         const table = (list) => h('table', { class: 'book-table' }, h('tbody', null, list.map((t) => h('tr', null, h('th', null, t.when || ''), h('td', null, what(t))))));
         const sec = h('section', { class: 'book-section' }, h('h2', null, label));
-        if (!rows.length) sec.appendChild(table(p.timeline));
+        if (!rows.length) UI.append(sec, [cal(p.timelineCal), table(p.timeline)]);
         else if (rows.length <= 4) {
           // 段を横に並べた表：上から下へ時間が進み、同じ行が同じころ。出来事のない段には、いつにあたるかを薄く書く
           sec.appendChild(h('table', { class: 'book-table book-rows' },
-            h('thead', null, h('tr', null, rows.map((r, k) => h('th', { scope: 'col', class: 'tone-' + tones[k] }, NS.Timeline.rowName(rows, k), pace(k))))),
+            h('thead', null, h('tr', null, rows.map((r, k) => h('th', { scope: 'col', class: 'tone-' + tones[k] }, NS.Timeline.rowName(rows, k), ...pace(k))))),
             h('tbody', null, periods.map((q) => h('tr', { class: q.same ? 'is-same' : null }, rows.map((r, k) => h('td', null, q.items.some((m) => m.r === k) ? q.items.filter((m) => m.r === k).map((m) => h('div', { class: 'book-event' }, m.t.when ? h('div', { class: 'book-when' }, m.t.when) : null, what(m.t)))
               : h('div', { class: 'book-then' }, (here(k, q) || {}).text || ''))))))));
         } else {
-          rows.forEach((r, k) => { const own = periods.reduce((all, q) => all.concat(q.items.filter((m) => m.r === k).map((m) => m.t)), []); if (own.length) UI.append(sec, [h('h3', { class: 'tone-' + tones[k] }, NS.Timeline.rowName(rows, k)), pace(k), table(own)]); });
+          rows.forEach((r, k) => { const own = periods.reduce((all, q) => all.concat(q.items.filter((m) => m.r === k).map((m) => m.t)), []); if (own.length) UI.append(sec, [h('h3', { class: 'tone-' + tones[k] }, NS.Timeline.rowName(rows, k)), ...pace(k), table(own)]); });
         }
         root.appendChild(sec);
       }

@@ -257,8 +257,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const aiBox = h('div', { class: 'dict-ai' });
       const hasKey = NS.AI && NS.AI.hasKey && NS.AI.hasKey();
       out.appendChild(section('AIに聞く', hasKey
-        ? h('div', { class: 'stack-sm' }, btn(`「${q}」の意味・例文・言い換えを聞く`, { icon: 'sparkles', small: true, onClick: () => askAI(q, aiBox) }), aiBox)
-        : h('p', { class: 'small muted' }, '設定 → AI で APIキーを入れると、Claude に意味や例文、言い換えを聞けます。')));
+        ? h('div', { class: 'stack-sm' }, btn(`AIに「${q}」の意味・例文・言い換えを聞く`, { icon: 'sparkles', small: true, onClick: () => askAI(q, aiBox) }), NS.AI.costLine('調べる言葉だけ', 'word'), aiBox)
+        : h('p', { class: 'small muted' }, '設定 → AI で APIキーを入れると、Claude に意味や例文、言い換えを聞けます。料金は使った分だけ、キーを入れた人にかかります。上の辞書は無料です。')));
     }
 
     function loadNet(q, box) {

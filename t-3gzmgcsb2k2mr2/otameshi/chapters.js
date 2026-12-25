@@ -47,6 +47,16 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   /** 年表の見えている所の、まん中にいちばん近いもの */
   const middle = (list) => { const wrap = list[0] && list[0].closest('.tlb'); if (!wrap) return null; const w = wrap.getBoundingClientRect(); const far = (b) => { const r = b.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - w.left - w.width / 2); }; return list.reduce((a, b) => (far(b) < far(a) ? b : a)); };
 
+  // ───── 年表の月日 ─────
+  const MONTHS = '霜月、花月、火月、穂月';
+  /** 年表の段と、その目もりの字（年と月）のうち、見えているもの */
+  const lane = (name) => all('.tlb .tlb-lane')[NS.App.project.timelineRows.findIndex((r) => r.name === name)];
+  const marks = (name) => { const w = all('.tlb')[0].getBoundingClientRect(); return [...lane(name).querySelectorAll('.tlb-no')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.left >= w.left && r.right <= w.right; }); };
+  const named = () => marks('異世界').filter((e) => /[霜花火穂]月/.test(e.textContent));
+  /** 「月日を決める」の画面の、異世界の所 */
+  const world = () => [...document.querySelectorAll('.modal .tl-cal')].find((e) => e.textContent.includes('異世界')) || null;
+  const own = (key) => { const e = world(); return e && e.querySelector(`[data-cal="${key}"]`); };
+
   // ───── お知らせ ─────
   const entries = () => [...document.querySelectorAll('.news-entry')];
   const goTo = (word) => (d) => [...d.querySelectorAll('.news-go')].find((b) => b.textContent.includes(word)) || null;
@@ -54,6 +64,32 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   let old = null; const oldOne = () => { if (!old || !old.isConnected) old = entries().find((d) => !d.open && goTo('年表')(d)) || null; return old; };
 
   return [
+    {
+      key: 'months', name: '年表の月日', title: '年表：世界ごとに決める月日', icon: 'calendar', own: 'months',
+      what: '月があると分かる世界にだけ、月を書くようになりました。その世界だけの月も、自分で決められます。',
+      open: () => ex.months(), close: () => ex.seal('months'),
+      steps: [
+        { say: '下の「異世界」の段には、もう「4月」「7月」のような月を書きません。月があるか、分からないためです。', at: () => lane('異世界'), ok: () => marks('現代').some((e) => /月/.test(e.textContent)) && marks('異世界').length > 0 && !marks('異世界').some((e) => /月/.test(e.textContent)) },
+        { say: 'その世界に月があるときは、自分で決められます。「月日を決める」を押してみます。', at: () => all('.tlb-months')[0], act: 'tap', then: world, ok: () => !!world() },
+        { say: '世界ごとに選べます。異世界は「自分で決める」にしてみます。', at: () => [...world().querySelectorAll('.chip')].find((b) => b.textContent === '自分で決める'), act: 'tap', then: () => world().querySelector('.tl-pace-row'), ok: () => !!own('n') },
+        { say: '月の数と、1か月の日数を変えられます。ここでは、4か月・90日にしてみます。', at: () => world().querySelector('.tl-pace-row'), act: async (el, a) => (await a.type(own('n'), '4')) && a.type(own('days'), '90'), then: () => world().querySelector('.tl-say'), ok: () => /1年は4か月・360日/.test(world().textContent) },
+        { say: '月の名前も付けられます（なくても大丈夫です）。', at: () => own('names'), act: (el, a) => a.type(el, MONTHS), then: () => world().querySelector('.tl-say'), ok: () => own('names').value === MONTHS && /穂月10日/.test(world().textContent) },
+        { say: '「保存」を押すと、その名前の月が、異世界の段に並びます。書いた出来事は、変わりません。', at: () => [...document.querySelectorAll('.modal .btn')].find((b) => b.textContent.trim() === '保存'), act: 'tap', then: named, wait: 2600, ok: () => !world() && named().length > 0 },
+      ],
+    },
+    {
+      key: 'aicost', name: 'AIの料金', title: 'AI：いくらかかって、だれが払うか', icon: 'yen', own: 'aicost',
+      what: '設定の「AI」を開くと、いまの料金と、だれが払うかが、ひと目で分かります。新しい AI「5.6」も選べます。',
+      open: () => ex.ai(), close: () => {},
+      steps: [
+        { say: '設定の「AI」です。キーを入れていない人には、いちばん上に「いまは 0円」と出ます。', at: () => q('.modal .ai-bill'), ok: () => /いまは 0円/.test(q('.modal .ai-bill').textContent) },
+        { say: '無料のものと、有料のものです。書くことや、AI を使わない添削は、いつでも無料です。', at: () => q('.modal .ai-fee'), ok: () => q('.modal .ai-fee').querySelectorAll('.is-free').length === 2 },
+        { say: '払うのは、キーを入れて使った人だけです。夢筆を作った人や、ほかの人には、請求されません。', at: () => q('.modal .ai-who') },
+        { say: 'くわしい決まりは、ここを押すと読めます。', at: () => q('.modal .ai-more > summary'), act: 'tap', then: () => q('.modal .ai-more li'), wait: 2600, ok: () => q('.modal .ai-more').open },
+        { say: '使う AI に、新しい「5.6」を足しました。選んであるのは、前と同じ AI です。', at: () => [...document.querySelectorAll('.modal .ai-model')].slice(0, 2), ok: () => q('.modal .ai-model input:checked').value === NS.AICost.FIRST },
+        { say: '「5.6」では、送った文章が30日間保存されます。選ぶ前に、ここで読めます。', at: () => q('.modal .ai-model-keep') },
+      ],
+    },
     {
       key: 'news', name: 'お知らせ', title: 'お知らせ：変わったことが読める', icon: 'bell', own: 'news',
       what: '夢筆が新しくなったとき、何が変わったかを読める場所です。変わった所へ、そのまま行けます。',

@@ -502,9 +502,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         if (typeof r.tone === 'string' && /^[a-z]{1,16}$/.test(r.tone)) row.tone = r.tone; // 色
         if (typeof r.mark === 'string' && /^[a-z]{0,16}$/.test(r.mark)) row.mark = r.mark; // 印（'' … 付けない）
         if (r.pace && NS.Timeline.paceOf(r)) row.pace = { base: r.pace.base, baseUnit: r.pace.baseUnit, own: r.pace.own, ownUnit: r.pace.ownUnit }; // 時間の進み方（無ければ、ほかの段と同じ）
+        const cal = NS.Timeline.calOf(r); if (cal) row.cal = cal; // その世界の月日（無ければ、おまかせ）
         return row;
       });
     });
+    // 段に分けていない年表の、月日（js/timeline.js の calOf。無ければ、おまかせ）
+    const tcal = NS.Timeline.calOf({ cal: p.timelineCal }); if (tcal) p.timelineCal = tcal; else delete p.timelineCal;
     p.ideas = arr(p.ideas).filter((i) => i && typeof i === 'object');
     p.ideas.forEach((i) => {
       if (!okId(i.id)) i.id = UI.uid('i');

@@ -13,13 +13,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // 1ファイル版（file:// で開いたとき）は、同じ版をファイルの中に埋め込んである（tools/build.mjs。globalThis.__tsuzuriSDK）
   const SDK_URL = new URL('js/vendor/anthropic-sdk.js', location.href).href;
   const KEY_STORAGE = 'tsuzuri.apiKey';
-  const MODELS = [
-    ['claude-opus-5-5', 'Claude Opus 5.5（高品質・おすすめ）'],
-    ['claude-sonnet-5-5', 'Claude Sonnet 5.5（速くて安価）'],
-    ['claude-haiku-5-5', 'Claude Haiku 5.5（最安・簡易チェック向け）'],
-  ];
+  // 選べる AI の種類・料金の計算は js/aicost.js
+  const Cost = NS.AICost;
+  const { MODELS } = Cost;
   // サーバー側のフォールバックに対応しているモデル
-  const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5']);
+  const FALLBACK_MODELS = new Set(['claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5']);
 
   let sdkPromise = null;
   function loadSDK() {
@@ -274,6 +272,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (errorCode(e) === 'enforced_spend_limit_reached') return '今月使える金額の上限に達しました（Anthropic が決めている枠です）。' + resumeAt(e) + '使っている金額は、Claude Console で確かめられます';
       if (e instanceof Anthropic.BadRequestError && /reached your specified (?:workspace )?API usage limits/i.test(e.message || '')) return 'Claude Console で決めた、今月の上限に達しました。' + resumeAt(e) + '続けて使うときは、Claude Console の「Spend limits」で上限を変えてください';
       if (e instanceof Anthropic.RateLimitError) return '利用上限に達したか混み合っています。少し待ってからやり直してください';
+      // 支払い：402 は billing_error（Claude Platform Docs「Errors」）。先に買った分がなくなったときの文は資料に載っていないので、「credit balance」の言葉でも見分ける
+      if (e.status === 402 || /credit balance/i.test(e.message || '')) return 'Anthropic への支払いのことで、止まっています（先に買った分がなくなった、など）。Claude Console の「Billing」で確かめてください。買い足すと、また使えます';
+      // 送った文章を30日間保存する決まりの AI（Opus 5.6）を、「保存しない」契約の人が使おうとしたとき（400。同「What's new in Claude Opus 5.6」）
+      if (e instanceof Anthropic.BadRequestError && /data retention/i.test(e.message || '')) return 'この AI は、送った文章を30日間保存する決まりです。お使いの Anthropic の契約は「保存しない」になっているため、使えません。設定 → AI で、ほかの AI を選んでください';
       if (e instanceof Anthropic.BadRequestError) return 'リクエストが受け付けられませんでした：' + (e.message || '');
       if (e instanceof Anthropic.InternalServerError) return 'AIサーバーでエラーが起きました。少し待ってからやり直してください';
       if (e instanceof Anthropic.APIConnectionError) return 'AIサーバーに接続できませんでした。インターネット接続を確認してください';
@@ -283,7 +285,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   function baseParams(system, user, maxTokens) {
     const st = settings();
-    const model = st.aiModel || 'claude-opus-5-5';
+    const model = Cost.modelOf(st.aiModel).id;
     const params = {
       model,
       max_tokens: maxTokens || 32000,
@@ -298,22 +300,81 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return params;
   }
 
+  // ───── 使った分の料金（js/aicost.js） ─────
+  const lastCost = {}; // 使い道（添削・辞書…）ごとの、最後の1回の料金（ドル。null は、分からなかった回）。開いている間だけ覚える
+  const costListeners = new Set();
+  /** 1回ぶんを書きとめて、画面の「前回・今月」を書き直す。kind … 使い道（costLine と同じ名前） */
+  function noteCost(usd, kind) {
+    lastCost[kind || 'panel'] = usd;
+    Cost.add(usd);
+    costListeners.forEach((fn) => { try { fn(); } catch (e) { /* 何もしない */ } });
+  }
+
   /** ストリーミングで呼び出して最終メッセージを得る */
   async function run(params, opts) {
     opts = opts || {};
     let Anthropic = null;
+    let sent = false; // 送り始めたか
+    let answering = false; // 向こうから返事が始まったか
+    let done = false; // 返事が最後まで届いたか（届けば、かかった料金が分かる）
     try {
       const c = await makeClient();
       Anthropic = c.Anthropic;
+      if (opts.signal && opts.signal.aborted) throw new Error('キャンセルしました'); // パスワードを聞いている間にやめた：まだ送っていない
       const stream = c.client.beta.messages.stream(params, { signal: opts.signal });
+      sent = true;
+      stream.on('connect', () => { answering = true; });
       if (opts.onText) stream.on('text', (delta, snapshot) => opts.onText(snapshot));
       const msg = await stream.finalMessage();
+      done = true;
+      noteCost(Cost.costOf(msg), opts.kind);
       if (msg.stop_reason === 'refusal') throw new Error('AIがこの依頼に応じませんでした。内容や範囲を変えて試してください');
       if (msg.stop_reason === 'max_tokens') throw new Error('出力が長すぎて途中で切れました。選択範囲を絞ってやり直してください');
+      // 決めた形（JSON）に合う答えを作れなかったとき。中身は空か、途中で切れている（Claude Platform Docs「Structured outputs：Troubleshooting」）
+      if (msg.stop_reason === 'schema_enforcement_failed') throw new Error('AIの答えの形がくずれていました。もう一度ためしてください');
       return msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
     } catch (e) {
-      throw new Error(friendlyError(e, Anthropic));
+      if (!sent || done) throw new Error(friendlyError(e, Anthropic));
+      // 送ったあとに途中でやめた・答えの途中でつながりが切れたときは、料金がかかることがある（金額は、こちらでは分からない）。
+      // Anthropic がエラーを返したときは、かからない（「How do I pay for my Claude API usage?」）
+      const stopped = e instanceof Anthropic.APIUserAbortError;
+      const cut = answering && (e instanceof Anthropic.APIConnectionError || !(e instanceof Anthropic.APIError));
+      if (stopped || cut) noteCost(null, opts.kind);
+      throw new Error(cut && !stopped ? 'AIの答えの途中で、つながりが切れました。もう一度ためしてください' : friendlyError(e, Anthropic));
     }
+  }
+
+  /** 今月の分の言葉：「約13円（3回）」。金額が分からない回だけのときは、回数だけ */
+  function monthText() {
+    const m = Cost.spent();
+    if (!m.n) return '0円（まだ使っていません）';
+    return m.n === m.blind ? `${m.n}回（金額は分かりません）` : `${Cost.yen(m.usd)}（${m.n}回）`;
+  }
+
+  /**
+   * AI のボタンのそばに置く、料金の案内（本人の要望：「ひと目でわかるように」）。押す前に読めるように、いつも出しておく。
+   * send … 押すと Anthropic に送るもの（「調べる言葉だけ」など）。kind … 使い道（その使い道の「前回」だけを出す）。
+   * 使うたびに「前回・今月」を書き直し、画面から消えたらやめる。行の数は変えない（書き直したときに、下のボタンが動いて押し間違えないように）
+   */
+  function costLine(send, kind) {
+    const el = h('span', { class: 'ai-cost' });
+    let shown = false;
+    const fill = () => {
+      if (el.isConnected) shown = true;
+      else if (shown) { costListeners.delete(fill); keyListeners.delete(fill); return; }
+      clear(el);
+      if (!hasKey()) {
+        el.append(icon('yen', 14), h('span', null, 'AI を使う有料のボタンです。使うには、設定の「AI」でキーを入れます（入れるまで0円）。'));
+        return;
+      }
+      const last = lastCost[kind || 'panel'];
+      el.append(icon('yen', 14), h('span', null, `押すと、${send}が Anthropic に送られ、キーを入れた人（あなた）に料金がかかります。`,
+        h('strong', { class: 'ai-cost-now' }, `${last === undefined ? '' : `前回 ${last === null ? '金額は不明' : Cost.yen(last)}・`}今月 ${monthText()}`)));
+    };
+    fill();
+    costListeners.add(fill);
+    keyListeners.add(fill);
+    return el;
   }
 
   async function runJSON(system, user, schema, opts) {
@@ -509,7 +570,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   async function askWord(project, word, signal, onText) {
     const params = baseParams(WORD_SYSTEM, '調べたい語：' + word, 4000);
     params.output_config.effort = 'low';
-    return run(params, { signal, onText });
+    return run(params, { signal, onText, kind: 'word' });
   }
 
   async function ask(ctx, question, scope, signal, onText) {
@@ -543,7 +604,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     ].join('\n');
     const user = settingsBlock(project) + `\n\n## 作品「${project.title}」の原稿${per < Infinity ? '（長いので、話ごとに途中を省いています）' : ''}\n<manuscript>\n${body}\n</manuscript>`;
     const params = baseParams(system, user, 8000);
-    const out = await run(params, { signal, onText });
+    const out = await run(params, { signal, onText, kind: 'synopsis' });
     return out.trim();
   }
 
@@ -632,7 +693,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     try {
       const params = baseParams(system, user);
       params.output_config.format = { type: 'json_schema', schema };
-      const text = await run(params, { signal: opts.signal, onText: opts.onText });
+      const text = await run(params, { signal: opts.signal, onText: opts.onText, kind: 'score' });
       let raw;
       try { raw = JSON.parse(text); } catch (e) { throw new Error('AIの応答を読み取れませんでした'); }
       const chapter = opts.chapterId ? (all.find((c) => c.id === opts.chapterId) || {}).title : '';
@@ -654,7 +715,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       wrap.appendChild(h('div', { class: 'empty' },
         icon('sparkles', 32),
         h('p', null, 'Claude（AI）による添削・設定矛盾チェック・相談が使えます。'),
-        h('p', { class: 'small muted' }, '利用には Anthropic の APIキー が必要です（利用料は従量課金で、キーの持ち主に請求されます）。ルールベースの「添削」「設定チェック」タブはAIなしでも使えます。'),
+        h('p', { class: 'ai-zero' }, h('strong', null, 'いまは 0円です。'), 'AI を使うには、Anthropic の APIキーを入れます。料金は使った分だけで、キーを入れた人が払います。'),
+        h('p', { class: 'small ai-note' }, '「添削」「設定チェック」のタブは、AI を使わないので、ずっと無料です。'),
         vaultKeyGone() ? h('p', { class: 'small warn-text' }, VAULT_GONE + '。') : null,
         btn('APIキーを設定する', { icon: 'sliders', primary: true, onClick: () => openKeyDialog(() => ctx.rerender()) })));
       return wrap;
@@ -760,7 +822,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     fillLock();
     keyListeners.add(fillLock);
     wrap.append(
-      h('p', { class: 'small muted' }, `モデル：${(MODELS.find((m) => m[0] === st.aiModel) || MODELS[0])[1].replace(/（.*）/, '')}。本文と設定資料がAnthropicのAPIに送信されます。`),
+      costLine('本文と設定資料'),
+      h('p', { class: 'small ai-note' }, `使う AI：${Cost.modelOf(st.aiModel).name}`),
       lockLine,
       scopeRow,
       h('div', { class: 'grid-2' },
@@ -770,7 +833,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       resultBox,
       h('h3', { class: 'panel-h' }, 'AIに相談'),
       question,
-      h('div', { class: 'row' }, btn('相談する', { icon: 'feather', class: 'ai-run', onClick: () => {
+      h('div', { class: 'row' }, btn('AIに相談する', { icon: 'feather', class: 'ai-run', onClick: () => {
         const q = question.value.trim();
         if (!q) { question.focus(); return; }
         start('ask', q);
@@ -905,19 +968,81 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           opt('local', 'パスワードなしで、この端末に保存', 'おすすめしません。この端末を使える人なら、誰でもキーを使えます。')));
     };
 
-    const model = h('select', { class: 'input', onchange: (e) => { st.aiModel = e.target.value; changed(); } },
-      MODELS.map(([v, l]) => h('option', { value: v, selected: st.aiModel === v }, l)));
+    // 使う AI：1つずつ、向いている所・料金・送った文章がどうなるかを、選ぶ前に読めるように並べる（選んであるものは、変えない）
+    const modelList = () => h('div', { class: 'ai-models', role: 'radiogroup', 'aria-label': '使う AI' }, MODELS.map((m) => h('label', { class: 'ai-model' },
+      h('input', { type: 'radio', name: 'ai-model', value: m.id, checked: Cost.modelOf(st.aiModel).id === m.id, onchange: () => { st.aiModel = m.id; changed(); } }),
+      h('span', { class: 'ai-model-text' },
+        h('span', { class: 'ai-model-name' }, h('strong', null, m.name), m.tag ? h('span', { class: 'ai-tag' }, m.tag) : null),
+        h('span', null, m.what),
+        h('span', { class: 'ai-model-price' }, `料金：${m.price}`),
+        m.keep ? h('span', { class: 'ai-model-keep' }, `送った文章は、Anthropic に${m.keep}日間保存されます（許可しないかぎり、AI の学習には使われません）`) : null))));
     const effort = h('select', { class: 'input', onchange: (e) => { st.aiEffort = e.target.value; changed(); } },
       [['low', '速さ優先'], ['medium', '標準'], ['high', '丁寧']].map(([v, l]) => h('option', { value: v, selected: (st.aiEffort || 'medium') === v }, l)));
     const SPEND_URL = 'https://platform.claude.com/spending/spend-limits';
     const KEYS_URL = 'https://platform.claude.com/settings/keys';
-    const testOut = h('span', { class: 'small muted' });
+    const BILLING_URL = 'https://platform.claude.com/spending/billing';
+    const COST_URL = 'https://platform.claude.com/cost';
+    const testOut = h('span', { class: 'small ai-note', role: 'status' });
     const link = (href, label) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label);
+
+    // ───── 料金：何に、だれが払うのか（本人の要望：2026-12-25「ひと目でわかるように変えてくれませんか？説明も加えて」） ─────
+    // いちばん上に、今の答え（いまは0円か、押したときだけか）を大きく。その下に、無料と有料・だれが払うかの表。細かいことは、たたんでおく。
+    // 根拠は js/aicost.js の頭。画面を開いたときは、ここから読み始める（data-focus="top"）
+    const spentOut = h('dd');
+    const spentNote = h('p', { class: 'small ai-note' });
+    const fillSpent = () => {
+      const m = Cost.spent();
+      spentOut.textContent = monthText();
+      clear(spentNote);
+      spentNote.append(`円は、1ドル${Cost.YEN}円で計算した目安です。`, m.blind ? `途中でやめるなどして、金額が分からない${m.blind}回分は入っていません。` : '', '正しい金額は、Claude Console の ', link(COST_URL, '「Cost」'), ' で見られます。');
+    };
+    let spentShown = false;
+    const onCost = () => { if (box.isConnected) spentShown = true; else if (spentShown) { costListeners.delete(onCost); return; } fillSpent(); };
+    costListeners.add(onCost);
+    const billCard = () => {
+      if (!hasKey()) {
+        return h('section', { class: 'ai-bill', tabindex: '-1', dataset: { focus: 'top' }, 'aria-label': 'AIの料金' },
+          h('p', { class: 'ai-bill-big' }, 'いまは 0円'),
+          h('p', null, 'AI のキーを入れていないので、料金はかかりません。下に AI の名前が出ていても、0円のままです。'));
+      }
+      fillSpent();
+      return h('section', { class: 'ai-bill has-key', tabindex: '-1', dataset: { focus: 'top' }, 'aria-label': 'AIの料金' },
+        h('p', { class: 'ai-bill-big' }, ['AI のボタンを', '押したときだけ、', '料金がかかります'].map((t) => h('span', null, t))),
+        h('p', null, '払うのは、キーを入れた人（あなた）です。使った分だけ、Anthropic に払います。'),
+        h('dl', { class: 'ai-spent' }, h('dt', null, '今月、この端末で使った分'), spentOut),
+        spentNote);
+    };
+    const feeRow = (tag, text, paid) => h('tr', { class: paid ? 'is-paid' : 'is-free' }, h('th', { scope: 'row' }, h('span', { class: 'ai-tag' }, tag)), h('td', null, text));
+    const whoRow = (who, tag, text, paid) => h('tr', { class: paid ? 'is-paid' : 'is-free' }, h('th', { scope: 'row' }, who), h('td', null, h('span', { class: 'ai-tag' }, tag), h('span', { class: 'ai-who-say' }, text)));
+    const feeTables = () => h('div', { class: 'ai-fees' },
+      h('table', { class: 'ai-fee' }, h('caption', null, '無料のもの・有料のもの'), h('tbody', null,
+        feeRow('無料', '書く・設定資料・地図・年表・辞書・書き出しなど'),
+        feeRow('無料', 'AI を使わない「添削」「設定チェック」「採点」'),
+        feeRow('有料', '「AI」と書いてあるボタンを押したとき（キーを入れていなければ、押しても0円）', true))),
+      h('table', { class: 'ai-fee ai-who' }, h('caption', null, 'だれが払う？'), h('tbody', null,
+        whoRow('キーを入れていない人', '0円', '夢筆は、無料で使えます'),
+        whoRow('キーを入れた人', 'その人が払う', 'Anthropic に、使った分だけ', true),
+        whoRow('夢筆を作った人や、ほかの人', '0円', 'だれが使っても、請求されません'))));
+    const usd = (n) => `${n}ドル`;
+    const more = () => h('details', { class: 'ai-more' },
+      h('summary', null, '料金のしくみを、もっとくわしく'),
+      h('ul', null,
+        h('li', null, '先に買った分だけ使えます。Claude Console の ', link(BILLING_URL, '「Billing」'), ' で「クレジット」を買うと（5ドルから）、使った分がそこから減ります。なくなると、AI は止まります。自動で買い足す「Auto-reload」をオンにしたときだけ、かってに買い足されます。'),
+        h('li', null, '無料のお試しはありません。買ったクレジットは1年で使えなくなり、返金もありません。'),
+        h('li', null, 'チャットの Claude（claude.ai）の有料プランとは、料金が別です。Max・Ultra・Team の人は、Claude Console とつなぐと、毎月のクレジットがつきます。'),
+        h('li', null, '1回の料金は、送る文章と答えの長さで決まります。長い話を送るほど、高くなります。「考える深さ」を「丁寧」にしても、高くなります。'),
+        h('li', null, 'エラーで終わった分には、料金はかかりません。途中で「中止」を押したときと、AI が答えの途中で断ったときは、かかることがあります。'),
+        h('li', null, '自分のキーを人に教えると、その人が使った分も、自分に請求されます。')),
+      h('div', { class: 'ai-price-wrap' }, h('table', { class: 'ai-price' }, h('caption', null, '100万トークンの料金'),
+        h('thead', null, h('tr', null, ['AI', '送る分', '答え'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('tbody', null, MODELS.map((m) => { const p = Cost.PRICE[m.id]; return h('tr', null, h('th', { scope: 'row' }, m.name.replace('Claude ', '')), h('td', null, usd(p.in)), h('td', null, usd(p.out))); })))),
+      h('p', { class: 'small ai-note' }, `2026年12月25日に確かめた料金です。トークンは、AI が文章を数えるときの単位です。Haiku 5.5 で、送る分が10万トークンを超えるときは、送る分が${usd(Cost.PRICE['claude-haiku-5-5'].long.in)}、答えが${usd(Cost.PRICE['claude-haiku-5-5'].long.out)}になります。`),
+      h('p', { class: 'small ai-note' }, '参考：', link('https://platform.claude.com/docs/en/about-claude/pricing', '料金の表（英語・Anthropic）'), '・', link('https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage', '払い方（英語・Anthropic）')));
     // いちばん大事な注意（本人の要望：2026-12-22）。キーを入れる欄の前に置き、入れる前は開いておく。入れたあとは、題だけを残してたたむ。
-    // 画面を開いたときは、キーの欄ではなくここへ移る（autofocus）：先に欄へ移ると、スマホでは注意が画面の上へ隠れ、キーボードも出てしまうため
+    // 画面を開いたときは、キーの欄ではなく、いちばん上の料金の所へ移る（data-focus="top"）：先に欄へ移ると、スマホでは注意が画面の上へ隠れ、キーボードも出てしまうため
     // 根拠：Anthropic「API Key Best Practices」（人と分け合わない・上限を決める・漏れたらすぐ消す）、Claude Platform Docs「Rate limits」の Spend limits（上限を決める場所）
     const care = () => h('details', { class: 'key-care', open: !hasKey() || replacing },
-      h('summary', { class: 'key-care-title', autofocus: true }, icon('alert', 18), h('strong', null, 'APIキーは、人に見せないでください')),
+      h('summary', { class: 'key-care-title' }, icon('alert', 18), h('strong', null, 'APIキーは、人に見せないでください')),
       h('ol', null,
         h('li', null, 'キーを知っている人は、だれでも AI を使えます。料金は、キーの持ち主（あなた）にかかります。人に送ったり、画面の写真に写したりしないでください。夢筆の作者が、キーを聞くこともありません。'),
         h('li', null, '1か月に使える金額の上限を、先に決めておいてください。上限に達すると AI が止まるので、使いすぎを防げます。決めるには、Claude Console の ', link(SPEND_URL, '「Spend limits」'), ' を開き、「Monthly spend limit」（1か月の上限）の「Set limit」を押して、金額を入れます（決めてあるときは「Adjust limit」と出ます）。'),
@@ -938,22 +1063,29 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     function render() {
       clear(box);
       box.append(
-        h('p', { class: 'small muted' }, 'Anthropic の Claude を使ってAI添削・設定チェック・相談を行います。APIキーは Claude Console（platform.claude.com）で作れます。キーは作品のバックアップに入らず、Anthropic（api.anthropic.com）以外には送られません。'),
+        billCard(), feeTables(), more(),
+        h('h3', { class: 'ai-h' }, 'APIキー（AI を使うための鍵）'),
+        h('p', { class: 'small ai-note' }, 'AI は、Anthropic の Claude を使います。キーは Claude Console（platform.claude.com）で作れます。作品のバックアップには入らず、Anthropic（api.anthropic.com）のほかには送られません。'),
         care(),
         hasKey() && !replacing ? statusBox() : entryBox(),
         tips,
-        h('div', { class: 'grid-2' }, UI.field('モデル', model), UI.field('考える深さ', effort)),
-        h('div', { class: 'row' }, btn('接続テスト', { small: true, icon: 'check', disabled: !hasKey(), onClick: async () => {
+        h('h3', { class: 'ai-h' }, '使う AI'),
+        modelList(),
+        h('p', { class: 'small ai-note' }, 'Opus 5.6 のほかの AI では、送った文章は、ふつう保存されません。'),
+        UI.field('考える深さ', effort, '「丁寧」にするほどよく考えます。その分、料金も高くなります。'),
+        h('div', { class: 'row wrap' }, btn('AIの接続テスト', { small: true, icon: 'check', disabled: !hasKey(), onClick: async () => {
           testOut.textContent = '確認中…';
           try {
-            const params = baseParams('「OK」とだけ返してください。', 'テスト', 64);
+            // 考える分も答えの長さに数えられるので、少し余裕を持たせる（答えは「OK」だけなので、料金はふつう1円未満）
+            const params = baseParams('「OK」とだけ返してください。', 'テスト', 1024);
             params.output_config.effort = 'low';
-            const out = await run(params);
+            const out = await run(params, { kind: 'test' });
             testOut.textContent = '接続できました（応答：' + out.trim().slice(0, 20) + '）';
           } catch (e) {
             testOut.textContent = e.message;
           }
-        } }), testOut));
+        } }), h('span', { class: 'small ai-note' }, 'つながるかを試します。料金は、ふつう1円未満です。')),
+        testOut);
     }
     render();
     return box;
@@ -988,7 +1120,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const params = baseParams(system, user, 4000);
     params.output_config.effort = 'low';
     params.output_config.format = { type: 'json_schema', schema };
-    const text = await run(params, { signal });
+    const text = await run(params, { signal, kind: 'shape' });
     try { return JSON.parse(text); } catch (e) { throw new Error('AIの応答を読み取れませんでした'); }
   }
 
@@ -1020,10 +1152,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(art.src);
       if (m) params.messages[0].content = [{ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } }, { type: 'text', text: '（上の絵は作者が描いたこの生き物です）\n\n' + text }];
     }
-    const out = await run(params, { signal });
+    const out = await run(params, { signal, kind: 'eco' });
     try { return JSON.parse(out); } catch (e) { throw new Error('AIの応答を読み取れませんでした'); }
   }
 
-  NS.AI = { busy: () => !!running || pending > 0, hasKey, isLocked, ensureKey, lockKey, removeKey, moveKeyToVault, moveKeyOutOfVault, vaultKeyGone, onKey: (fn) => keyListeners.add(fn), offKey: (fn) => keyListeners.delete(fn), keyWhere, keyMask, proofread, checkConsistency, ask, askWord, locate, creatureShape, creatureEcology, ECO_KEYS, synopsis, scoreNovel, MODELS };
+  NS.AI = { busy: () => !!running || pending > 0, hasKey, isLocked, ensureKey, lockKey, removeKey, moveKeyToVault, moveKeyOutOfVault, vaultKeyGone, onKey: (fn) => keyListeners.add(fn), offKey: (fn) => keyListeners.delete(fn), keyWhere, keyMask, costLine, proofread, checkConsistency, ask, askWord, locate, creatureShape, creatureEcology, ECO_KEYS, synopsis, scoreNovel, MODELS };
   NS.AIPanel = Panel;
 })(window.Tsuzuri = window.Tsuzuri || {});

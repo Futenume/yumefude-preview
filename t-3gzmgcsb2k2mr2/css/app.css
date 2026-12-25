@@ -877,7 +877,7 @@ ruby rt { font-size: 0.5em; }
 .tlb-zooms { flex: none; display: flex; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; }
 .tlb-zoom { display: grid; place-items: center; min-width: 38px; height: 34px; padding: 0 8px; border: 0; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
 .tlb-zoom + .tlb-zoom { border-left: 1px solid var(--line-strong); }
-.tlb-box.none :is(.tlb-zooms, .tlb-keys, .tlb-legend) { display: none; }
+.tlb-box.none :is(.tlb-zooms, .tlb-keys, .tlb-notes) { display: none; }
 .tlb-zoom[aria-disabled=true] { color: var(--muted); cursor: default; }
 .tlb-zoom[aria-disabled=true] > .icon { opacity: 0.45; }
 .tlb-zoom[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
@@ -981,9 +981,9 @@ ruby rt { font-size: 0.5em; }
 .tlb-keys { display: flex; align-items: center; gap: 4px 12px; padding: 4px 6px 4px 12px; border-top: 1px solid var(--line); }
 .tlb-key-list { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 12.5px; line-height: 1.5; color: var(--ink); }
 .tlb-key { --ball: 15px; display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
-.tlb-kinds { flex: none; }
-.tlb-legend { margin: 0; padding: 5px 12px; font-size: 12px; line-height: 1.5; color: var(--ink-2); border-top: 1px solid var(--line); }
-.tlb-legend:empty { display: none; }
+.tlb-kinds, .tlb-months { flex: none; }
+.tlb-notes { display: flex; align-items: center; gap: 4px 12px; padding: 2px 6px 2px 12px; border-top: 1px solid var(--line); }
+.tlb-legend { flex: 1 1 auto; min-width: 0; margin: 0; padding: 3px 0; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
 /* 押した丸の内容。もう一度押すまで残る札を、古い順に並べる */
 .tlb-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 10px; padding: 10px 12px 12px; border-top: 1px solid var(--line-strong); background: var(--surface-2); }
 .tlb-hint { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
@@ -1108,7 +1108,8 @@ ruby rt { font-size: 0.5em; }
   .tlb-foot-btns > .tlb-edit { padding: 0 7px; }
   .tlb-fact { grid-template-columns: 4.1em minmax(0, 1fr); }
   .tlb-panel-desc { line-height: 1.6; }
-  .tlb-legend { padding: 3px 10px; font-size: 11.5px; }
+  .tlb-notes { padding: 0 4px 0 10px; }
+  .tlb-legend { padding: 2px 0; font-size: 11.5px; }
   .tlb-keys { padding: 0 4px 0 10px; }
 }
 /* 一覧で書く：段の色の点と、左の線 */
@@ -1135,6 +1136,18 @@ ruby rt { font-size: 0.5em; }
 .tl-pace-part > span { overflow-wrap: anywhere; }
 .tl-pace-part .input { flex: none; width: 5.2em; }
 .tl-pace-part select.input { width: auto; min-width: 5.4em; }
+/* 月日を決める画面 */
+.tl-cal .tl-pace-part .input { width: 4.2em; text-align: center; }
+.tl-cal-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; }
+.tl-cal-day { display: flex; align-items: center; gap: 6px; }
+.tl-cal-day > span:first-child { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
+.tl-cal-day .input { flex: none; width: 4.2em; text-align: center; }
+.tl-dlg :is(.muted, .field-hint) { color: var(--ink-2); }
+.tl-cal-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 560px) { .tl-cal-kinds { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.tl-cal-kinds .chip { text-align: center; }
+.tl-cal .field > .chip { align-self: flex-start; }
+.tl-cal.tone-none { --t: var(--accent); } /* 段に分けていない年表 */
 /* 段の色の点（段の名前の前に置く） */
 .tl-mark { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--t); vertical-align: 0; }
 .tl-chip.active .tl-mark { box-shadow: 0 0 0 2px var(--surface); }
@@ -2280,6 +2293,59 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .error-text { color: var(--danger); min-height: 1.2em; margin: 0; }
 .warn-text { color: var(--ink-2, var(--ink)); background: var(--mark-warning); border-radius: 6px; padding: 6px 10px; margin: 0; }
 /* AI のキーの注意書き（人に見せない・月の上限を決める・知られたら消す）：入れる前に目に入るように、線で囲む */
+
+/* ───── AI の料金：何に、だれが払うのか（設定 → AI。js/ai.js・js/aicost.js） ───── */
+:root, .lore-book { --free: #38592a; --free-bg: #e2ecd6; --paid: #7a4a08; --paid-bg: #f6e2bd; }
+:root[data-theme="sepia"] { --free: #44532a; --free-bg: #dbe0bf; --paid: #74420a; --paid-bg: #efd3a2; }
+:root[data-theme="dark"] { --free: #bcd8a9; --free-bg: #2b3925; --paid: #efcd8d; --paid-bg: #453415; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="sepia"]) { --free: #bcd8a9; --free-bg: #2b3925; --paid: #efcd8d; --paid-bg: #453415; }
+}
+.ai-note { color: var(--ink-2); line-height: 1.7; }
+.ai-h { margin: 6px 0 -4px; font-size: 15px; line-height: 1.5; word-break: auto-phrase; }
+.ai-bill { display: grid; gap: 6px; padding: 14px 16px; border-radius: 12px; background: var(--free-bg); color: var(--ink); line-height: 1.75; outline: none; }
+.ai-bill.has-key { background: var(--paid-bg); }
+.ai-bill-big { font-size: 26px; font-weight: 700; line-height: 1.4; color: var(--free); word-break: auto-phrase; }
+.ai-bill.has-key .ai-bill-big { font-size: 17px; color: var(--paid); }
+.ai-bill-big > span { display: inline-block; }
+.ai-settings { word-break: auto-phrase; }
+.ai-settings :is(p, li, .ai-model-text > span) { text-wrap: pretty; }
+.ai-settings :is(.muted, .field-hint) { color: var(--ink-2); }
+.ai-bill .ai-note { color: var(--ink); }
+.ai-spent { margin: 4px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--surface); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.ai-spent dt { font-size: 13px; color: var(--ink-2); }
+.ai-spent dd { margin: 0; font-size: 18px; font-weight: 700; }
+.ai-fees { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px 20px; align-items: start; }
+.ai-fee { width: 100%; border-collapse: collapse; line-height: 1.65; }
+.ai-fee caption { text-align: left; font-weight: 700; font-size: 15px; padding-bottom: 6px; }
+.ai-fee th, .ai-fee td { padding: 8px 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; word-break: auto-phrase; }
+.ai-fee th { width: 1%; white-space: nowrap; padding-right: 12px; }
+.ai-who th { width: 44%; white-space: normal; }
+.ai-who-say { display: block; font-size: 13px; color: var(--ink-2); }
+.ai-tag { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.6; white-space: nowrap; background: var(--free-bg); color: var(--free); }
+.is-paid .ai-tag { background: var(--paid-bg); color: var(--paid); }
+.ai-more summary { cursor: pointer; font-weight: 600; }
+.ai-more ul { margin: 8px 0; padding-left: 1.3em; display: grid; gap: 8px; line-height: 1.75; }
+.ai-price-wrap { overflow-x: auto; margin: 12px 0 6px; }
+.ai-price { border-collapse: collapse; }
+.ai-price caption { text-align: left; font-weight: 600; font-size: 13px; padding-bottom: 4px; }
+.ai-price th, .ai-price td { padding: 5px 16px 5px 0; border-top: 1px solid var(--line); text-align: left; font-weight: 400; white-space: nowrap; }
+.ai-price thead th { font-size: 13px; color: var(--ink-2); }
+.ai-models { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 8px; }
+.ai-model { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--paper); cursor: pointer; line-height: 1.65; }
+.ai-model:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.ai-model input { margin: 5px 0 0; accent-color: var(--accent); flex: none; }
+.ai-model-text { display: grid; gap: 2px; font-size: 13.5px; }
+.ai-model-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; }
+.ai-model-name .ai-tag { background: var(--surface-3); color: var(--ink); font-size: 12px; font-weight: 600; }
+.ai-model-price { font-weight: 600; }
+.ai-model-keep { color: var(--paid); }
+/* AI のボタンのそばに置く、料金の案内（NS.AI.costLine） */
+.ai-cost { display: flex; gap: 6px; align-items: flex-start; font-size: 12.5px; line-height: 1.65; color: var(--ink-2); font-weight: 400; }
+.ai-cost .icon { flex: none; margin-top: 3px; color: var(--paid); }
+.ai-cost-now { display: block; color: var(--ink); font-weight: 600; }
+.ai-zero { line-height: 1.75; }
+
 .key-care { padding: 12px 14px; border: 1px solid var(--line-strong); border-left: 4px solid var(--sev-warning); border-radius: 8px; background: var(--surface-2); }
 .key-care-title { display: flex; gap: 8px; align-items: flex-start; line-height: 1.6; cursor: pointer; list-style: none; }
 .key-care-title::-webkit-details-marker { display: none; }

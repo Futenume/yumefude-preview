@@ -121,6 +121,13 @@ async function buttons(browser, base) {
   await page.evaluate(() => document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()));
   await go('dots'); const back = await page.evaluate(() => { const w = document.querySelector('.show-root')._closeWatcher; if (!w) return 'なし'; const at = Tsuzuri.App.route; w.requestClose(); return at + '→' + Tsuzuri.App.route + (OTAMESHI_SHOW.state() ? '（続いている）' : ''); });
   assert(back === 'lore→lore', 'スマホの「戻る」でも、案内だけが終わる（前の画面へは戻らない） ' + back);
+  // 設定を開く話：終わったあとは設定が開いたまま（自分でさわれる）。次の話に進むときと、一覧に戻るときは、閉じてから
+  const open1 = () => page.evaluate(() => [document.querySelectorAll('.modal-overlay').length, (document.querySelector('.modal-overlay h2') || {}).textContent || ''].join());
+  await page.evaluate(() => { window.OTAMESHI_SHOW_RATE = 0.05; }); await go('aicost'); await t.until(() => { const s = OTAMESHI_SHOW.state(); return s && s.done; }); const st1 = await open1();
+  await t.press('.show-next'); await t.until(() => { const s = OTAMESHI_SHOW.state(); return s && s.key === 'news' && !s.loading; }); const st2 = await page.evaluate(() => [...document.querySelectorAll('.modal-overlay h2')].map((e) => e.textContent).join());
+  await go('aicost'); await t.until(() => { const s = OTAMESHI_SHOW.state(); return s && s.done; }); await t.press('.show-home'); await page.waitForSelector('.show-list'); await page.waitForTimeout(200); const st3 = await open1();
+  assert(st1 === '1,設定' && !/設定/.test(st2) && st3 === '0,', `設定を開く話のあと、設定は開いたまま。次の話・一覧に移るときは、閉じる（${[st1, st2 || '-', st3].join(' → ')}）`);
+  await page.evaluate(() => { window.OTAMESHI_SHOW_RATE = 0.35; });
   // 途中で画面が変わったとき（ほかのタブでの操作など）は、おかしな所を押さずに終わる
   await go('dots'); await t.step(0); await page.evaluate(() => Tsuzuri.App.navigate('home'));
   assert(await t.until(() => !OTAMESHI_SHOW.state(), null, 20000) && /画面が変わった/.test(await page.evaluate(() => (document.querySelector('#toast') || {}).textContent || '')), '途中で画面が変わったら、知らせて終わる（関係のない所を押さない）');
@@ -168,7 +175,8 @@ async function keep(browser, base) {
   const mine = await page.evaluate(async (id) => (await Tsuzuri.Store.loadProject(id)).entries.find((x) => x.id === 'ex-sylph').fields.race, a.id);
   assert(f.id !== a.id && titles.length === 2 && titles.some((x) => /（2）$/.test(x)) && mine === 'ハーフエルフ', `自分で書き直した練習帳は、そのまま残る（新しい例は、もう1冊に）：${titles.join('・')}`);
   // 年表も同じ
-  assert(await run('dots') && await run('dots') && await run('sizes') && await run('news'), '年表・大きさ・お知らせの話も、くり返し見られる'); assert((await t.list()).length === 4, '年表の例は1冊ずつ（全部で ' + (await t.list()).length + ' 冊）');
+  assert(await run('months') && await run('months') && await page.evaluate(() => Tsuzuri.App.project.timelineRows.map((r) => (r.cal ? r.cal.kind : '-')).join()) === '-,own', '月日の話は、もう一度見ても、はじめの形（月日なし）から始まる');
+  assert(await run('dots') && await run('dots') && await run('sizes') && await run('news'), '年表・大きさ・お知らせの話も、くり返し見られる'); assert((await t.list()).length === 5, '年表の例は1冊ずつ（全部で ' + (await t.list()).length + ' 冊）');
   assert(!t.errs.length, 'エラーなし ' + t.errs.join(' / ')); await t.ctx.close();
 }
 

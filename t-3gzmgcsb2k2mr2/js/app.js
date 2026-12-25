@@ -530,6 +530,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       tabBar.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
       clear(pane);
       pane.appendChild(SETTINGS_PANES[id]());
+      // 小さい画面では、右のタブが列の外に隠れる。選んだタブが見える所まで、列だけを横に動かす（開いてすぐは、まだ大きさが無いので、描いたあとで）
+      requestAnimationFrame(() => { const t = tabBar.querySelector('.tab.active'); if (!t) return; const a = t.getBoundingClientRect(); const b = tabBar.getBoundingClientRect(); if (a.left < b.left || a.right > b.right) tabBar.scrollLeft += (a.left + a.right - b.left - b.right) / 2; });
     };
     tabs.forEach((t) => tabBar.appendChild(h('button', { type: 'button', class: 'tab', role: 'tab', dataset: { tab: t.id }, onclick: () => show(t.id) }, t.label)));
 

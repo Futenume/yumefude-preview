@@ -9,7 +9,7 @@ let ok = 0; let ng = 0;
 const assert = (c, m) => { if (c) { ok++; console.log('  ✓ ' + m); } else { ng++; console.log('  ✗ ' + m); } };
 const SORRY = /練習帳だけ/;
 /** 新しいところへ行けるボタン：上に並ぶボタン（tries）か、「動かして見る」の話に付く「自分でさわる」（題は title にある） */
-const OWN = { news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
+const OWN = { months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
 const has = (pv, key) => pv.evaluate(([k, s]) => (OTAMESHI_INFO.tries || []).includes(k) || (OTAMESHI_INFO.shows || []).includes(s), [key, OWN[key] || '']);
 const button = (pv, label) => pv.locator('.otameshi-note .btn', { hasText: label }).or(pv.locator(`.otameshi-note .show-own[title="${label}"]`)).first();
 
@@ -79,6 +79,11 @@ async function main(browser, base, dev, name) {
       const some = document.querySelectorAll('.tlb-at.is-some').length; const small = on() + '：まとまった丸' + (some >= 3 ? 'あり' : some); z.find((b) => b.textContent.trim() === '標準').click(); await wait(200);
       return { n: document.querySelectorAll('.tlb-at:not([hidden]) > .tlb-card').length, first: Tsuzuri.App.project.timeline[0].title, look: first + '・' + small + '・種類' + Tsuzuri.App.project.timelineKinds.map((k) => k.name).join('と') };
     }, 13, '最大：まだ書いていない日も丸・最小：まとまった丸あり・種類重要と些細な事と伏線', () => { Tsuzuri.App.project.timelineKinds.pop(); }],
+    ['months', '世界ごとの月日を決めてみる', '月日の例', '.tlb-months', () => {
+      // 現代の段には月が並び、異世界の段には、年だけが並ぶ
+      const say = (i) => [...document.querySelectorAll('.tlb .tlb-nos')[i].children].map((e) => e.textContent).join('');
+      return { n: Tsuzuri.App.project.timeline.length, first: Tsuzuri.App.project.timeline[0].title, look: `現代は月${/\d月/.test(say(0)) ? 'あり' : 'なし'}・異世界は${/年/.test(say(1)) ? '年' : ''}${/月/.test(say(1)) ? 'と月' : 'だけ'}` };
+    }, 8, '現代は月あり・異世界は年だけ', () => { Tsuzuri.App.project.timelineRows[1].cal = { kind: 'earth' }; }],
     ['pace', '時間の進み方が違う世界の例を見る', '時間の進み方の例', '.tlb-pace', async () => {
       // 段の頭には砂時計だけが見え、押したときだけ、となりに速さが出る
       const all = [...document.querySelectorAll('.tlb-pace')]; const seen = all.map((e) => e.textContent.trim()).join('') + (document.querySelector('.tlb-tip:not([hidden])') ? '（はじめから出ている）' : '');
@@ -113,6 +118,13 @@ async function main(browser, base, dev, name) {
     assert(c.id !== a.id && c.n === n && c.look === look && c.first === a.first && c.list === a.list + 1 && /（2）$/.test(c.title) && old.length > 50, `書き直したあとに押しても、最初からはじめの形の${what}が出る。書き直したほうは、作品の一覧に残る`);
     await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); Tsuzuri.App.navigate('home'); });
     await same(what + 'を開いて、書き直した');
+  }
+  if (await has(pv, 'aicost')) {
+    // AI の料金の画面：キーを入れていなければ「いまは 0円」。本番のキーは見えない・変わらない
+    await pv.evaluate(() => { localStorage.removeItem('tsuzuri.apiKey'); Tsuzuri.App.navigate('home'); }); await button(pv, 'AI の料金の画面を見る').click(); await pv.waitForSelector('.modal .ai-bill');
+    const w = await pv.evaluate(() => ({ bill: document.querySelector('.modal .ai-bill').textContent, key: [...document.querySelectorAll('.modal input')].map((e) => e.value).join(' '), ai: [...document.querySelectorAll('.modal .ai-model')].map((e) => e.querySelector('strong').textContent).join() }));
+    assert(/いまは 0円/.test(w.bill) && !/key/i.test(w.key) && /5\.6/.test(w.ai), `「AI の料金の画面を見る」で、設定の「AI」が開く（${w.bill.slice(0, 6)}・選べる AI：${w.ai}）`);
+    await pv.locator('.modal-header button[title="閉じる"]').last().click(); await same('AI の料金の画面を見た');
   }
   if (await has(pv, 'timeline')) {
     // 「3年後」の線は、A（角ばった線）だけ。見くらべる切り替えは、もう出さない

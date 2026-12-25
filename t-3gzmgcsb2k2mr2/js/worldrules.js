@@ -754,10 +754,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    * 年表の「時期」を読む：「王国暦312年 春」「328年秋」「王国暦三百二十八年 五月三日」「霜月十日」など。
    * 戻り値：{ era, y, m, d } （m・d は分からなければ 0）。年が読めなければ null
    * 元号と紀元前は、西暦の年の数にして返す（令和8年 → 2026年。元年は1年。紀元前1年 → 0、紀元前44年 → -43）
-   * months：この世界の月の名前（暦の設定）
+   * months：この世界の月の名前（暦の設定）。year：この世界の1年の月の数（書かなければ12）
+   * 季節は、12か月の年なら 春3月・夏6月・秋9月・冬12月。ほかの年では、1年の同じところにあたる月（10か月の年の春は 2.67月）
    */
   const ERA_YEARS = { 明治: 1867, 大正: 1911, 昭和: 1925, 平成: 1988, 令和: 2018 };
-  function parseWhen(when, months) {
+  function parseWhen(when, months, year) {
     const s = String(when || '').trim();
     const ym = new RegExp('^(.*?)(' + WHEN_NUM + '|元)\\s*年').exec(s);
     if (!ym) return null;
@@ -773,25 +774,35 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const names = (months || []).map((x) => String(x || '').trim()).filter(Boolean);
       const k = names.findIndex((n) => rest.includes(n));
       if (k >= 0) m = k + 1;
-      else if (/春/.test(rest)) m = 3; else if (/夏/.test(rest)) m = 6; else if (/秋/.test(rest)) m = 9; else if (/冬/.test(rest)) m = 12;
+      else {
+        m = /春/.test(rest) ? 3 : /夏/.test(rest) ? 6 : /秋/.test(rest) ? 9 : /冬/.test(rest) ? 12 : 0;
+        if (m && year > 0 && year !== 12) m = ((m - 1) / 12) * year + 1;
+      }
     }
     const dd = new RegExp('(' + WHEN_NUM + ')\\s*日').exec(rest);
     if (dd) d = parseNum(dd[1]) || 0;
     if (m > 24) m = 0;
     return { era, y, m, d };
   }
-  /** 2つの時期の間（「15年後」「1年6か月後」「3か月後」「同じ年」）。比べられなければ ''。前に戻っていれば back: true */
-  function whenGap(a, b, monthsPerYear) {
+  const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  /**
+   * 2つの時期の間（「15年後」「1年6か月後」「3か月後」「同じ年」）。比べられなければ null。前に戻っていれば back: true
+   * year：1年の月の数（書かなければ12）か、その世界の月日 { n: 月の数, at: 月の始まりまでの日数の並び, len: 1年の日数, show: 月を書くか }（js/timeline.js の暦の帳面）
+   */
+  function whenGap(a, b, year) {
     if (!a || !b || a.era !== b.era) return null;
-    const mpy = monthsPerYear > 0 ? monthsPerYear : 12;
+    const sp = year && typeof year === 'object' ? year : null;
+    if (sp && sp.show === false) return gapInDays(a, b, sp);
+    const mpy = sp ? sp.n : year > 0 ? year : 12;
+    const daysIn = (m) => (sp ? Math.round(sp.at[m] - sp.at[m - 1]) || Math.round(sp.len / mpy) : mpy === 12 ? MONTH_DAYS[m - 1] || 30 : Math.round(365 / mpy));
     if (a.m && b.m) {
-      const total = (b.y - a.y) * mpy + (b.m - a.m);
+      const total = Math.round((b.y - a.y) * mpy + (b.m - a.m)); // 12か月でない年の季節は、月の数が半端になる（2.67月）
       const n = Math.abs(total);
       const yy = Math.floor(n / mpy); const mo = n % mpy;
       const dd = total === 0 && a.d && b.d ? b.d - a.d : 0;
       if (total === 0) return dd ? { text: `${Math.abs(dd)}日${dd > 0 ? '後' : '前'}`, back: dd < 0 } : { text: '同じ月', back: false };
-      if (n < mpy && a.d && b.d) { // 日まで分かるとき。月の日数は、12か月の暦ならふつうの月、ほかは1年を月の数で割った日数
-        const [p, q] = total > 0 ? [a, b] : [b, a]; const len = mpy === 12 ? [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][p.m - 1] || 30 : Math.round(365 / mpy); const days = len - p.d + q.d;
+      if (n < mpy && a.d && b.d) { // 日まで分かるとき。月の日数は、その世界の月日で（数だけのときは、12か月の暦ならふつうの月、ほかは1年を月の数で割った日数）
+        const [p, q] = total > 0 ? [a, b] : [b, a]; const len = daysIn(p.m); const days = len - p.d + q.d;
         // 月をまたいでいても、1か月に満たなければ、日で（7月30日 → 8月2日 は「3日後」）。それより長ければ、いちばん近い月の数で（7月30日 → 9月2日 は「1か月後」）
         const text = n === 1 && days > 0 && days < len ? `${days}日` : Math.round(n + (q.d - p.d) / len) + 'か月';
         return { text: text + (total > 0 ? '後' : '前'), back: total < 0 };
@@ -799,9 +810,24 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const t = `${yy ? yy + '年' : ''}${mo ? mo + 'か月' : ''}`;
       return { text: t + (total > 0 ? '後' : '前'), back: total < 0 };
     }
+    return gapInYears(a, b);
+  }
+  function gapInYears(a, b) {
     const dy = b.y - a.y;
     if (dy === 0) return { text: '同じ年', back: false };
     return { text: `${Math.abs(dy)}年${dy > 0 ? '後' : '前'}`, back: dy < 0 };
+  }
+  /** 月日のない世界での、2つの時期の間。「か月」を使わずに、年と日で（「15年半後」「半年後」「約90日後」）。どちらも日まで分かれば、ちょうどの日数で（「12日後」「同じ日」） */
+  function gapInDays(a, b, sp) {
+    if (!a.m || !b.m) return gapInYears(a, b);
+    const at = (w) => { const k = Math.min(Math.floor(w.m), sp.n); const from = sp.at[k - 1]; return w.y * sp.len + from + (w.d ? w.d - 1 : (w.m % 1) * (sp.at[k] - from)); };
+    const days = at(b) - at(a); const n = Math.abs(days); const y = n / sp.len; const back = days < 0;
+    const say = (text) => ({ text: text + (back ? '前' : '後'), back });
+    if (a.d && b.d && y < 0.9) return Math.round(n) ? say(`${Math.round(n)}日`) : { text: '同じ日', back: false };
+    if (n < 10) return { text: '同じころ', back: false }; // 同じ季節など。日は分からない
+    if (y < 0.9) return say(y >= 0.42 && y <= 0.58 ? '半年' : `約${Math.round(n / 10) * 10}日`);
+    const whole = Math.floor(y); const rest = y - whole;
+    return say(rest < 0.3 ? `${whole}年` : rest <= 0.7 && whole ? `${whole}年半` : `${whole + 1}年`);
   }
   /**
    * 「物語の今」の年齢 age（{ min, max }）の人が、時期 at のとき何歳か。暦が違えば null。
@@ -812,8 +838,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const dy = at.y - now.y;
     return { min: age.min + dy, max: age.max + dy };
   }
-  /** 並べ替えの順番（同じ数え方の年どうし） */
-  function whenRank(w) { return w.y * 10000 + (w.m || 0) * 100 + (w.d || 0); }
+  /** 並べ替えの順番（同じ数え方の年どうし）。月は24まで、日は400までの世界があり、季節の月は半端になる */
+  function whenRank(w) { return w.y * 1e6 + (w.m || 0) * 1e3 + (w.d || 0); }
 
   NS.WorldRules = {
     parseNum, parseWhen, whenGap, whenRank, ageAt, SETTING_KINDS, ATMOS, WATERS, SUN_COLORS, normSetting, settingIssues, settingLines, isOtherWorld, planetFacts, heroOf, kanji, roundNice, convertUnit, convertYen, describeAmount, unitTable, scan, active, coinSets,

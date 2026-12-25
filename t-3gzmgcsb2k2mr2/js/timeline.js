@@ -3,9 +3,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
  *
  * 作品のデータ（どれも、無ければこれまでどおり 1 本の年表）
  *   p.timeline     … 出来事。順番は、これまでと同じく並んでいる順
- *   p.timelineRows … 段 [{ id, name, tone, mark, pace }]。上から順。空なら、段に分けていない
+ *   p.timelineRows … 段 [{ id, name, tone, mark, pace, cal }]。上から順。空なら、段に分けていない
  *                     tone … 段の色（TONES の名前。無ければ、上から順に決める）、mark … 段の印（MARKS の名前。'' … 付けない、無ければ、段の名前から決める）
  *                     pace … 時間の進み方が違う段だけにある（下の「目盛り」）
+ *                     cal  … その世界の月日（1年が何か月か・1か月が何日か・月の名前か、「月日はない」）。本人が決めた段だけにある（下の「月日」）
+ *   p.timelineCal  … 段に分けていない年表の月日（段の cal と同じ形）
  *   出来事の row   … 段の id。無い・知らない id のときは、いちばん上の段として見せる（出来事を隠さない）
  *   出来事の sync  … 「同じ時期」の印。同じ印の出来事は、暦が違っても、段をまたいでそろえる
  *   p.timelineKinds … 出来事の種類（「重要」「些細な事」など。本人が決める）[{ id, name, color, shape, line }]。無ければ、はじめから用意してある種類（DEFAULT_KINDS）
@@ -15,6 +17,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
  *   ・何も決めていなければ、どの段も同じ速さで時間が進む。だから「同じ時期」が1組あれば、暦の違う段の年どうしも比べられる
  *     （「2026年4月＝王国暦312年 春」なら、王国暦297年は 2011年ごろ）
  *   ・段の pace … 時間の進み方が違う段 { base: 1, baseUnit: 'd', own: 1, ownUnit: 'y' }（ふつうの段の1日のあいだに、この段では1年たつ）
+ *   ・1年の日数が違う世界（段の cal）でも、進み方を決めていなければ、1日の長さは同じとして数える。目盛りの1年は、365日
  *   ・「同じ時期」が2組以上あれば、その間は、両方に合うように進ませる（行くたびに速さが違う物語にも合う）
  *
  * 並べ方。上のものほど強い（下のものは、上と食い違うときには使わない）
@@ -46,6 +49,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** この段の1年が、ふつうの段の何年にあたるか（1 … 同じ速さ） */
   const speedOf = (r) => { const q = paceOf(r); return q ? (q.base * unitOf(q.baseUnit)[2]) / (q.own * unitOf(q.ownUnit)[2]) : 1; };
   const amount = (n, unit) => `${n}${unitOf(unit)[1]}`;
+  /** 単位1つ分の日数（sp … その世界の月日。1か月・1年の長さは、世界によって違う） */
+  const daysIn = (sp, unit) => (unit === 'y' ? sp.len : unit === 'm' ? sp.len / sp.n : unitOf(unit)[2] * 365);
   /** もとになる段（速さを変えていない、いちばん上の段）。無ければ -1 */
   const baseRow = (rows) => rows.findIndex((r) => !paceOf(r));
   /** もとの段の1年が、この段の k 年にあたるとき、それを切りのよい数と単位で（365 → 1日＝1年、100 → 1年＝100年）。ほとんど同じ速さなら null */
@@ -66,18 +71,113 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (!rows.length || baseRow(rows) >= 0) return rows;
     return rows.map((r, k) => { const o = Object.assign({}, r); const q = k ? nicePace(speedOf(rows[0]) / speedOf(r)) : null; if (q) o.pace = q; else delete o.pace; return o; });
   }
-  /** 長さ（年）を、ひと目で分かる言葉に：「16年」「1年3か月」「15日」「3時間」 */
-  function spanText(years) {
-    const y = Math.abs(years);
+  /** 長さ（年）を、ひと目で分かる言葉に：「16年」「1年3か月」「15日」「3時間」。sp … その世界の月日（下の「月日」。無ければ、1年が12か月・365日）。月を書かない世界では「1年半」「半年」「90日」 */
+  function spanText(years, sp) {
+    const y = Math.abs(years); const { n, len, show } = sp && sp.len ? sp : EARTH;
     if (y >= 1000) { const k = 10 ** (Math.floor(Math.log10(y)) - 1); return `${Math.round(y / k) * k}年`; }
-    const mo = Math.round(y * 12);
-    if (mo >= 24) return `${Math.round(y)}年`;
-    if (mo >= 12) return `1年${mo > 12 ? `${mo - 12}か月` : ''}`;
-    if (y * 12 >= 1.75) return `${mo}か月`;
-    const d = y * 365;
+    const d = y * len;
+    if (show === false) {
+      if (y >= 1.7) return `${Math.round(y)}年`;
+      if (y >= 0.9) return y < 1.3 ? '1年' : '1年半';
+      if (y >= 0.42 && y <= 0.58) return '半年';
+      if (d >= 60) return `${Math.round(d / 10) * 10}日`;
+    } else {
+      const mo = Math.round(y * n);
+      if (mo >= 2 * n) return `${Math.round(y)}年`;
+      if (mo >= n) return `1年${mo > n ? `${mo - n}か月` : ''}`;
+      if (y * n >= 1.75) return `${mo}か月`;
+    }
     if (d >= 0.99) return `${Math.round(d)}日`;
     if (d * 24 >= 0.99) return `${Math.round(d * 24)}時間`;
     return `${Math.max(1, Math.round(d * 1440))}分`;
+  }
+
+  // ───── 月日（世界ごと） ─────
+  // 異世界には、月や日付の数え方が、無いこともある。だから、線の目もりなどに月を書くのは、月があると分かる世界だけ。無ければ、年と「3日後」だけで書く
+  // 段の cal … 本人が決めたとき：{ kind: 'none' } 月日はない、{ kind: 'earth' } 1月〜12月、{ kind: 'own', n: 1年の月の数, days: 1か月の日数（数か、月ごとの数の並び）, names: 月の名前（書いていない月は「4月」） } この世界の月日
+  // 無ければ、おまかせ：出来事に「4月」のように書いてあるか、地球の年（西暦・元号など）か、世界観ルールに月の名前があれば、書く。「312年 春」のような季節だけでは、月があるとは、みなさない
+  const DAYS = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
+  /** 地球の月日。n … 1年の月の数、at … 年の初めから、月の初めまでの日数、len … 1年の日数、key … 同じなら、同じ数え方 */
+  const EARTH = { n: 12, at: DAYS, len: 365, key: '' };
+  /** 1年（365日）を、同じ長さの n か月に分けた月日（月の名前の数だけが分かっているとき） */
+  const evenly = (n) => (n === 12 ? EARTH : { n, at: Array.from({ length: n + 1 }, (_, m) => (365 * m) / n), len: 365, key: '' });
+  const CAL = { months: 24, days: 400, name: 20 }; // 決められる、いちばん多い月の数・1か月の日数・月の名前の字の数
+  /** 段の月日の決まりを、正しい形にして返す。無い・こわれているときは null（おまかせ） */
+  function calOf(r) {
+    const q = r && r.cal; const whole = (v, most) => Number.isInteger(v) && v >= 1 && v <= most;
+    if (!q || typeof q !== 'object') return null;
+    if (q.kind === 'none' || q.kind === 'earth') return { kind: q.kind };
+    if (q.kind !== 'own' || !whole(q.n, CAL.months)) return null;
+    const days = Array.isArray(q.days) ? q.days.slice(0, q.n) : Array(q.n).fill(q.days);
+    if (days.length !== q.n || !days.every((d) => whole(d, CAL.days))) return null;
+    const names = (Array.isArray(q.names) ? q.names : []).slice(0, q.n).map((x) => (typeof x === 'string' ? Array.from(x.trim()).slice(0, CAL.name).join('') : ''));
+    return Object.assign({ kind: 'own', n: q.n, days: days.every((d) => d === days[0]) ? days[0] : days }, names.some(Boolean) ? { names } : {});
+  }
+  /** 「この世界の月日」を、数える形に */
+  function yearOf(q) {
+    const at = [0]; for (let m = 0; m < q.n; m++) at.push(at[m] + (Array.isArray(q.days) ? q.days[m] : q.days));
+    return at.join() === DAYS.join() ? EARTH : { n: q.n, at, len: at[q.n], key: 'y' + at.join() };
+  }
+  // 段の名前から分かる、地球の世界（MODERN は、別の世界にもありそうな言葉）と、別の世界
+  const EARTHLY = /現代|現実|現世|地球|日本|東京|令和|平成|昭和|大正|明治|幕末|江戸|戦国|室町|鎌倉|平安|奈良/; const MODERN = /都会|学園|学校|会社/;
+  const OTHERLY = /異世界|別世界|王国|帝国|王都|魔界|魔族|魔王|天界|神界|冥界|地獄|精霊|妖精|竜宮/;
+  // 明治より前の元号（Unicode の CLDR にある、日本の暦のデータから）。「天保3年」は、名前のある暦でも、地球の年
+  const OLD_ERAS = '・大化・白雉・白鳳・朱鳥・大宝・慶雲・和銅・霊亀・養老・神亀・天平・天平感宝・天平勝宝・天平宝字・天平神護・神護景雲・宝亀・天応・延暦・大同・弘仁・天長・承和・嘉祥・仁寿・斉衡・天安・貞観・元慶・仁和・寛平・昌泰・延喜・延長・承平・天慶・天暦・天徳・応和・康保・安和・天禄・天延・貞元・天元・永観・寛和・永延・永祚・正暦・長徳・長保・寛弘・長和・寛仁・治安・万寿・長元・長暦・長久・寛徳・永承・天喜・康平・治暦・延久・承保・承暦・永保・応徳・寛治・嘉保・永長・承徳・康和・長治・嘉承・天仁・天永・永久・元永・保安・天治・大治・天承・長承・保延・永治・康治・天養・久安・仁平・久寿・保元・平治・永暦・応保・長寛・永万・仁安・嘉応・承安・安元・治承・養和・寿永・元暦・文治・建久・正治・建仁・元久・建永・承元・建暦・建保・承久・貞応・元仁・嘉禄・安貞・寛喜・貞永・天福・文暦・嘉禎・暦仁・延応・仁治・寛元・宝治・建長・康元・正嘉・正元・文応・弘長・文永・建治・弘安・正応・永仁・正安・乾元・嘉元・徳治・延慶・応長・正和・文保・元応・元亨・正中・嘉暦・元徳・元弘・建武・延元・興国・正平・建徳・文中・天授・康暦・弘和・元中・至徳・嘉慶・康応・明徳・応永・正長・永享・嘉吉・文安・宝徳・享徳・康正・長禄・寛正・文正・応仁・文明・長享・延徳・明応・文亀・永正・大永・享禄・天文・弘治・永禄・元亀・天正・文禄・慶長・元和・寛永・正保・慶安・承応・明暦・万治・寛文・延宝・天和・貞享・元禄・宝永・正徳・享保・元文・寛保・延享・寛延・宝暦・明和・安永・天明・寛政・享和・文化・文政・天保・弘化・嘉永・安政・万延・文久・元治・慶応・';
+  // 「4月」と書いてあるか。「三月後」「3か月後」のような長さは、数えない
+  const MONTH = /(?:[0-9０-９]+|[〇零一二三四五六七八九十]+)[\s　]*月(?!間|後(?!半)|前(?!半)|のち|あと)/;
+  /** 地球の年か：西暦・元号・紀元前（parseWhen で、暦の名前が '' になる）と、近ごろの年（「2026年」）。「312年」は、分からないので、数えない */
+  const earthYear = (when, w) => !w.era && (w.y >= 1800 || w.y < 1 || /西暦|紀元|AD|BC|明治|大正|昭和|平成|令和/.test(when));
+  /**
+   * 段ごとの月日をまとめた「暦の帳面」。arrange などの months には、月の名前（世界観ルールの、暦の設定）か、これを渡す（続けて何度も使うときは、先に作っておくと速い）
+   *   at(r, era)   … 段 r の、暦 era の月日 { n, at, len, key, show: 月を書くか, names: 書くときの月の名前, read: 読むときの月の名前, speed: 1年が、目盛りの何年（365日）にあたるか, day: 1日が、目盛りの何年にあたるか, why }
+   *                  why … 'set' 本人が決めた、'same' 同じ暦の段（of）に合わせた、'earth' 地球の年、'wrote' 月が書いてある、'names' 世界観ルールに月の名前がある、'none' どれでもない（月は書かない）
+   *   main(r)      … 段 r で、いちばん多く使っている暦の月日
+   *   read(r, when) … その段の月日で、時期を読む（readTime）
+   */
+  function bookOf(events, rows, months) {
+    if (months && months.isBook) return months;
+    const names = (months || []).map((x) => String(x == null ? '' : x).trim()); const known = names.filter(Boolean).length;
+    const set = Array.from({ length: Math.max(1, rows.length) }, (_, r) => calOf(rows[r])); const title = (r) => String((rows[r] && rows[r].name) || '');
+    // どの段の、どの暦に、どんな時期が書いてあるか。名前のある暦は、段をまたいで1つに数える（同じ暦の月の数が、段によって変わらないように）
+    const lanes = set.map(() => ({ eras: new Map(), loose: false })); const all = new Map(); // loose … 年のない「4月の祭り」
+    const tell = (map, era, r, o) => { if (!map.has(era)) map.set(era, { n: 0, earth: 0, most: 0, wrote: false, rows: new Set() }); const e = map.get(era); e.n++; e.earth += o.earth; e.most = Math.max(e.most, o.month); e.wrote = e.wrote || o.wrote; e.rows.add(r); };
+    (events || []).forEach((t) => {
+      const r = rowIndex(rows, t); const when = String(t.when || ''); const { w } = readTime(when, []); const rest = w ? when.slice(when.indexOf('年') + 1) : when;
+      const digit = MONTH.test(when); const wrote = digit || names.some((x) => x && (w || x.length > 1) && rest.includes(x));
+      if (!w) { if (wrote) lanes[r].loose = true; return; }
+      const o = { wrote, month: digit ? w.m : 0, earth: earthYear(when, w) ? 1 : 0 }; tell(lanes[r].eras, w.era, r, o); if (w.era) tell(all, w.era, r, o);
+    });
+    const from = new Map(); set.forEach((q, r) => { if (q) lanes[r].eras.forEach((_, era) => { if (era && !from.has(era)) from.set(era, r); }); }); // 名前のある暦 → 月日を決めてある段
+    const made = new Map(); const mains = []; const kept = new Map(); const base = baseRow(rows);
+    const plain = (sp) => !sp.key && sp.n === 12;
+    const rate = (r, sp) => {
+      const q = paceOf(rows[r]); if (!q) return plain(sp) ? 1 : sp.len / 365;
+      const b = base >= 0 ? main(base) : EARTH; return plain(sp) && plain(b) ? speedOf(rows[r]) : (((q.base * daysIn(b, q.baseUnit)) / (q.own * daysIn(sp, q.ownUnit))) * sp.len) / 365;
+    };
+    const fixed = (q) => (q.kind === 'own' ? Object.assign({}, yearOf(q), { show: true, names: q.names || [], read: q.names || names, why: 'set' }) : Object.assign({}, EARTH, { show: q.kind !== 'none', names: [], read: names, why: 'set' }));
+    /** 別の世界の暦か（名前のある暦は、昔の元号でも、地球の段だけで使っているのでもないとき。名前のない年は、段の名前と、年の大きさから） */
+    const foreign = (r, era) => {
+      const e = (era ? all : lanes[r].eras).get(era); const earthly = (k) => EARTHLY.test(title(k)) && !OTHERLY.test(title(k));
+      return era ? !OLD_ERAS.includes(`・${era}・`) && !(e ? [...e.rows] : [r]).every(earthly) : OTHERLY.test(title(r)) || (!EARTHLY.test(title(r)) && !MODERN.test(title(r)) && !!e && e.earth * 2 < e.n);
+    };
+    const mixed = known > 0 && lanes.some((L, r) => [...L.eras.keys()].some((era) => foreign(r, era))); // 月の名前は、別の世界があれば、その世界のもの
+    const guess = (r, era) => {
+      const e = (era ? all : lanes[r].eras).get(era); const other = foreign(r, era); const wrote = lanes[r].loose || (!!e && e.wrote); const most = e ? e.most : 0;
+      // 月の数：月の名前の数（4つより少なければ、まだ全部は決めていないとみなす）か、書いてある、いちばん大きい月
+      return Object.assign({}, evenly(!other ? 12 : known >= 4 && names.length >= most ? names.length : Math.max(12, most)), { show: wrote || !other || known > 0, names: other || (era && !mixed && names.length === 12) ? names : [], read: names, why: !other ? 'earth' : wrote ? 'wrote' : known ? 'names' : 'none' });
+    };
+    const at = (r, era) => {
+      const id = `${r}|${era}`; let sp = made.get(id); if (sp) return sp;
+      sp = set[r] ? fixed(set[r]) : era && from.has(era) ? Object.assign({}, at(from.get(era), era), { why: 'same', of: from.get(era) }) : guess(r, era);
+      sp.speed = rate(r, sp); sp.day = sp.speed / sp.len; made.set(id, sp); return sp;
+    };
+    const main = (r) => mains[r] || (mains[r] = at(r, ([...lanes[r].eras].sort((p, q) => q[1].n - p[1].n)[0] || [''])[0]));
+    const read = (r, when) => {
+      const id = `${r}|${when}`; let o = kept.get(id); if (o) return o;
+      o = readTime(when, []); if (o.w) { const sp = at(r, o.w.era); if (sp.read.length || sp.n !== 12) o = readTime(when, sp.read, sp.n); }
+      kept.set(id, o); return o;
+    };
+    return { isBook: true, at, main, read };
   }
 
   // ───── 段の色と印（見た目だけ。並べ方には使わない） ─────
@@ -192,10 +292,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    *   rules … 段ごとの、目もりを付けられる所 { parts: [{ from, to, a, b }], first, last }（from 列から to 列まで。その段の年の数で a から b）。年の書いてある出来事がない段は null
    *   seq  … 段ごとの、出来事の並び [{ k: 列, d: 前の出来事から何日か（その段の日の数。分からなければ null）, sure: その間が、どれだけはっきりしているか（2 … 日まで、1 … 月まで、0 … それより粗い）, w: その出来事の時期の細かさ（その段の年の数。前の出来事から数えるときは、数える元の細かさ。読めなければ Infinity） }]
    *   ruleOf(cols) … 別の列の並びでの rules、years … 段ごとの、年の数え方（arrange の yearsIn）
+   *   speed … 段ごとの、1年が目盛りの何年か、day … 段ごとの、1日が目盛りの何年か、own … 段ごとの、おもな月日
    */
   function axis(a, rows) {
-    const cols = []; const later = [];
-    a.periods.forEach((q, n) => { for (let k = 0; k < q.w; k++) { cols[q.x + k] = { t: null, g: -1, soft: false, band: q.same, q: n, lanes: [] }; later[q.x + k] = []; } q.items.forEach((m) => { cols[m.x].lanes.push(m.r); later[m.x][m.r] = laterBy(m.t.when); }); });
+    const cols = []; const later = []; const B = a.book; const own = rows.map((_, r) => B.main(r)); // own … 段ごとの、おもな月日
+    a.periods.forEach((q, n) => { for (let k = 0; k < q.w; k++) { cols[q.x + k] = { t: null, g: -1, soft: false, band: q.same, q: n, lanes: [] }; later[q.x + k] = []; } q.items.forEach((m) => { cols[m.x].lanes.push(m.r); later[m.x][m.r] = laterBy(m.t.when, B.main(m.r)); }); });
     // 前より古い時期は、順番が決まりと食い違っているので、分からないものとして置く。「2026年4月」のあとの「2026年」のように、書き方が粗いだけなら、前と同じ所から
     const top = new Map();
     a.times.forEach((o, k) => {
@@ -207,7 +308,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     // 「3日後」のような時期は、次の、年の書いてある出来事を追いこさないように
     const next = new Map(); const last = new Map();
     for (let k = cols.length - 1; k >= 0; k--) { const o = a.times[k]; if (cols[k].t != null) next.set(cols[k].g, cols[k].t); else if (o && o.soft) Object.assign(cols[k], { t: Math.min(o.t, next.has(o.g) ? next.get(o.g) : Infinity), g: o.g, soft: true }); }
-    const speed = rows.map(speedOf);
+    const speed = own.map((sp) => sp.speed); const day = own.map((sp) => sp.day);
     // 年の分からない出来事のあとの「3日後」「2年後」は、その出来事を 0 として数える（いつかは分からなくても、間の長さは分かるので）
     const seen = []; cols.forEach((c, k) => c.lanes.forEach((r) => {
       const p = seen[r]; seen[r] = k; if (c.t != null || p == null || later[k][r] == null) return;
@@ -226,30 +327,30 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const into = new Map(hops.map((o) => [o.r + '|' + o.to, o])); const seq = rows.map(() => []);
     a.periods.forEach((q) => q.items.forEach(({ t, r, x: k }) => {
       const o = into.get(r + '|' + k); const was = seq[r][seq[r].length - 1]; const on = a.on(t); const rel = !on && was && later[k][r] != null ? laterSure(t.when) : null;
-      const w = on ? on.w / speed[r] : rel != null ? Math.max(was.w, [1, 1 / 12, 1 / 365][rel]) : Infinity;
-      const both = was ? Math.max(was.w, w) : Infinity;
-      seq[r].push({ k, d: o && o.own != null ? o.own * 365 : null, sure: !o || o.own == null ? 0 : rel != null ? rel : both <= 1.01 / 365 ? 2 : both < 0.13 ? 1 : 0, w });
+      const { n, len } = own[r]; const w = on ? on.w / speed[r] : rel != null ? Math.max(was.w, [1, 1 / n, 1 / len][rel]) : Infinity;
+      const both = (was ? Math.max(was.w, w) : Infinity) * len; // 日の数
+      seq[r].push({ k, d: o && o.own != null ? o.own * len : null, sure: !o || o.own == null ? 0 : rel != null ? rel : both <= 1.01 ? 2 : both < 47.5 ? 1 : 0, w });
     }));
     // 日まで分かっている列：日付のある出来事の列（「同じ時期」で結んだ相手の日付でもよい）と、そこから「3日後」のように数えた出来事の列
-    cols.forEach((c, k) => { c.fine = c.lanes.some((r) => { const i = seq[r].findIndex((o) => o.k === k); const o = seq[r][i]; return o.w <= 1.01 / 365 || (i > 0 && o.sure === 2 && cols[seq[r][i - 1].k].fine); }); });
+    cols.forEach((c, k) => { c.fine = c.lanes.some((r) => { const i = seq[r].findIndex((o) => o.k === k); const o = seq[r][i]; return o.w * own[r].len <= 1.01 || (i > 0 && o.sure === 2 && cols[seq[r][i - 1].k].fine); }); });
     const years = rows.map((_, r) => a.yearsIn(r));
     const ruleOf = (cols) => years.map((y) => {
       if (!y) return null;
       const ks = cols.map((c, k) => k).filter((k) => cols[k].t != null && cols[k].g === y.g);
       if (!ks.length) return null;
       const part = (from, to) => { const [ta, tb] = [cols[from].t, cols[to].t]; const c = y.cal(ta); return { from, to, c, a: y.at(c, ta), b: y.at(c, tb) }; };
-      return { first: part(ks[0], ks[0]), last: part(ks[ks.length - 1], ks[ks.length - 1]), parts: ks.slice(1).map((k, n) => part(ks[n], k)), text: y.text, day: y.day };
+      return { first: part(ks[0], ks[0]), last: part(ks[ks.length - 1], ks[ks.length - 1]), parts: ks.slice(1).map((k, n) => part(ks[n], k)), style: y.style };
     });
-    return { cols, hops, rules: ruleOf(cols), ruleOf, years, seq, speed, plain: rows.map((r) => !paceOf(r)) };
+    return { cols, hops, rules: ruleOf(cols), ruleOf, years, seq, speed, day, own, plain: rows.map((r) => !paceOf(r)) };
   }
 
   const NEAR_DAY = 0.02; // 日の数を整数にするときに、計算のずれを見こむ分（日）
-  /** 段 r の出来事 o（seq の1つ）が、その段の暦で何日目か { cal, day, t0: その日の初めの時刻 }。日まで書いていなければ null */
+  /** 段 r の出来事 o（seq の1つ）が、その段の暦で何日目か { cal, day, t0: その日の初めの時刻 }。日まで書いていないか、月日を書かない世界なら null */
   function dayAt(ax, r, o) {
-    const c = ax.cols[o.k]; const y = ax.years[r]; if (!y || c.t == null || c.g !== y.g || o.w > 1.01 / 365) return null;
-    const cal = y.cal(c.t); const v = y.at(cal, c.t) * 365; const day = Math.floor(v + NEAR_DAY); return { cal, day, t0: c.t - (Math.max(0, v - day) * ax.speed[r]) / 365 };
+    const c = ax.cols[o.k]; const y = ax.years[r]; if (!y || c.t == null || c.g !== y.g || o.w * ax.own[r].len > 1.01) return null;
+    const cal = y.cal(c.t); if (!y.style(cal).show) return null; const v = y.at(cal, c.t) * cal.len; const day = Math.floor(v + NEAR_DAY); return { cal, day, t0: c.t - Math.max(0, v - day) * ax.day[r] };
   }
-  /** 段 r の、列 k の出来事の日付 { c: 暦, y, m, d }。「3日後」も、数える元の日付が分かれば出す。分からなければ null */
+  /** 段 r の、列 k の出来事の日付 { c: 暦, y, m, d, sp: その段の月日 }。「3日後」も、数える元の日付が分かれば出す。分からなければ null */
   function dateOf(ax, r, k) { const o = ax.seq[r].find((q) => q.k === k); const q = o && dayAt(ax, r, o); return q ? ax.years[r].date(q.cal, q.day) : null; }
 
   // ───── 小さくしたとき：近い出来事を、1週間・1か月の丸にまとめる ─────
@@ -294,13 +395,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         sum = sum == null || o.d == null ? null : sum + o.d;
         if (gone.has(id(r, o.k))) return;
         if (p != null) {
-          const [a, b] = [ax.cols[p], ax.cols[o.k]]; const y = a.t != null && b.t != null && a.g === b.g ? b.t - a.t : sum == null ? null : (sum / 365) * ax.speed[r];
+          const [a, b] = [ax.cols[p], ax.cols[o.k]]; const y = a.t != null && b.t != null && a.g === b.g ? b.t - a.t : sum == null ? null : sum * ax.day[r];
           hops.push({ r, from: at[p], to: at[o.k], y, own: y == null ? null : y / ax.speed[r] });
         }
         p = o.k; sum = 0;
       });
     });
-    return { ax: { cols, hops, rules: ax.ruleOf(cols), speed: ax.speed, plain: ax.plain }, at, groups };
+    return { ax: { cols, hops, rules: ax.ruleOf(cols), speed: ax.speed, day: ax.day, own: ax.own, plain: ax.plain }, at, groups };
   }
 
   // ───── 大きくしたとき：1日ずつ、丸を置く ─────
@@ -311,19 +412,19 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    *           num: 出来事の日（段と列 'r|k' ごと。{ y, m, d } か、日付のない出来事から数えて { n: 何日後 }。分からなければ null） }
    */
   function daily(ax, side) {
-    const ONE = 1 / 365; const id = (r, k) => r + '|' + k; const near = NEAR_DAY;
+    const id = (r, k) => r + '|' + k; const near = NEAR_DAY;
     const cols = ax.cols.map((c, k) => Object.assign({}, c, { empty: [] }, c.t == null ? { t: 0, g: 'n' + k } : {})); const num = new Map();
     /** 出来事が、何日目か。frame … 数え方（同じなら、引き算で間の日の数が分かる）、v・day … 何日目か、t0 … その日の初め */
     const place = (r, o, was) => {
       const q = dayAt(ax, r, o); if (q) return Object.assign(q, { frame: 'c' });
-      const c = cols[o.k]; const s = ONE * ax.speed[r];
+      const c = cols[o.k]; const s = ax.day[r];
       if (was && was.frame !== 'c' && o.d != null && o.sure === 2) { const v = was.v + o.d; const day = Math.floor(v + near); return { frame: was.frame, v, day, t0: c.t - Math.max(0, v - day) * s }; }
       return { frame: 'e' + o.k, v: 0, day: 0, t0: c.t };
     };
     const want = new Map(); // まとまり → 書いていない日
     ax.seq.forEach((list, r) => {
       const K = side[r]; if (!K) return;
-      const s = ONE * ax.speed[r]; const at = []; list.forEach((o, i) => { at.push(place(r, o, at[i - 1])); });
+      const s = ax.day[r]; const at = []; list.forEach((o, i) => { at.push(place(r, o, at[i - 1])); });
       let end = null; // いちばん近い、左の日（続きのはじめを見分ける）
       const add = (i, g, t, n, day, cal, late) => { if (!want.has(g)) want.set(g, []); want.get(g).push({ r, g, t, n, prev: i < 0 ? -1 : list[i].k, next: i + 1 < list.length ? list[i + 1].k : -1, date: cal ? ax.years[r].date(cal, day) : null, head: end == null || day !== end + 1, late: !!late, ago: late || null }); end = day; };
       list.forEach((o, i) => {
@@ -346,7 +447,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     want.forEach((l, g) => {
       l.sort((a, b) => a.t - b.t); const ks = cols.map((c, k) => k).filter((k) => cols[k].g === g); let j = -1; let low = -1;
       const ok = l.filter((o) => {
-        while (j + 1 < ks.length && cols[ks[j + 1]].t <= o.t + near * ONE * ax.speed[o.r]) j++;
+        while (j + 1 < ks.length && cols[ks[j + 1]].t <= o.t + near * ax.day[o.r]) j++;
         o.lo = Math.max(o.prev, j < 0 ? -1 : ks[j], low); o.hi = Math.min(o.next < 0 ? cols.length - 1 : o.next - 1, j + 1 < ks.length ? ks[j + 1] - 1 : cols.length - 1); if (o.lo > o.hi) return false;
         low = o.lo; return true;
       });
@@ -359,7 +460,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       while (lists.some((x) => x.length)) {
         const free = lists.filter((x) => x.length && !(x[0].late && left.get(x[0].r))); const from = free.find((x) => !x[0].late) || free[0]; if (!from) { lists.find((x) => x.length).shift(); continue; }
         const o = from.shift(); if (!o.late) left.set(o.r, left.get(o.r) - 1);
-        if (!had || had.g !== o.g || Math.abs(o.t - had.t) > near * ONE * ax.speed[o.r] || had.lanes.includes(o.r)) out.push(had = { t: o.t, g: o.g, soft: false, band: false, q: q--, lanes: [], empty: [] });
+        if (!had || had.g !== o.g || Math.abs(o.t - had.t) > near * ax.day[o.r] || had.lanes.includes(o.r)) out.push(had = { t: o.t, g: o.g, soft: false, band: false, q: q--, lanes: [], empty: [] });
         had.lanes.push(o.r); had.empty.push(o);
       }
     };
@@ -372,7 +473,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         const y = out[p].g === c.g ? c.t - out[p].t : null; hops.push({ r, from: p, to: k, y, own: y == null ? null : y / ax.speed[r] });
       });
     });
-    return { ax: { cols: out, hops, rules: ax.ruleOf(out), speed: ax.speed, plain: ax.plain, days: side }, at, days, num };
+    return { ax: { cols: out, hops, rules: ax.ruleOf(out), speed: ax.speed, day: ax.day, own: ax.own, plain: ax.plain, days: side }, at, days, num };
   }
   /** ふつうの大きさのときの、1年の長さ（px）。よくある間（長いほうから3分の1くらいの所）を unit にし、いちばん長い間も、長くしすぎない */
   function yearWidth(ax, unit) {
@@ -392,7 +493,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const { cols, hops, days } = ax; const n = cols.length; const ball = ballAt(z, opt.std, opt.ball);
     const zz = opt.std ? Math.min(z, opt.std) : z; const far = !!opt.std && z > opt.std * (1 + 1e-9); const u = (opt.year || yearWidth(ax, opt.unit)) * z;
     const free = opt.unit * Math.max(zz / 4, 0.2); // いつか分からない出来事との間。長さに意味がないので、短く（画面では点線でつなぐ）
-    const one = days ? Math.max(...ax.speed.map((s, r) => (days[r] ? (u * s) / 365 : 0))) : 0; // 1日ずつ見せている段の、1日の長さ
+    const one = days ? Math.max(...ax.day.map((s, r) => (days[r] ? u * s : 0))) : 0; // 1日ずつ見せている段の、1日の長さ
     const full = LINE.cut * opt.unit * zz; const cap = days ? Math.min(full, 1.5 * one) : full;
     const into = cols.map(() => []); hops.forEach((o) => into[o.to].push(o));
     /** 同じ段の、前の丸との間に、少なくとも空ける長さ。1日ずつ見せているときは、どの日も同じ間 */
@@ -465,11 +566,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    */
   function scales(ax, opt) {
     const D = Object.assign({}, DAY, opt.day); const year = yearWidth(ax, opt.unit); const all = ax.speed.map((_, r) => r); const some = all.filter((r) => ax.seq[r].length); const mine = some.length ? some : all;
-    const dayPx = (z, r) => (year * z * ax.speed[r]) / 365; const zoomFor = (px, r) => (px * 365) / (year * ax.speed[r]);
+    const dayPx = (z, r) => year * z * ax.day[r]; const zoomFor = (px, r) => px / (year * ax.day[r]);
     // ふつうの大きさ（1倍）：全体が（まとめずに）入って、せまくないなら、その大きさ。長い年表なら、よくある間が unit になる大きさ。標準は、その3倍
     const base0 = opt.base > 0 ? Math.min(opt.base, opt.room) : opt.room; const whole = base0 > 0 ? fitZoom(ax, base0, Object.assign({}, opt, { year, std: 0 }), ZOOM.min, 1.6) : 1; const usual = whole >= 0.7 ? whole : 1;
     // 何日かおきの年表では、1日を、丸1つ分くらいまでにする（1日より短い間が多いときは、そのまま）
-    const fine = Math.max(...mine.map((r) => zoomFor(D.plain, r))); const daysApart = (365 * opt.unit) / (year * Math.min(...mine.map((r) => ax.speed[r]))); const std = daysApart >= 0.9 ? Math.min(usual * ZOOM.start, fine) : usual * ZOOM.start;
+    const fine = Math.max(...mine.map((r) => zoomFor(D.plain, r))); const daysApart = opt.unit / (year * Math.min(...mine.map((r) => ax.day[r]))); const std = daysApart >= 0.9 ? Math.min(usual * ZOOM.start, fine) : usual * ZOOM.start;
     const how = Object.assign({}, opt, { year, std });
     const base = { ax, at: null, key: '', groups: [], days: [], num: null }; const kept = new Map();
     const keep = (key, make) => { let l = kept.get(key); if (!l) { const o = make(); l = o ? Object.assign({ groups: [], days: [], num: null }, o, { key }) : base; kept.set(key, l); } return l; };
@@ -493,7 +594,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     low = Math.min(low, ...gather);
     const high = Math.max(1.3 * std, ...mine.map((r) => zoomFor(D.most, r)));
     // 標準より上で、＋ と − が止まる所：1年・1か月・1週間が、見やすい長さになる所と、1日ずつの丸になる所
-    const stops = [...new Set(mine.map((r) => ax.speed[r]))].reduce((l, s) => { const r = ax.speed.indexOf(s); return l.concat([[80 / 365, 0], [(80 * 12) / 365, 0], [80 / 7, 0], [D.most, 1]].map(([px, main]) => ({ z: zoomFor(px, r), main }))); }, []).filter((o) => o.z > std * 1.12 && o.z < high * 0.999).concat({ z: high, main: 1 })
+    const alike = (r) => [ax.day[r], ax.own[r].len, ax.own[r].n].join(); const stops = mine.filter((r, i) => mine.findIndex((q) => alike(q) === alike(r)) === i).reduce((l, r) => { const { n, len } = ax.own[r]; return l.concat([[80 / len, 0], [(80 * n) / len, 0], [80 / 7, 0], [D.most, 1]].map(([px, main]) => ({ z: zoomFor(px, r), main }))); }, []).filter((o) => o.z > std * 1.12 && o.z < high * 0.999).concat({ z: high, main: 1 })
       .sort((a, b) => a.z - b.z).filter((o, i, l) => o.main || !l.some((q) => q !== o && q.z > o.z / 1.12 && q.z < o.z * 1.12 && (q.main || q.z > o.z))).map((o) => o.z);
     // 標準より下で止まる所：標準から step 倍ずつ小さくした所と、全体が入る大きさ。そこから先は、1週間・1か月にまとまる所（＋ でも − でも、同じ所を通る）
     const under = gather.concat(low).filter((v) => v < whole0 / 1.12).sort((a, b) => a - b).filter((v, i, l) => !i || v > l[i - 1] * 1.12); const steps = [whole0]; for (let v = std / ZOOM.step; v > whole0 * 1.1; v /= ZOOM.step) steps.splice(1, 0, v); under.push(...steps);
@@ -535,12 +636,18 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const l = cut ? Math.min(at.l * u, L) : T > 0 ? (gap * at.l) / T : Math.min(at.l * u, gap / 2); const r = cut ? Math.min(at.r * u, R) : T > 0 ? (gap * at.r) / T : Math.min(at.r * u, gap / 2);
     return at.m != null ? (cut ? mid(at.m) : xs[k] + l + at.m * (gap - l - r)) : at.l != null ? xs[k] + l : xs[k] + gap - r;
   }
-  // 目もり … [間（年）, 呼び名, 数を書いてよい間（目もり何本ごとか）]
+  // 目もり … [間（年）, 呼び名, 数を書いてよい間（目もり何本ごとか）]。1年より短い目もりは、その世界の月日で（finer）
   const TICKS = [
-    [1 / 365, '1日', [1, 5, 10]], [1 / 12, '1か月', [3, 6, 12]], [1, '1年', [1, 2, 5, 10, 20, 50]], [5, '5年', [1, 2, 4, 10, 20]], [10, '10年', [1, 2, 5, 10, 20]], [50, '50年', [1, 2, 4, 10, 20]],
+    [1, '1年', [1, 2, 5, 10, 20, 50]], [5, '5年', [1, 2, 4, 10, 20]], [10, '10年', [1, 2, 5, 10, 20]], [50, '50年', [1, 2, 4, 10, 20]],
     [100, '100年', [1, 2, 5, 10, 20]], [500, '500年', [1, 2, 4, 10, 20]], [1000, '1000年', [1, 2, 5, 10, 20]], [10000, '1万年', [1, 2, 5, 10, 20, 50, 100, 1000, 10000]],
   ];
-  const TICK = { least: 4.5, number: 46 }; // 目もりの間と、数を書く間の、いちばん短い長さ（px）
+  const TICK = { least: 4.5, number: 46, letter: 12 }; // 目もりの間と、数を書く間の、いちばん短い長さ・月の名前の1字の幅（px）
+  /** 1年より短い目もり。月のある世界は、1日と1か月（月の初めに）。月のない世界は、1日と、1年を4つに分けた所 */
+  const finer = (sp) => {
+    if (!sp.show) return [[1 / sp.len, '1日', [1], 'd'], [1 / 4, '1年の4分の1', [4, 8, 20, 40], 'q']];
+    const { n } = sp; const by = (list) => list.filter((k) => k < n && n % k === 0); const some = n === 12 ? [3, 6] : n > 8 ? by([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) : by([1, 2, 3, 4]); // 数を書く月は、1年を同じ数ずつに分ける所。分けられない数（13か月など）なら、3か月・6か月ごと
+    return [[1 / sp.len, '1日', [1, 5, 10], 'd'], [1 / n, '1か月', (some.length || n <= 8 ? some : [3, 6]).concat([1, 2, 5, 10].map((k) => k * n)), 'm']];
+  };
   /** その段の1年が、画面で何 px か。時間の進み方が違う段は、丸の間を広げてあるので、よくある間から数える */
   function pace(ax, pos, r) {
     const v = pos.u * ax.speed[r]; if (pos.soft) return v;
@@ -561,23 +668,33 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   function ticksOf(ax, pos, r, ends, lo, hi) {
     const rule = ax.rules[r]; if (!rule) return null;
     if (ax.days && ax.days[r]) return { name: '', list: [] };
-    const v = pace(ax, pos, r);
-    const [step, name, sets] = TICKS.find((o) => o[0] * v >= TICK.least) || TICKS[TICKS.length - 1];
-    const every = sets.find((n) => n * step * v >= TICK.number) || sets[sets.length - 1];
-    const list = []; const cut = new Map(pos.cuts.map((o) => [o.to, o]));
+    const v = pace(ax, pos, r); const mine = ax.own[r]; const word = Math.max(0, ...mine.names.map((x) => x.length)) * TICK.letter; // word … いちばん長い、月の名前の幅
+    const [step, name, sets, kind] = finer(mine).concat(TICKS).find((o) => o[0] * v >= TICK.least * (o[3] === 'q' ? 3 : 1)) || TICKS[TICKS.length - 1]; // 4つに分けた目もりは、月のある段が1か月の目もりになるのと、同じころから
+    const every = sets.find((n) => n * step * v >= Math.max(TICK.number, kind === 'm' && word ? word + 10 : 0)) || sets[sets.length - 1]; const short = !!word && every * step * v < word + 2.6 * TICK.letter + 10;
+    const list = []; const cut = new Map(pos.cuts.map((o) => [o.to, o])); const { first, last } = rule; const [x0, x1] = spanOf(ax, pos, r, ends);
+    const start = first.a - Math.max(0, pos.xs[first.from] - x0) / v; // 段の、いちばん左の端の時期
+    /** 月の名前を書かない「10日」でも、段でいちばん左の数なら、何月か分かるように名前を付ける（右の数と重ならないとき） */
+    const lead = (c, d, i, sp) => c === first.c && Math.max(i - d + 1, i - every) / c.len < start - 1e-9 && every * step * v >= (((sp.names[dayOf(c, i / c.len).m - 1] || '').length + 5.2) / 2) * TICK.letter + 6;
     // a から b まで（右の端も入れる。左の端は、すぐ左から続いているときは、もう付いているので入れない）
     const mark = (c, a, b, xa, xb, fresh) => {
-      const px = (xb - xa) / (b - a); // 1年が何 px か
-      if (!(b > a) || step * px < 3) return;
-      const from = Math.max(a, a + (lo - xa) / px); const to = Math.min(b, a + (hi - xa) / px);
-      for (let i = fresh ? Math.ceil(from / step - 1e-6) : Math.floor(from / step + 1e-6) + 1; i <= to / step + 1e-6; i++) {
-        // 日の目もりの数は、1日・5日・10日…に。月と年は、切りのよい所に
-        const d = step < 1 / 300 ? rule.day(c, i * step) : 0;
-        const big = d ? d === 1 || (d % every === 0 && d < 30) : i % every === 0;
-        list.push({ x: xa + (i * step - a) * px, big, mid: d ? d % 5 === 0 : step === 1 ? i % 5 === 0 : false, text: big ? rule.text(c, i * step, step) : '' });
+      const px = (xb - xa) / (b - a); const one = kind === 'd' ? 1 / c.len : kind === 'm' ? 1 / c.n : step; // px … 1年が何 px か
+      if (!(b > a) || one * px < 3) return;
+      const from = Math.max(a, a + (lo - xa) / px); const to = Math.min(b, a + (hi - xa) / px); const sp = rule.style(c);
+      const put = (u, big, mid, text) => list.push({ x: xa + (u - a) * px, big, mid, text: big ? text : '' });
+      if (kind === 'm') { // 月の初めに。1か月の長さは、月によって違ってもよい。次の年のすぐ手前の月には、数を書かない（字が重なるので）
+        for (let y = Math.floor(from + 1e-7); y <= to + 1e-7; y++) for (let m = 1; m <= c.n; m++) {
+          const u = y + c.at[m - 1] / c.len; if (u > to + 1e-7) break; if ((fresh ? u < from - 1e-7 : u <= from + 1e-7) || (m > 1 && !sp.show)) continue;
+          const big = every > c.n ? m === 1 && y % Math.round(every / c.n) === 0 : (m - 1) % every === 0 && (m === 1 || c.n - m + 1 >= 0.6 * every); put(u, big, false, big && yearText(c, u, sp, 'm'));
+        }
+        return;
+      }
+      for (let i = fresh ? Math.ceil(from / one - 1e-6) : Math.floor(from / one + 1e-6) + 1; i <= to / one + 1e-6; i++) {
+        if (kind !== 'd') { put(i * one, i % every === 0, step === 1 && i % 5 === 0, i % every ? '' : yearText(c, i * one, sp)); continue; }
+        // 日の目もりの数は、1日・5日・10日…に（月の終わりの近くは、次の月の「1日」と重なるので書かない）。月のない世界では、年の初めにだけ
+        const { d, left } = dayOf(c, i * one); if (!sp.show) { const k = i - Math.round(Math.floor(i * one + 1e-6) * c.len); put(i * one, !k, k % 10 === 0, k ? '' : yearText(c, i * one, sp)); continue; }
+        const big = d === 1 || (d % every === 0 && (every === 1 || left >= 0.6 * every - 1e-9)); put(i * one, big, d % 5 === 0, big && yearText(c, i * one, sp, 'd', short && d > 1 && !lead(c, d, i, sp)));
       }
     };
-    const { first, last } = rule; const [x0, x1] = spanOf(ax, pos, r, ends);
     if (x0 < pos.xs[first.from]) mark(first.c, first.a - (pos.xs[first.from] - x0) / v, first.a, x0, pos.xs[first.from]);
     const fresh = (k) => cut.has(k) && !cut.get(k).soft; // すぐ左が切ってあって、まだ目もりが付いていない所
     rule.parts.forEach((o) => {
@@ -627,10 +744,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // ほかの出来事からの前後や、はっきりしない時期（「三日後」「翌年」「不明」など）。字が同じでも、同じ時期とは限らない
   const VAGUE = /後|前|翌|次の|その|あと|のち|やがて|しばらく|いつ|不明|未定|同じ|同日|当日|現在|今|昔|頃|ころ|ごろ|[?？]/;
   const VAGUE_ERA = /^(その|それ|これ|あれ|ここ|同|翌|約|およそ|ほぼ|今|いま|現在|昔)/;
-  /** 時期を読む。key … 同じなら同じ時期（分からなければ ''）、w … 年の前後を比べられるとき（比べられなければ null） */
-  function readTime(when, months) {
+  /** 時期を読む。months … 月の名前、year … 1年の月の数（無ければ12）。key … 同じなら同じ時期（分からなければ ''）、w … 年の前後を比べられるとき（比べられなければ null） */
+  function readTime(when, months, year) {
     const s = String(when || '').replace(/[\s　]+/g, '');
-    const w = NS.WorldRules.parseWhen(when, months);
+    const w = NS.WorldRules.parseWhen(when, months, year);
     if (!w) return { w: null, key: s && !VAGUE.test(s) ? '~' + s : '' };
     const rel = /[年月日](後|前)/.exec(s); // 「転生から3年後」は数えられる。「3年後」「10年前」は、いつからか分からない
     if (VAGUE_ERA.test(w.era) || (rel && !w.era)) return { w: null, key: '' };
@@ -639,12 +756,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   // 前の出来事から、どれだけあとか（年）。「その三日後」「翌日」のように、日付のない時期から読めるときだけ。分からなければ null
   const LATER = /(数|半|[0-9０-９〇零一二三四五六七八九十百千]+)(分|時間|日|週間?|[かヶカヵケ箇]?月|年)(?:間|ほど|くらい|ぐらい)?(?:後|のち|あと)/;
-  const LATER_DAYS = { 分: 1 / 1440, 時間: 1 / 24, 日: 1, 週: 7, 週間: 7, 年: 365 };
-  function laterBy(when) {
+  const LATER_DAYS = { 分: 1 / 1440, 時間: 1 / 24, 日: 1, 週: 7, 週間: 7 };
+  function laterBy(when, sp) {
+    const { n: many, len } = sp && sp.len ? sp : EARTH; // sp … その世界の月日（1年の月の数と日数。無ければ、12か月・365日）
     const s = String(when || '').replace(/[\s　]+/g, '');
     const m = LATER.exec(s);
-    if (m) { const n = m[1] === '数' ? 5 : m[1] === '半' ? 0.5 : NS.WorldRules.parseNum(m[1]); return n > 0 ? (n * (LATER_DAYS[m[2]] || 365 / 12)) / 365 : null; }
-    return /翌日|翌朝|次の日|あくる日/.test(s) ? 1 / 365 : /同じ日|同日|その(日|夜|晩|夕方)/.test(s) ? 0.4 / 365 : /翌週|次の週/.test(s) ? 7 / 365 : /翌月|次の月/.test(s) ? 1 / 12 : /翌年|次の年|あくる年/.test(s) ? 1 : null;
+    if (m) { const n = m[1] === '数' ? 5 : m[1] === '半' ? 0.5 : NS.WorldRules.parseNum(m[1]); return n > 0 ? (n * (LATER_DAYS[m[2]] || (m[2] === '年' ? len : len / many))) / len : null; }
+    return /翌日|翌朝|次の日|あくる日/.test(s) ? 1 / len : /同じ日|同日|その(日|夜|晩|夕方)/.test(s) ? 0.4 / len : /翌週|次の週/.test(s) ? 7 / len : /翌月|次の月/.test(s) ? 1 / many : /翌年|次の年|あくる年/.test(s) ? 1 : null;
   }
   /** その間が、どれだけはっきり書いてあるか（2 … 日まで、1 … 月まで、0 … それより粗い）。laterBy で読めるときだけに使う。「数日後」「3日ほど後」は、日まではっきりしているとは、みなさない */
   function laterSure(when) {
@@ -675,9 +793,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
   const REAL = [['明治', 1868, 1, 25], ['大正', 1912, 7, 30], ['昭和', 1926, 12, 25], ['平成', 1989, 1, 8], ['令和', 2019, 5, 1]]; // 元号の初めの日
   /** 日付 to（{ y, m, d }）を、近くの出来事の書き方（「令和8年4月9日」「王国暦三百十二年 霜月十日」など）に合わせて書く。読み直して、同じ日にならなければ null */
-  function dateLike(like, to, months) {
-    const { parseWhen, parseNum } = NS.WorldRules; const text = String(like || '').trim(); const was = parseWhen(text, months); const m = was && new RegExp(`^(.*?)(${DIGITS}|元)(\\s*年)([\\s　]*)(.*)$`, 's').exec(text); if (!m) return null;
-    const same = (v) => { const w = parseWhen(v, months); return w && w.era === was.era && w.y === to.y && w.m === to.m && w.d === to.d ? v : null; };
+  function dateLike(like, to, months, year) {
+    const { parseNum } = NS.WorldRules; const parse = (v) => NS.WorldRules.parseWhen(v, months, year); const text = String(like || '').trim(); const was = parse(text); const m = was && new RegExp(`^(.*?)(${DIGITS}|元)(\\s*年)([\\s　]*)(.*)$`, 's').exec(text); if (!m) return null;
+    const same = (v) => { const w = parse(v); return w && w.era === was.era && w.y === to.y && w.m === to.m && w.d === to.d ? v : null; };
     const n = m[2] === '元' ? 1 : parseNum(m[2]); let y = was.y === 1 - n && n !== was.y ? 1 - to.y : to.y - (was.y - n); let head = m[1]; // 紀元前は、数が逆に進む。元号は、西暦との差を引く
     const style = m[2] === '元' ? styleOf(m[5]) : styleOf(m[2] + '年'); const small = style === 'row' ? (styleOf(m[5]) === 'row' ? 'row' : 'kanji') : style;
     const real = !was.era && REAL.find((o) => head.endsWith(o[0])); if (real) { const day = (o) => o[0] * 400 + o[1] * 32 + o[2]; const now = REAL.filter((o) => day(o.slice(1)) <= day([to.y, to.m, to.d])).pop(); if (now) { head = head.slice(0, -2) + now[0]; y = to.y - now[1] + 1; } }
@@ -689,58 +807,64 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    * 書いていない日 day（daily の days の1つ）に足す出来事の、時期の書き方。lane … その段の出来事（古い順）、i … すぐ前の出来事が何番目か（なければ -1）
    * 日付の分かる段なら日付で、分からなければ「翌日」「2日後」で
    */
-  function dayWhen(lane, i, day, months) {
+  function dayWhen(lane, i, day) {
     const near = lane.map((t, k) => ({ t, far: Math.abs(k - i - 0.5) })).sort((p, q) => p.far - q.far).map((o) => o.t.when);
-    if (day.date) for (const like of near) { const w = NS.WorldRules.parseWhen(like, months); const v = w && w.era === day.date.c.era && readTime(like, months).w ? dateLike(like, day.date, months) : null; if (v) return v; }
+    if (day.date) for (const like of near) { const { read, n } = day.date.sp; const { w } = readTime(like, read, n); const v = w && w.era === day.date.c.era ? dateLike(like, day.date, read, n) : null; if (v) return v; }
     return day.n == null ? '' : laterWords(day.n, ...near.filter((v) => laterText(v)), ...near);
   }
 
   // ───── 目盛り ─────
-  const DAYS = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365];
-  const daysBefore = (m, n) => (n === 12 ? DAYS[m] : (365 * m) / n); // 年の初めから、m か月たつまでの日数（n … 1年の月の数）
-  /** 時期を、年の数に（「312年4月」→ 312.25 くらい） */
-  const yearsOf = (w, n) => w.y + (w.m ? daysBefore(w.m - 1, n) + (w.d ? w.d - 1 : 0) : 0) / 365;
+  // 1年の月と日の数は、暦ごとの月日（sp か、暦 c。n … 月の数、at … 月の初めまでの日数、len … 1年の日数）で数える
+  /** 時期を、年の数に（「312年4月」→ 312.25 くらい）。m が半端な数（季節）なら、その月の途中 */
+  const yearsOf = (w, sp) => { if (!w.m) return w.y; const k = Math.min(Math.floor(w.m), sp.n + 1); const a = sp.at[k - 1]; return w.y + (a + (w.d ? w.d - 1 : (w.m % 1) * ((k > sp.n ? sp.len : sp.at[k]) - a))) / sp.len; };
   /** 書いてある細かさ（年だけなら1年、月までなら1か月、日までなら1日） */
-  const grainOf = (w, n) => (w.d ? 1 / 365 : w.m ? 1 / n : 1);
+  const grainOf = (w, sp) => (w.d ? 1 / sp.len : w.m ? 1 / sp.n : 1);
   const isCount = (era) => /(から|より)$/.test(era); // 「転生から3年後」のような数え方
-  /** 年 0 の初めから n 日目の、日付（1年は365日。月の初めは、yearsOf の置き方に合わせて切り捨てる） */
-  function dateAt(c, n) { const y = Math.floor(n / 365); const r = n - y * 365; let m = 1; while (m < c.n && Math.floor(daysBefore(m, c.n) + 1e-6) <= r) m++; return { c, y, m, d: r - Math.floor(daysBefore(m - 1, c.n) + 1e-6) + 1 }; }
+  /** 年 0 の初めから n 日目の、日付（月の初めは、yearsOf の置き方に合わせて切り捨てる） */
+  function dateAt(c, n) { const y = Math.floor(n / c.len); const r = n - y * c.len; let m = 1; while (m < c.n && Math.floor(c.at[m] + 1e-6) <= r) m++; return { c, y, m, d: r - Math.floor(c.at[m - 1] + 1e-6) + 1 }; }
   /** 年の数を、年と月に */
-  function split(u, n) {
-    const y = Math.floor(u + 1e-6); const day = (u - y) * 365 + 0.001;
-    let m = 1; while (m < n && daysBefore(m, n) <= day) m++;
+  function split(u, c) {
+    const y = Math.floor(u + 1e-6); const day = (u - y) * c.len + 0.001;
+    let m = 1; while (m < c.n && c.at[m] <= day) m++;
     return { y, m };
   }
-  /** 年の数を、その暦の書き方に。month … 月まで書く */
-  function dateText(c, u, months, month) {
-    const { y, m } = split(u, c.n);
+  /** 年の数を、年・月・日に。left … その月の、残りの日数 */
+  const dayOf = (c, u) => { const { y, m } = split(u + 0.0365 / c.len, c); const d = Math.round((u - y) * c.len - c.at[m - 1]) + 1; return { y, m, d, left: Math.round(c.at[m] - c.at[m - 1]) - d }; };
+  /** 年の数を、その暦の書き方に。sp … その段の月日、month … 月まで書く */
+  function dateText(c, u, sp, month) {
+    const { y, m } = split(u, c);
     if (isCount(c.era)) return `${c.era}${Math.abs(y)}年${y < 0 ? '前' : '後'}`;
     const year = y > 0 ? `${c.era}${y}年` : `紀元前${1 - y}年`;
-    return month ? year + (c.era && months[m - 1] ? ` ${months[m - 1]}` : `${m}月`) : year;
+    return month ? year + (sp.names[m - 1] ? ` ${sp.names[m - 1]}` : `${m}月`) : year;
+  }
+  /** 線の目もりに書く字。kind … 'd' 日の目もり、'm' 月の目もり（無ければ、年）。short … 月の名前を書かずに「10日」だけ */
+  function yearText(c, u, sp, kind, short) {
+    const year = (y) => (isCount(c.era) ? `${Math.abs(y)}年${y < 0 ? '前' : '後'}` : y > 0 ? `${y}年` : `前${1 - y}年`);
+    if (!kind) return year(Math.round(u));
+    const { y, m, d } = dayOf(c, u); const month = sp.names[m - 1] || `${m}月`;
+    return kind === 'd' ? (short ? '' : month) + `${d}日` : m === 1 ? year(y) : month;
   }
 
   /**
    * 暦を集めて、1本の目盛りにのせる。g … もう「同じ時期」だと分かっている出来事のまとまり（relations）
    * 戻り値：{ on: 出来事ごとの { c: 暦, t: 目盛りの上の場所（ふつうの段の年の数）, w: 書いてある細かさ } か null, cals }
    */
-  function scale(row, time, all, rows, months, g) {
-    const speed = Array.from({ length: Math.max(1, rows.length) }, (_, r) => speedOf(rows[r]));
-    const long = Math.max(12, (months || []).length);
+  function scale(row, time, all, rows, B, g) {
     // 名前のない年（「2026年」「312年」）の、段ごとの範囲
     const span = new Map();
     all.forEach((i) => { const w = time[i].w; if (!w || w.era) return; const s = span.get(row[i]); if (!s) span.set(row[i], [w.y, w.y]); else { s[0] = Math.min(s[0], w.y); s[1] = Math.max(s[1], w.y); } });
-    // 同じ名前・同じ進み方なら、段が違っても同じ暦。名前のない年は、近い年どうしの段だけ、同じ暦とみなす
+    // 同じ名前・同じ進み方・同じ月日の数え方なら、段が違っても同じ暦。名前のない年は、近い年どうしの段だけ、同じ暦とみなす
     const cals = [];
-    const calOf = (r, w) => {
-      const s = w.era ? null : span.get(r);
-      let c = cals.find((x) => x.era === w.era && x.speed === speed[r] && (w.era || x.rows.has(r) || (s[0] - x.hi <= NEAR && x.lo - s[1] <= NEAR)));
-      if (!c) cals.push(c = { era: w.era, speed: speed[r], rows: new Set(), lo: Infinity, hi: -Infinity, n: w.era ? long : 12, knots: [], group: -1 });
+    const pick = (r, w) => {
+      const s = w.era ? null : span.get(r); const { n, at, len, key, speed } = B.at(r, w.era);
+      let c = cals.find((x) => x.era === w.era && x.speed === speed && x.key === key && x.n === n && (w.era || x.rows.has(r) || (s[0] - x.hi <= NEAR && x.lo - s[1] <= NEAR)));
+      if (!c) cals.push(c = { era: w.era, speed, key, n, at, len, paced: !!paceOf(rows[r]), rows: new Set(), lo: Infinity, hi: -Infinity, knots: [], group: -1 });
       c.rows.add(r);
-      if (s) { c.lo = Math.min(c.lo, s[0]); c.hi = Math.max(c.hi, s[1]); if (w.m > 12) c.n = long; }
+      if (s) { c.lo = Math.min(c.lo, s[0]); c.hi = Math.max(c.hi, s[1]); }
       return c;
     };
     const cal = time.map(() => null);
-    all.forEach((i) => { if (time[i].w) cal[i] = calOf(row[i], time[i].w); });
+    all.forEach((i) => { if (time[i].w) cal[i] = pick(row[i], time[i].w); });
     /** その暦の年の数 u → 目盛りの上の場所。結び目（同じ時期）の間は、両方に合うように。外は、段の進み方で */
     const toScale = (c, u) => {
       const k = c.knots;
@@ -772,8 +896,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         if (i == null || j == null) return;
         const [a, b] = [time[i].w, time[j].w];
         // 片方が年だけなら、年どうしを合わせる（「2026年＝312年 秋」なら、2027年＝313年）
-        const rough = c.speed === cal[j].speed && !(a.m && b.m);
-        pts.push([yearsOf(rough ? bare(a) : a, c.n), toScale(cal[j], yearsOf(rough ? bare(b) : b, cal[j].n))]);
+        const rough = (c.speed === cal[j].speed || !(c.paced || cal[j].paced)) && !(a.m && b.m);
+        pts.push([yearsOf(rough ? bare(a) : a, c), toScale(cal[j], yearsOf(rough ? bare(b) : b, cal[j]))]);
       });
       if (!pts.length) return false;
       pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
@@ -782,14 +906,14 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       return true;
     };
     // もとにする暦：速さを変えていない、いちばん上の段のもの
-    const roots = cals.slice().sort((a, b) => (a.speed !== 1) - (b.speed !== 1));
+    const roots = cals.slice().sort((a, b) => a.paced - b.paced);
     let groups = 0;
     roots.forEach((c) => {
       if (c.group >= 0) return;
       c.group = groups++;
       for (let again = true; again;) { again = false; roots.forEach((o) => { if (o.group < 0 && join(o, c.group)) again = true; }); }
     });
-    const on = time.map((o, i) => (cal[i] ? { c: cal[i], t: toScale(cal[i], yearsOf(o.w, cal[i].n)), w: grainOf(o.w, cal[i].n) * cal[i].speed } : null));
+    const on = time.map((o, i) => (cal[i] ? { c: cal[i], t: toScale(cal[i], yearsOf(o.w, cal[i])), w: grainOf(o.w, cal[i]) * cal[i].speed } : null));
     return { on, cals, fromScale };
   }
 
@@ -797,19 +921,18 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    * いまある「同じ時期」の組から読める、r 番目の段の進み方（b … もとの段）。2組以上あって、両方の年が読めるときだけ。
    * 同じ速さくらいなら null（「2026年」と「312年 秋」のような、書き方の細かさの違いで少しずれる分は、違いとみなさない）
    */
-  function paceFromTies(a, r, b, months) {
-    const long = Math.max(12, (months || []).length);
-    const pts = [];
+  function paceFromTies(a, r, b) {
+    const B = a.book; const pts = [];
     a.periods.forEach((q) => {
-      const w = q.same && [b, r].map((k) => q.items.filter((m) => m.r === k).map((m) => readTime(m.t.when, months).w).find(Boolean));
+      const w = q.same && [b, r].map((k) => q.items.filter((m) => m.r === k).map((m) => B.read(k, m.t.when).w).find(Boolean));
       if (!w || !w[0] || !w[1]) return;
       const rough = !(w[0].m && w[1].m);
-      pts.push(w.map((x) => ({ era: x.era, u: rough ? x.y : yearsOf(x, x.era ? long : 12) })));
+      pts.push(w.map((x, k) => ({ era: x.era, sp: B.at(k ? r : b, x.era), u: rough ? x.y : yearsOf(x, B.at(k ? r : b, x.era)) })));
     });
     const [p, q] = [pts[0], pts[pts.length - 1]];
     if (pts.length < 2 || p[0].era !== q[0].era || p[1].era !== q[1].era || !(q[0].u > p[0].u) || !(q[1].u > p[1].u)) return null;
-    const k = (q[1].u - p[1].u) / (q[0].u - p[0].u);
-    return k > 2 / 3 && k < 1.5 ? null : nicePace(k);
+    const k = (q[1].u - p[1].u) / (q[0].u - p[0].u); const days = (k * p[1].sp.len) / p[0].sp.len; // days … もとの段の1日のあいだに、この段では何日たつか
+    return days > 2 / 3 && days < 1.5 ? null : nicePace(k);
   }
 
   /** 「前後」と「同じ」の決まりを、食い違わないものだけ取り込む入れ物 */
@@ -854,16 +977,17 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    *   times   … 列ごとの、目盛りの上の場所 { t: もとになる段の年の数, w: 書いてある細かさ, g: 比べられるまとまり, soft: 「3日後」のような、前の出来事から数えたもの }（分からなければ null）
    *   yearsIn(r) … 段 r の線に、年を書くときの数え方
    *   skipped … 「同じ時期」と決めてあるのに、順番が入れ違っていて、そろえられなかった出来事
-   *   on(t)   … 目盛りの上の場所 { t, w, group } か null（w … 書いてある細かさ。group が同じ出来事どうしは、比べられる）
+   *   on(t)   … 目盛りの上の場所 { t, w, group, c } か null（w … 書いてある細かさ。group が同じ出来事どうしは、比べられる。c … どの暦か。同じなら、年を引き算できる）
    *   here(r, q) … r 番目の段で、列 q の時期が、いつにあたるか { text: '王国暦296年ごろ', from } 。分からなければ null
    *                年や月で書けないほど近いときは text が「約15日後」になり、from に、もとにした出来事が入る
    *   apart   … いつとも比べられない段 [{ r, to }]（年の書いてある出来事があるのに、「同じ時期」が1組もなく、上の段 to とそろえられない）
+   *   book    … 使った、暦の帳面（bookOf）
    */
   function arrange(events, rows, months) {
     const n = events.length;
-    const R = Math.max(1, rows.length);
+    const R = Math.max(1, rows.length); const B = bookOf(events, rows, months);
     const row = events.map((t) => rowIndex(rows, t));
-    const time = events.map((t) => readTime(t.when, months));
+    const time = events.map((t, i) => B.read(row[i], t.when));
     const lanes = Array.from({ length: R }, () => []);
     for (let i = 0; i < n; i++) lanes[row[i]].push(i);
     const g = relations(n);
@@ -886,25 +1010,26 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     // 2. 「同じ時期」と決めた出来事　3. 時期の書き方が同じ出来事
     const skipped = [];
     gather((i) => events[i].sync, skipped);
-    const speed = (i) => speedOf(rows[row[i]]);
-    gather((i) => time[i].key && `${time[i].w ? speed(i) : ''}|${time[i].key}`);
-    // 進み方の違う段が、同じ暦を使っているとき（どちらも「2026年4月」など）：いちばん古い1組だけを、出発点として同じ時期にする。
+    const calOn = (i) => (time[i].w ? B.at(row[i], time[i].w.era) : B.main(row[i])); // その出来事の時期を書いた、月日
+    const mode = events.map((_, i) => { const { speed, key, n: m } = calOn(i); return `${speed}|${key}|${m}`; }); // 数え方（進み方と月日）。違えば、同じ字の時期でも、同じ時とは限らない
+    gather((i) => time[i].key && `${time[i].w ? mode[i] : ''}|${time[i].key}`);
+    // 進み方や月日の違う段が、同じ暦を使っているとき（どちらも「2026年4月」など）：いちばん古い1組だけを、出発点として同じ時期にする。
     // そこから先は、同じ字でも、同じ時とは限らない。「同じ時期」と決めた組があれば、そちらを使う
-    if (rows.some(paceOf)) {
-      const pair = (i, j) => time[i].w.era + '|' + [speed(i), speed(j)].sort().join('|');
+    if (new Set(mode).size > 1) {
+      const pair = (i, j) => time[i].w.era + '|' + [mode[i], mode[j]].sort().join('|');
       const linked = new Set(); const seen = new Map();
       const dated = all.filter((i) => time[i].w).sort((a, b) => NS.WorldRules.whenRank(time[a].w) - NS.WorldRules.whenRank(time[b].w));
-      g.members.forEach((ids) => { const d = ids.filter((i) => time[i].w); d.forEach((i) => { if (time[i].w.era === time[d[0]].w.era && speed(i) !== speed(d[0])) linked.add(pair(d[0], i)); }); });
+      g.members.forEach((ids) => { const d = ids.filter((i) => time[i].w); d.forEach((i) => { if (time[i].w.era === time[d[0]].w.era && mode[i] !== mode[d[0]]) linked.add(pair(d[0], i)); }); });
       dated.forEach((i) => {
         const same = seen.get(time[i].key) || [];
-        same.forEach((j) => { if (speed(i) !== speed(j) && !linked.has(pair(i, j)) && g.join(j, i)) linked.add(pair(i, j)); });
+        same.forEach((j) => { if (mode[i] !== mode[j] && !linked.has(pair(i, j)) && g.join(j, i)) linked.add(pair(i, j)); });
         seen.set(time[i].key, same.concat([i]));
       });
     }
     // 4. 目盛りの上の前後
-    const S = scale(row, time, all, rows, months || [], g);
+    const S = scale(row, time, all, rows, B, g); const speed = (i) => B.main(row[i]).speed; const paced = (i) => !!paceOf(rows[row[i]]);
     /** 同じ時期の出来事の中で、いちばん細かく書いてあるものの、目盛りの上の場所 */
-    const surest = (ids) => { const i = ids.filter((j) => S.on[j]).sort((a, b) => S.on[a].w - S.on[b].w || (speed(a) !== 1) - (speed(b) !== 1))[0]; return i == null ? null : S.on[i]; };
+    const surest = (ids) => { const i = ids.filter((j) => S.on[j]).sort((a, b) => S.on[a].w - S.on[b].w || paced(a) - paced(b))[0]; return i == null ? null : S.on[i]; };
     /** 古い順の出来事 list を、ほかの段の、すぐ前の出来事より後ろに置く（on … 出来事ごとの場所） */
     const queue = (list, on) => {
       const past = Array.from({ length: R }, () => []); // 段ごとの、もう見た出来事（古い順）
@@ -937,7 +1062,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     });
     // 「3日後」のような、年のない出来事も、すぐ前の出来事から数えれば、いつごろか分かる。ほかの段の出来事との前後を、それで決める（年で決めた順番と食い違うときは、年のほうを守る）
     const soft = new Map(); const later = []; const virtual = new Set();
-    lanes.forEach((lane) => lane.forEach((i, k) => { const y = k && !S.on[i] ? laterBy(events[i].when) : null; if (y != null) later.push({ i, p: lane[k - 1], y: y * speed(i) }); }));
+    lanes.forEach((lane) => lane.forEach((i, k) => { const y = k && !S.on[i] ? laterBy(events[i].when, B.main(row[i])) : null; if (y != null) later.push({ i, p: lane[k - 1], y: y * speed(i) }); }));
     const add = (o, from) => { soft.set(o.i, { c: from.c, t: from.t + o.y, w: 0 }); return true; };
     const known = (i) => { const c = g.find(i); const j = soft.has(i) ? i : g.members[c].find((x) => soft.has(x)); return surest(g.members[c]) || (j == null ? null : soft.get(j)); };
     for (let more = true, turn = 0; more && turn <= R; turn++) { more = false; later.forEach((o) => { const from = !soft.has(o.i) && known(o.p); if (from) more = add(o, from); }); }
@@ -982,7 +1107,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const ids = q.items.map((m) => index.get(m.t));
       const sure = surest(ids);
       let o = sure && { t: sure.t, w: sure.w, g: sure.c.group, soft: false };
-      if (!o) ids.some((i) => { const y = laterBy(events[i].when); const p = before[row[i]]; if (y != null && p) o = { t: p.t + y * speed(i), w: 0, g: p.g, soft: true }; return !!o; });
+      if (!o) ids.some((i) => { const y = laterBy(events[i].when, B.main(row[i])); const p = before[row[i]]; if (y != null && p) o = { t: p.t + y * speed(i), w: 0, g: p.g, soft: true }; return !!o; });
       for (let k = q.x; k < q.x + q.w; k++) times[k] = o;
       ids.forEach((i) => { before[row[i]] = o; });
     });
@@ -998,31 +1123,30 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         // この段の、すぐ前の出来事（なければ、すぐ後ろの出来事）と同じ暦で書く
         const prev = mine.filter((j) => S.on[j].t <= t + 1e-9).pop();
         const near = prev == null ? mine[0] : prev;
-        const { c } = S.on[near];
+        const { c } = S.on[near]; const sp = B.at(r, c.era);
         const say = (text) => ({ text, from: null });
         if (c === from) return say(String(events[i].when).trim());
         const u = S.fromScale(c, t); const grain = w / c.speed; // この段の年の数で、いつか・どのくらい細かく書いてあるか
         const gap = Math.abs(t - S.on[near].t) / c.speed; // その出来事との間
         const year = u + Math.min(grain, 1) / 2;
         const old = c.era && !isCount(c.era) && year < 1; // 名前のある暦の、始まるより前
-        const byMonth = !!time[near].w.m && !isCount(c.era); // 月まで書いてある出来事のとなりなら、月で書く
+        const byMonth = !!time[near].w.m && !isCount(c.era) && sp.show; // 月まで書いてある出来事のとなりなら、月で書く（月のない世界では、書かない）
         // どれだけ離れているかが、向こうの段の書き方で、はっきり分かるか（「同じ時期」にした相手から、書いてある細かさより離れている）
         const mate = g.members[g.find(near)].find((j) => S.on[j] && S.on[j].c === from);
         const clear = mate != null && Math.abs(t - S.on[mate].t) >= Math.max(w, S.on[mate].w) - 1e-9;
-        if (!old && (gap >= 1 || grain >= 0.75 || (!byMonth && !clear))) return say(dateText(c, year, months || []) + 'ごろ');
-        if (!old && byMonth && (gap >= 1 / c.n - 1e-6 || !clear)) return say(dateText(c, u, months || [], true) + 'ごろ');
+        if (!old && (gap >= 1 || grain >= 0.75 || (!byMonth && !clear))) return say(dateText(c, year, sp) + 'ごろ');
+        if (!old && byMonth && (gap >= 1 / c.n - 1e-6 || !clear)) return say(dateText(c, u, sp, true) + 'ごろ');
         // 近すぎて年や月では書けないとき（進み方が違う段など）は、その出来事からどれだけたったか。もとの出来事に書いてある細かさで数える（「15年後」なら、15日後）
-        const a = time[i].w; const b = split(S.fromScale(from, S.on[near].t), from.n);
+        const a = time[i].w; const b = split(S.fromScale(from, S.on[near].t), from);
         const far = a.d ? gap : (Math.abs(a.y - b.y + (a.m ? (a.m - b.m) / from.n : 0)) * from.speed) / c.speed;
-        return { text: far * 525600 < 0.5 ? 'ほぼ同じころ' : `約${spanText(far)}${near === prev ? '後' : '前'}`, from: events[near] };
+        return { text: far * 525600 < 0.5 ? 'ほぼ同じころ' : `約${spanText(far, sp)}${near === prev ? '後' : '前'}`, from: events[near] };
       }
       return null;
     };
     /**
      * 段 r の線の、年の数え方。年の書いてある出来事がなければ null
-     *   g … まとまり、cal(from) … from のころに使っている暦、at(c, t) … 時刻 t が、その暦の年でいくつか、day(c, 年の数) … 月の何日か、text(c, 年の数, 目もりの細かさ) … 線に書く字
+     *   g … まとまり、cal(from) … from のころに使っている暦、at(c, t) … 時刻 t が、その暦の年でいくつか、date(c, n) … 年 0 の初めから n 日目の日付、style(c) … その暦の、この段での月日
      */
-    const dayOf = (c, u) => { const { y, m } = split(u + 1e-4, c.n); return { y, m, d: Math.round((u - y) * 365 - daysBefore(m - 1, c.n)) + 1 }; };
     const yearsIn = (r) => {
       if (!own[r] || !own[r].length) return null;
       const many = new Map(); own[r].forEach((i) => { const { group } = S.on[i].c; many.set(group, (many.get(group) || 0) + 1); });
@@ -1032,13 +1156,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         g: best,
         cal: (from) => { let k = 0; while (k < mine.length - 1 && S.on[mine[k + 1]].t <= from + 1e-9) k++; return S.on[mine[k]].c; },
         at: S.fromScale,
-        day: (c, u) => dayOf(c, u).d,
-        date: (c, n) => dateAt(c, n),
-        text: (c, u, step) => {
-          if (step >= 1) { const y = Math.round(u); return isCount(c.era) ? `${Math.abs(y)}年${y < 0 ? '前' : '後'}` : y > 0 ? `${y}年` : `前${1 - y}年`; }
-          const { y, m, d } = dayOf(c, u);
-          return step < 1 / 300 ? `${(c.era && months && months[m - 1]) || `${m}月`}${d}日` : m === 1 ? `${y}年` : `${m}月`;
-        },
+        date: (c, n) => Object.assign(dateAt(c, n), { sp: B.at(r, c.era) }),
+        style: (c) => B.at(r, c.era),
       };
     };
     // いつとも比べられない段：同じ目盛りにのった段・「同じ時期」のある段を、つないでいったときの残り
@@ -1051,8 +1170,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const apart = dated.filter((r) => top(r) !== top(dated[0])).map((r) => ({ r, to: dated[0] }));
 
     return {
-      periods, order: [].concat(...periods.map((q) => q.items.map((m) => m.t))), ends, units: x, times, skipped, here, yearsIn, apart,
-      on: (t) => { const o = S.on[index.get(t)]; return o ? { t: o.t, w: o.w, group: o.c.group } : null; },
+      periods, order: [].concat(...periods.map((q) => q.items.map((m) => m.t))), ends, units: x, times, skipped, here, yearsIn, apart, book: B,
+      on: (t) => { const o = S.on[index.get(t)]; return o ? { t: o.t, w: o.w, group: o.c.group, c: o.c } : null; },
     };
   }
 
@@ -1067,15 +1186,16 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    *   4. 段のいちばん後ろ（ほかの段の札の間の、なるべく左）
    */
   function place(events, t, rows, months, mate) {
-    const a = arrange(events.filter((x) => x !== t), rows, months);
+    const B = bookOf(events.includes(t) ? events : events.concat([t]), rows, months);
+    const a = arrange(events.filter((x) => x !== t), rows, B);
     const list = a.order;
     if (mate && list.includes(mate)) return insertAt(list, list.indexOf(mate) + 1, t);
     const r = rowIndex(rows, t);
-    const time = readTime(t.when, months);
-    const line = arrange(list.concat([t]), rows, months); // t も入れて、目盛りの上の場所を読む（ほかの段の暦とも比べられる）
-    const read = list.map((x, i) => ({ i, x, r: rowIndex(rows, x), t: readTime(x.when, months), on: line.on(x) }));
+    const time = B.read(r, t.when);
+    const line = arrange(list.concat([t]), rows, B); // t も入れて、目盛りの上の場所を読む（ほかの段の暦とも比べられる）
+    const read = list.map((x, i) => ({ i, x, r: rowIndex(rows, x), t: B.read(rowIndex(rows, x), x.when), on: line.on(x) }));
     const own = read.filter((o) => o.r === r);
-    const good = (z) => { const b = arrange(z, rows, months); return b.skipped.length <= a.skipped.length && inOrder(b.order, t, rows, months) ? b : null; };
+    const good = (z) => { const b = arrange(z, rows, B); return b.skipped.length <= a.skipped.length && inOrder(b.order, t, rows, B) ? b : null; };
     for (const o of time.key ? read.filter((q) => q.r !== r && q.t.key === time.key).slice(0, 3) : []) {
       const z = insertAt(list, o.i + 1, t); const b = good(z);
       if (b && periodOf(b, t) === periodOf(b, o.x)) return z;
@@ -1105,12 +1225,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   /** 年の読める出来事 t が、同じ段・同じ暦の中で、年の順の所にあるか（年が読めない・比べる相手がいないときは、あるとみなす） */
   function inOrder(events, t, rows, months) {
-    const w = readTime(t.when, months).w;
+    const B = bookOf(events, rows, months); const r = rowIndex(rows, t); const { w } = B.read(r, t.when);
     if (!w) return true;
-    const rank = NS.WorldRules.whenRank; const r = rowIndex(rows, t); const at = events.indexOf(t);
+    const rank = NS.WorldRules.whenRank; const at = events.indexOf(t);
     return events.every((x, i) => {
       if (x === t || rowIndex(rows, x) !== r) return true;
-      const v = readTime(x.when, months).w;
+      const v = B.read(r, x.when).w;
       return !v || v.era !== w.era || (i < at ? rank(v) <= rank(w) : rank(v) >= rank(w));
     });
   }
@@ -1120,14 +1240,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    *   fresh … 足したばかりで、置く所がまだ決まっていない。そうでなければ、年の順からずれているか、書き方が同じ出来事とそろうときだけ動かす
    */
   function settle(events, t, rows, months, fresh) {
-    const time = readTime(t.when, months);
+    const B = bookOf(events, rows, months); const r = rowIndex(rows, t); const time = B.read(r, t.when);
     if (t.sync || !(time.w || time.key)) return null;
-    const r = rowIndex(rows, t);
-    const twin = (b) => !!time.key && b.periods[periodOf(b, t)].items.some((m) => m.r !== r && readTime(m.t.when, months).key === time.key);
-    const a = arrange(events, rows, months);
-    const fine = !fresh && inOrder(events, t, rows, months);
+    const twin = (b) => !!time.key && b.periods[periodOf(b, t)].items.some((m) => m.r !== r && B.read(m.r, m.t.when).key === time.key);
+    const a = arrange(events, rows, B);
+    const fine = !fresh && inOrder(events, t, rows, B);
     if (fine && twin(a)) return null;
-    const b = arrange(place(events, t, rows, months), rows, months);
+    const b = arrange(place(events, t, rows, B), rows, B);
     if (fine && !twin(b)) return null;
     return b.order.some((x, i) => x !== a.order[i]) ? b.order : null;
   }
@@ -1137,7 +1256,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    * 「同じ時期」や年の前後で順番が決まっているときは、動かさない
    */
   function move(events, t, dir, rows, months) {
-    const a = arrange(events, rows, months);
+    const B = bookOf(events, rows, months); const a = arrange(events, rows, B);
     const at = periodOf(a, t);
     const r = rowIndex(rows, t);
     const mine = a.periods[at].items.filter((m) => m.r === r).map((m) => m.t);
@@ -1147,7 +1266,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const rest = a.order.filter((x) => x !== t);
     const by = beside || (near.items.find((m) => m.r === r) || near.items[0]).t;
     const edge = beside || near.items[dir < 0 ? 0 : near.items.length - 1].t;
-    const b = arrange(insertAt(rest, rest.indexOf(edge) + (dir < 0 ? 0 : 1), t), rows, months);
+    const b = arrange(insertAt(rest, rest.indexOf(edge) + (dir < 0 ? 0 : 1), t), rows, B);
     if (b.skipped.length > a.skipped.length || Math.sign(b.order.indexOf(t) - b.order.indexOf(by)) !== dir || (!beside && periodOf(b, t) === periodOf(b, by))) return { stop: 'bound', by };
     return { list: b.order };
   }
@@ -1159,7 +1278,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    */
   function link(events, t, mate, rows, months, newId, k) {
     const was = events.map((x) => x.sync);
-    const base = arrange(events, rows, months).skipped.length;
+    const B = bookOf(events, rows, months); const base = arrange(events, rows, B).skipped.length;
     const friends = (x) => (x.sync ? events.filter((o) => o !== x && o.sync === x.sync) : []);
     const at = mate ? rowIndex(rows, mate) : k;
     friends(t).forEach((x) => { if (x !== mate && rowIndex(rows, x) === at) delete x.sync; });
@@ -1172,10 +1291,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const count = new Map();
     events.forEach((x) => { if (x.sync) count.set(x.sync, (count.get(x.sync) || 0) + 1); });
     events.forEach((x) => { if (x.sync && count.get(x.sync) < 2) delete x.sync; });
-    const fits = (list) => { const a = arrange(list, rows, months); return !mate || (periodOf(a, t) === periodOf(a, mate) && a.skipped.length <= base) ? a.order : null; };
+    const fits = (list) => { const a = arrange(list, rows, B); return !mate || (periodOf(a, t) === periodOf(a, mate) && a.skipped.length <= base) ? a.order : null; };
     const asIs = fits(events);
     if (asIs) return { list: asIs };
-    const moved = fits(place(events, t, rows, months, mate));
+    const moved = fits(place(events, t, rows, B, mate));
     if (moved) return { list: moved, moved: true };
     events.forEach((x, i) => { if (was[i] == null) delete x.sync; else x.sync = was[i]; });
     return null;
@@ -1186,8 +1305,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    * 戻り値：{ list, dated }（dated … 並べ替えの対象が2つ以上ある段が、あるか）
    */
   function sortByTime(events, rows, months) {
-    const { whenRank } = NS.WorldRules;
-    const when = events.map((t) => readTime(t.when, months).w);
+    const { whenRank } = NS.WorldRules; const B = bookOf(events, rows, months);
+    const when = events.map((t) => B.read(rowIndex(rows, t), t.when).w);
     const list = events.slice();
     let dated = false;
     for (let r = 0; r < Math.max(1, rows.length); r++) {
@@ -1204,12 +1323,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   /** 前の出来事（同じ段の、時期の読める出来事）との間：{ text: '15年後', back, from: 前の出来事 } か null */
   function gapBefore(events, i, rows, months) {
-    const r = rowIndex(rows, events[i]);
-    const now = readTime(events[i].when, months).w;
+    const r = rowIndex(rows, events[i]); const B = bookOf(events, rows, months);
+    const now = B.read(r, events[i].when).w;
     for (let j = i - 1; now && j >= 0; j--) {
       if (rowIndex(rows, events[j]) !== r) continue;
-      const w = readTime(events[j].when, months).w;
-      if (w) { const g = NS.WorldRules.whenGap(w, now, (months || []).length); return g && Object.assign(g, { from: events[j] }); }
+      const w = B.read(r, events[j].when).w;
+      if (w) { const g = NS.WorldRules.whenGap(w, now, B.at(r, now.era)); return g && Object.assign(g, { from: events[j] }); }
     }
     return null;
   }
@@ -1217,5 +1336,5 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** 並べ替えを元に戻す。そのあとで足した出来事は残し、消した出来事は戻さない */
   const restoreOrder = (before, now) => before.filter((t) => now.includes(t)).concat(now.filter((t) => !before.includes(t)));
 
-  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, paceFromTies, amount, spanText, KIND_COLORS, KIND_SHAPES, DEFAULT_KINDS, KIND_EXAMPLES, KIND_NAME, PLAIN_KIND, kindsOf, kindOf, kindName, cleanKinds, freshLook, LINE, ZOOM, DAY, BUNCH, ballAt, touch, longer, axis, bunches, merged, daily, dateOf, scales, placeAt, pxOf, yearWidth, lay, fitZoom, spanOf, ticksOf, seats, laterBy, laterSure, laterText, laterWords, shiftLater, dateLike, dayWhen, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
+  NS.Timeline = { CARD, TONES, MARKS, UNITS, rowsOf, rowIndex, rowName, tones, markOf, paceOf, speedOf, baseRow, nicePace, rebase, EARTH, CAL, calOf, yearOf, bookOf, paceFromTies, amount, daysIn, spanText, KIND_COLORS, KIND_SHAPES, DEFAULT_KINDS, KIND_EXAMPLES, KIND_NAME, PLAIN_KIND, kindsOf, kindOf, kindName, cleanKinds, freshLook, LINE, ZOOM, DAY, BUNCH, ballAt, touch, longer, axis, bunches, merged, daily, dateOf, scales, placeAt, pxOf, yearWidth, lay, fitZoom, spanOf, ticksOf, seats, laterBy, laterSure, laterText, laterWords, shiftLater, dateLike, dayWhen, readTime, arrange, periodOf, place, inOrder, settle, move, link, sortByTime, gapBefore, restoreOrder };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

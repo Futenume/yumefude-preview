@@ -252,6 +252,8 @@
     if (had >= 0) { const all = card.querySelectorAll('button'); const b = all[Math.min(had, all.length - 1)]; if (b) focusOf.call(b, { preventScroll: true }); }
     place(S.seat || 0); // 札の高さが変わったぶん、置き直す
   }
+  /** 前の話が開いたままのダイアログ（設定など）を閉じる（次の話の前と、一覧に戻るとき） */
+  const tidy = () => [...document.querySelectorAll('.modal-overlay')].reverse().forEach((o) => { const b = o.querySelector('.modal-header button[title="閉じる"]'); if (b) b.click(); });
   /** 章が動かしたものを、しまう（ここから先に変えたものは、本人が書いたものとして残す） */
   const shut = (c) => { if (c && S && S.opened === c) { S.opened = null; if (c.close) return Promise.resolve(c.close()).catch((err) => console.error(err)); } return null; };
 
@@ -261,7 +263,7 @@
     Object.assign(S, { k, i: 0, done: false, paused: false, skip: false, target: null, at: null, log: [], intro: first, told: true });
     S.el.ring.hidden = true; S.el.hand.hidden = true; S.el.root.classList.add('loading');
     draw();
-    try { S.opened = c; await UI.afterPaint(); await c.open(); } catch (err) { console.error(err); UI.toast('例を開けませんでした', 'error'); stop(); return; }
+    try { S.opened = c; await UI.afterPaint(); tidy(); await c.open(); } catch (err) { console.error(err); UI.toast('例を開けませんでした', 'error'); stop(); return; }
     if (!S || S.token !== t) return;
     if (NS.Tips) NS.Tips.hide();
     S.el.root.classList.remove('loading'); place(S.seat || 0); // 「用意しています…」が消えて、札が低くなったぶんを置き直す
@@ -299,7 +301,7 @@
     S.pads.forEach((v, box) => { box.style.paddingBottom = v; });
     const c = S.opened; const ended = shut(c); clearTimeout(S.leave);
     S.token++; S.el.root.remove(); removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey, true); document.removeEventListener('scroll', follow, true); S = null;
-    if (to === 'home') Promise.resolve(ended).then(() => { NS.App.navigate('home'); requestAnimationFrame(() => { const el = document.querySelector('.otameshi-new'); if (el) el.scrollIntoView({ block: 'start' }); }); });
+    if (to === 'home') Promise.resolve(ended).then(() => { tidy(); NS.App.navigate('home'); requestAnimationFrame(() => { const el = document.querySelector('.otameshi-new'); if (el) el.scrollIntoView({ block: 'start' }); }); });
   }
   function onResize() { if (S) { place(0); if (S.target) seat(boxOf(S.target)); follow(); } }
   /** 動いている間は、キーボードでアプリを動かさない。Esc で終わる */

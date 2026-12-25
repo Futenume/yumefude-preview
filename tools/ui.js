@@ -77,6 +77,22 @@
     ].map(event);
     p.timelineKinds = KINDS();
   }
+  /** 月日がある世界（現代）と、ない世界（異世界。季節と「3日後」だけで書く）が並ぶ、例の年表 */
+  function exampleMonths(p) {
+    const now = UI.uid('tr'); const other = UI.uid('tr'); const go = UI.uid('ts'); const back = UI.uid('ts');
+    p.timelineRows = [{ id: now, name: '現代' }, { id: other, name: '異世界' }];
+    p.timeline = [
+      [now, '2026年4月7日', '入学式', '桜が、もう散りはじめていた。'],
+      [now, '2026年5月12日', '図書室の、開かない棚', '司書の先生も、鍵を知らない。', '', false, 'hint'],
+      [now, '2026年6月20日', '図書室から、消える', '閉館のチャイムが鳴っていた。', go, false, 'major'],
+      [other, '王国暦312年 春', '城の前で目をさます', '手に、古い本を持っていた。', go, false, 'major'],
+      [other, '3日後', '騎士に助けられる', '言葉が、通じない。'],
+      [other, '王国暦312年 夏', '言葉を習いはじめる', '最初に覚えたのは「水」。', '', true, 'minor'],
+      [other, '王国暦312年 秋', '元の世界へ帰る', '', back, false, 'major'],
+      [now, '2026年12月18日', '図書室で見つかる', '半年がたっていた。', back],
+    ].map(event);
+    p.timelineKinds = KINDS();
+  }
   /** 時間の進み方が違う世界の、例の年表（現代の1日＝異世界の1年。図書室と王都で、2回つながる） */
   function examplePace(p) {
     const now = UI.uid('tr'); const other = UI.uid('tr'); const go = UI.uid('ts'); const back = UI.uid('ts');
@@ -201,6 +217,7 @@
   const toNews = () => { UI.lsSet(NS.News.KEY, NS.News.NEWS[2].id); App.navigate('home'); };
   const ROWS = ['timeline', '練習帳：現代と異世界の年表', exampleTimeline];
   const DAYS = ['days', '練習帳：何日かおきの年表', exampleDays];
+  const MONTHS = ['months', '練習帳：月日のある世界と、ない世界', exampleMonths];
   /** 地図のある例は、作るのに少し時間がかかる。押したボタンに「用意しています…」と出してから作る */
   const slowly = (run) => async (e) => {
     const b = e && e.currentTarget; const t = b && b.querySelector('span'); const was = t && t.textContent;
@@ -218,6 +235,7 @@
     news: ['お知らせを開く', 'bell', () => openExample(...ROWS, () => { toNews(); NS.News.open(); })],
     timeline: ['段に分けた年表を見る', 'rows', () => openExample(...ROWS, toTimeline, '例の年表を、別の練習帳に作りました。丸を押すと内容が出て、もう一度押すとしまえます')],
     days: ['1日ずつの丸と、まとまった丸を見る', 'clock', () => openExample(...DAYS, toSize('最大'), '1日が、丸1つになっています。「最小」を押すと、近い日の出来事が、紫の丸にまとまります')],
+    months: ['世界ごとの月日を決めてみる', 'calendar', () => openExample(...MONTHS, toSize('最小'), '例の年表を、別の練習帳に作りました。表の下の「月日を決める」を押してみてください')],
     pace: ['時間の進み方が違う世界の例を見る', 'hourglass', () => openExample('pace', '練習帳：時間の進み方が違う世界', examplePace, toTimeline, '例の年表を、別の練習帳に作りました。自由に書き直せます')],
     glyph: ['造語の文字を整えて、書き順を見る', 'feather', () => openExample('glyph', '練習帳：造語の文字', exampleGlyphs, toGlyphs, '手で描いた文字を4つ入れました。「整える」→「きれいに整える」を押してみてください')],
     people: ['種族・民族・国籍の欄を見る', 'users', slowly(() => openExample(...PEOPLE, toPerson('ex-sylph', '種族・民族・国籍'), '国籍は、下の札を押すと変わります。「地図で国を足す」も試せます'))],
@@ -233,6 +251,7 @@
       if (NS.Tips) NS.Tips.hide();
       App.exportBackup(); // 書き出す前の画面 → ファイルができる → 入った所と見つけ方の画面
     }],
+    aicost: ['AI の料金の画面を見る', 'yen', () => App.openSettings('ai')],
     aikey: ['AI のキーの注意書きを見る', 'alert', () => App.openSettings('ai')],
     login: ['ログインの選び方を見る', 'lock', () => App.openSettings('security')],
   };
@@ -245,6 +264,8 @@
     people: (id, word) => openExample(...PEOPLE, toPerson(id, word)),
     timeline: () => openExample(...ROWS, toSize('標準')),
     days: () => openExample(...DAYS, toSize('標準')),
+    months: () => openExample(...MONTHS, toSize('最小')),
+    ai: () => { App.navigate('home'); App.openSettings('ai'); return until(() => document.querySelector('.modal .ai-bill')); },
   }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key)); // 今回の新しいものを、先に
   /** 今回の新しいところの一覧：1つずつ「動かして見る」「自分でさわる」を選べる */
   function chapterList() {
