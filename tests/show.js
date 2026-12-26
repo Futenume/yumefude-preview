@@ -61,9 +61,11 @@ async function walk(browser, base, dev, name) {
   await prod.waitForTimeout(500); await prod.close(); const before = await settled(t.ctx, base); await page.bringToFront();
   const list = await page.evaluate(() => ({ all: document.querySelector('.show-all').textContent, li: [...document.querySelectorAll('.show-list li')].map((l) => ({ key: l.dataset.show, h: Math.min(...[...l.querySelectorAll('.btn')].map((b) => b.getBoundingClientRect().height)), n: l.querySelectorAll('.btn').length, what: l.querySelector('.show-what').textContent })), live: OTAMESHI_INFO.live || [], shows: OTAMESHI_INFO.shows, wide: document.documentElement.scrollWidth <= innerWidth }));
   const keys = list.li.map((l) => l.key);
-  assert(keys.length === list.shows.length && list.li.every((l) => l.n === 2 && l.h >= 44 && l.what) && list.wide && list.all.includes(keys.length + 'つ'), `一覧に ${keys.length} つの話が並び、どれも「動かして見る」「自分でさわる」が選べる（${list.all}）`);
+  assert(keys.length === list.shows.length && list.li.every((l) => l.n === 2 && l.h >= 44 && l.what) && list.wide && list.all.includes(keys.length + (keys.length < 10 ? 'つ' : '個')), `一覧に ${keys.length} 個の話が並び、どれも「動かして見る」「自分でさわる」が選べる（${list.all}）`);
   const first = keys.findIndex((k) => list.live.includes(k));
-  assert(first < 0 || (first > 0 && keys.slice(first).every((k) => list.live.includes(k)) && await page.locator('.show-live').count() === 1), '今回の新しいものが先・もう本番に出たものは、分けて下に並ぶ');
+  const none = await page.locator('.show-none').count();
+  if (first === 0) assert(none === 1 && keys.every((k) => list.live.includes(k)) && await page.locator('.show-live').count() === 0 && !/変わった所/.test(list.all), '新しいものがないときは、「お試し版だけにあるものはありません」と書いてある');
+  else assert(!none && (first < 0 || keys.slice(first).every((k) => list.live.includes(k)) && await page.locator('.show-live').count() === 1), '今回の新しいものが先・もう本番に出たものは、分けて下に並ぶ');
   await watch(page); await t.press('.show-all');
   for (const [i, key] of keys.entries()) {
     const done = await t.until((k) => { const s = OTAMESHI_SHOW.state(); return !s || (s.key === k && s.done); }, key, 90000); const s = await t.state();

@@ -110,10 +110,10 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   return [
     {
       key: 'maint', name: 'メンテナンス', title: '水曜のメンテナンス：夢筆が自分で点検する', icon: 'wrench', own: 'maint',
-      what: '毎週水曜に、作品と夢筆のファイルを自分で点検して、直せるものを直します。時刻は、まだ仮です。',
+      what: '毎週水曜の朝4時に、作品と夢筆のファイルを自分で点検して、直せるものを直します。',
       open: () => ex.maint.open(), close: () => ex.maint.end(),
       steps: [
-        { say: '毎週水曜に、夢筆が自分で点検します。近づくと、ここで知らせます。時刻は、まだ仮です。', at: () => q('.mt-strip-main'), act: 'tap', then: () => q('.modal .mt-report .mt-list'), wait: 1600, ok: () => !!q('.modal .mt-report') },
+        { say: '毎週水曜の朝4時に、夢筆が自分で点検します。近づくと、ここで知らせます。', at: () => q('.mt-strip-main'), act: 'tap', then: () => q('.modal .mt-report .mt-list'), wait: 1600, ok: () => !!q('.modal .mt-report') },
         { say: 'することが、ここで読めます。作品や書いた文章は、消したり、書き換えたりしません。', at: () => q('.modal .mt-report .mt-list'), ok: () => /消したり書き換えたりしません/.test(q('.modal .mt-report').textContent) },
         { say: '時間になると、この画面が出ます。ためしに、作品を1つ、一覧から抜いておきました。', at: () => q('.modal-footer .btn', '閉じる'), act: async (el, a) => { if (!(await a.press(el))) return false; a.clear(); ex.maint.begin(); return !!(await a.find(() => q('.mt-screen .mt-result'), 12000)); }, then: () => q('.mt-screen .mt-result'), wait: 900, ok: () => !!q('.mt-screen .mt-result') },
         { say: '抜けていた作品を見つけて、一覧に戻しました。「夢筆を使う」を押すと、すぐ使えます。', at: () => q('.mt-screen .mt-result'), act: (el, a) => a.press(q('.mt-screen .mt-go')), then: () => project('夜明けの郵便局'), wait: 2400, ok: () => !q('.mt-screen') && !!project('夜明けの郵便局') },

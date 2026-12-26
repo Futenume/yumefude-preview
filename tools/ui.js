@@ -363,14 +363,17 @@
     ask: () => openExample(...ROWS, () => { App.navigate('home'); return until(() => document.querySelector('.home-ask')); }), // 作品を開いておくと、答えの下に「〇〇を開く」が出る
     ai: () => { App.navigate('home'); App.openSettings('ai'); return until(() => document.querySelector('.modal .ai-bill')); },
   }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key)); // 今回の新しいものを、先に
+  const FRESH = CHAPTERS.some((c) => !LIVE.includes(c.key)); // まだ本番に出していないものがあるか
+  const many = (n) => (n < 10 ? `${n}つ` : `${n}個`);
   /** 今回の新しいところの一覧：1つずつ「動かして見る」「自分でさわる」を選べる */
   function chapterList() {
     const seen = SHOW.seen(); const sum = CHAPTERS.reduce((n, c) => n + SHOW.length(c), 0);
     const next = Math.max(0, CHAPTERS.findIndex((c) => !seen.includes(c.key))); const some = seen.length && CHAPTERS.some((c) => seen.includes(c.key)) && CHAPTERS.some((c) => !seen.includes(c.key));
     return [
+      FRESH ? null : h('p', { class: 'show-none' }, 'いま、お試し版だけにあるものはありません。下に並ぶものは、いつもの夢筆でも、もう使えます。次の新しいものができたら、いちばん上に入ります。'),
       h('p', null, '画面がひとりでに動いて、使い方を見せます。動くのは、例の練習帳の中だけです。'),
-      btn(some ? `つづきから、動かして見る` : `変わった所を、順番に動かして見る（${CHAPTERS.length}つ・${SHOW.span(sum)}）`, { icon: 'play', primary: true, class: 'show-all', onClick: () => SHOW.start(CHAPTERS, next) }),
-      ...[false, true].flatMap((live) => { const some = CHAPTERS.filter((c) => LIVE.includes(c.key) === live); return some.length ? [live ? h('p', { class: 'show-live' }, 'ここから下は、いつもの夢筆でも、もう使えます') : null, h('ol', { class: 'show-list' }, some.map(item))] : []; }),
+      btn(some ? `つづきから、動かして見る` : `${FRESH ? '変わった所を、順番に' : '使い方を、順番に'}動かして見る（${many(CHAPTERS.length)}・${SHOW.span(sum)}）`, { icon: 'play', primary: true, class: 'show-all', onClick: () => SHOW.start(CHAPTERS, next) }),
+      ...[false, true].flatMap((live) => { const some = CHAPTERS.filter((c) => LIVE.includes(c.key) === live); return some.length ? [live && FRESH ? h('p', { class: 'show-live' }, 'ここから下は、いつもの夢筆でも、もう使えます') : null, h('ol', { class: 'show-list' }, some.map(item))] : []; }),
     ];
     function item(c) {
       const i = CHAPTERS.indexOf(c);
@@ -391,7 +394,7 @@
       h('p', null, '新しい版を、本番に出す前にさわってみる所です。使えるのは練習帳だけです。'),
       h('p', null, h('strong', null, 'あなたの作品は、いつもの夢筆にそのままあります。'), 'ここには出ません。ここで何を書いても、消しても、変わりません。'),
       h('p', { class: 'otameshi-warn' }, UI.icon('alert', 16), h('span', null, 'ただし、ブラウザの設定から「このサイトのデータ」を消すことだけは、しないでください。いつもの夢筆の作品も、一緒に消えます。')),
-      CHAPTERS.length || news.length ? h('div', { class: 'otameshi-new' }, h('span', { class: 'otameshi-tag' }, '今回の新しいところ' + (day ? `（${day}）` : '')),
+      CHAPTERS.length || news.length ? h('div', { class: 'otameshi-new' }, h('span', { class: 'otameshi-tag' }, (FRESH || !CHAPTERS.length ? '今回の新しいところ' : '動かして見る案内') + (day ? `（${day}）` : '')),
         CHAPTERS.length ? chapterList() : null,
         news.length ? h('div', { class: 'otameshi-more' }, CHAPTERS.length ? h('p', null, h('strong', null, 'ほかに変わったこと')) : null, h('ul', null, news.map((t) => h('li', null, t)))) : null) : null,
       h('div', { class: 'row wrap otameshi-tries' },
