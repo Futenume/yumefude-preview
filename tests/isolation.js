@@ -9,7 +9,7 @@ let ok = 0; let ng = 0;
 const assert = (c, m) => { if (c) { ok++; console.log('  ✓ ' + m); } else { ng++; console.log('  ✗ ' + m); } };
 const SORRY = /練習帳だけ/;
 /** 新しいところへ行けるボタン：上に並ぶボタン（tries）か、「動かして見る」の話に付く「自分でさわる」（題は title にある） */
-const OWN = { months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
+const OWN = { notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
 const has = (pv, key) => pv.evaluate(([k, s]) => (OTAMESHI_INFO.tries || []).includes(k) || (OTAMESHI_INFO.shows || []).includes(s), [key, OWN[key] || '']);
 const button = (pv, label) => pv.locator('.otameshi-note .btn', { hasText: label }).or(pv.locator(`.otameshi-note .show-own[title="${label}"]`)).first();
 

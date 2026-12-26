@@ -405,6 +405,27 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return e;
   }
 
+  /**
+   * 創作ノート（「アイデア」の中。js/notes.js）：自分で書いたカードと、本文の読み取りを本人が直した記録
+   * 文の長さは切らない（書いたものを失わないように）。数と名前の長さだけ、決めておく
+   */
+  function normFree(v) {
+    const f = obj(v); const name = (w) => (typeof w === 'string' ? w.trim().slice(0, 80) : '');
+    const words = (l, n) => Array.from(new Set(arr(l).map(name).filter(Boolean))).slice(0, n);
+    const map = (o, ok) => { const to = {}; Object.keys(obj(o)).slice(0, 3000).forEach((k) => { const w = name(o[k]); if (k && k === name(k) && k !== '__proto__' && w && (!ok || ok.includes(w))) to[k] = w; }); return to; };
+    const time = (t) => (Number.isFinite(+t) && +t > 0 ? +t : Date.now());
+    return {
+      on: f.on === true,
+      cards: arr(f.cards).filter((c) => c && typeof c === 'object' && !Array.isArray(c)).map((c) => ({
+        id: okId(c.id) ? c.id : UI.uid('n'), group: str(c.group).trim().slice(0, 40), title: str(c.title), reading: str(c.reading),
+        rows: arr(c.rows).filter((r) => r && typeof r === 'object').map((r) => ({ k: str(r.k), v: str(r.v) })),
+        body: str(c.body), from: name(c.from), color: color(c.color), pinned: c.pinned === true, createdAt: time(c.createdAt), updatedAt: time(c.updatedAt),
+      })),
+      ignore: words(f.ignore, 3000), kinds: map(f.kinds, ['character', 'place', 'org', 'term', 'creature']), same: map(f.same),
+      hide: Array.from(new Set(arr(f.hide).map((x) => str(x)).filter((x) => /^[^\t]*\t[a-z]+\t/.test(x)))).slice(0, 3000), names: words(f.names, 600),
+    };
+  }
+
   /** 古いデータや欠けた項目を補い、型をそろえる */
   function normalize(p) {
     p.version = 1;
@@ -519,6 +540,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (i.reading != null) i.reading = str(i.reading);
       if (i.by != null) i.by = str(i.by).slice(0, 60); // 技名：使う人
     });
+    if (p.free != null) p.free = normFree(p.free);
     p.plot = obj(p.plot);
     p.plot.columns = arr(p.plot.columns).filter((c) => c && typeof c === 'object' && okId(c.id));
     p.plot.columns.forEach((c) => { c.title = str(c.title); });

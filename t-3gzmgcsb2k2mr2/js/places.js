@@ -61,7 +61,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     names: { path: '設定資料の「名前を考える」', work: true, go: () => { lore('character')(); NS.Views.lore.openNames(); } },
 
     // ほかの画面
-    ideas: { path: '「アイデア」', work: true, go: () => A().navigate('ideas') },
+    ideas: { path: '「アイデア」', work: true, go: () => A().navigate('ideas', { tab: 'memo' }) },
+    notes: { path: '「アイデア」の「創作ノート」', work: true, go: () => A().navigate('ideas', { tab: 'notes' }) },
     plot: { path: '「プロット」', work: true, go: () => A().navigate('plot') },
     map: { path: '「地図」', work: true, go: () => A().navigate('map') },
     score: { path: '「採点」', work: true, go: () => NS.ScoreView.open() },

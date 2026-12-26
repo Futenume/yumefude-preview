@@ -1,5 +1,5 @@
 if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
- * 夢筆 — アイデア帳 と プロットボード
+ * 夢筆 — アイデア帳 と プロットボード（「アイデア」の、もう1つのタブ「創作ノート」は js/views/notes.js）
  */
 (function (NS) {
   'use strict';
@@ -57,16 +57,30 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const Ideas = {};
   let IS = null;
 
-  Ideas.mount = function (view) {
-    IS = { view, q: '', kind: '', tag: '', pinnedOnly: false };
+  const TAB = 'tsuzuri.ideaTab';
+  const TABS = [['memo', 'アイデア帳'], ['notes', '創作ノート']];
+  /** params.tab … 'memo'・'notes'。なければ、前に開いていたほう（使い方の練習の間は、アイデア帳） */
+  Ideas.mount = function (view, params) {
+    const want = TABS.some(([k]) => params && k === params.tab) ? params.tab : ''; const lesson = NS.Tour && NS.Tour.isActive && NS.Tour.isActive();
+    if (want && !lesson) UI.lsSet(TAB, want);
+    IS = { view, tab: want || (!lesson && UI.lsGet(TAB, 'memo') === 'notes' ? 'notes' : 'memo'), q: '', kind: '', tag: '', pinnedOnly: false };
     build();
   };
-  Ideas.unmount = function () { IS = null; };
+  Ideas.unmount = function () { if (IS && IS.tab === 'notes') NS.NotesView.unmount(); IS = null; };
+
+  /** アイデア帳と創作ノートの切り替え */
+  function tabs() {
+    return h('div', { class: 'tabs idea-mode', role: 'tablist', 'aria-label': 'アイデア' }, TABS.map(([k, l]) => h('button', {
+      type: 'button', role: 'tab', class: 'tab' + (IS.tab === k ? ' active' : ''), 'aria-selected': String(IS.tab === k), dataset: { tab: k },
+      onclick: () => { if (IS.tab === k) return; NS.App.navigate('ideas', { tab: k }); const b = document.querySelector('.idea-mode .tab.active'); if (b) b.focus({ preventScroll: true }); },
+    }, l)));
+  }
 
   function build() {
     clear(IS.view);
-    const wrap = h('div', { class: 'ideas' });
+    const wrap = h('div', { class: 'ideas' + (IS.tab === 'notes' ? ' notes' : '') }, tabs());
     IS.view.appendChild(wrap);
+    if (IS.tab === 'notes') { NS.NotesView.mount(wrap); return; }
 
     // すばやくメモ
     const body = h('textarea', { class: 'input quick-input', rows: 3, placeholder: HINT() });

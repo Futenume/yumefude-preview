@@ -84,6 +84,15 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const hollow = () => { const t = q('.editor-input'); const i = t.value.indexOf('「」'); if (i >= 0) t.setSelectionRange(i + 1, i + 1); };
   const novel = () => { const e = q('.editor-input'); return e ? e.value : ''; };
 
+  // ───── 創作ノート ─────
+  const modeTab = (id) => seen(q(`#view .idea-mode .tab[data-tab="${id}"]`));
+  const noteCard = (name) => all('.note-card').find((e) => { const n = e.querySelector('.note-name'); return n && n.firstChild && n.firstChild.textContent === name; }) || null;
+  const fact = (name, word) => { const c = noteCard(name); return c && [...c.querySelectorAll('.note-v')].find((e) => e.textContent.includes(word)) || null; };
+  const under = (name, word) => { const c = noteCard(name); return c && [...c.querySelectorAll('.note-at')].find((e) => e.textContent.includes(word)) || null; };
+  const inCard = (name, word) => { const c = noteCard(name); return c && [...c.querySelectorAll('.btn')].find((e) => e.textContent.includes(word)) || null; };
+  const noteDlg = () => { const m = [...document.querySelectorAll('.modal')].pop(); return m && m.querySelector('.note-picks') ? m : null; };
+  const dlgBtn = (word) => { const m = noteDlg(); return m && [...m.querySelectorAll('.modal-footer .btn')].find((e) => e.textContent.trim() === word) || null; };
+
   // ───── 地図の消し方 ─────
   const tool = (id) => q(`.map-tool[data-tool="${id}"]`);
   // 例の島（seed 5）の、東の岬を、指で塗りつぶすようになぞる点（地図の中の位置）。岬がぜんぶ消える線を、高さを調べて選んだ
@@ -95,6 +104,19 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const wonder = async (el, a, text) => (await a.type(el, text)) && a.press(q('.modal .ask-submit'));
 
   return [
+    {
+      key: 'notes', name: '創作ノート', title: '創作ノート：本文から、人物や場所を書き出す', icon: 'book', own: 'notes',
+      what: '設定を書かずに始めた小説の人物・場所・決まりを、本文から自動で書き出します。オンにしたときだけ、動きます。',
+      open: () => ex.notes(), close: () => ex.seal('notes'),
+      steps: [
+        { say: '「アイデア」に「創作ノート」を足しました。この小説は、設定を何も書いていません。', at: () => modeTab('notes'), act: 'tap', then: () => by('.btn', 'オンにする'), wait: 2200, ok: () => !!by('.btn', 'オンにする') && !all('.note-card.is-found').length },
+        { say: '「オンにする」を押すと、本文を読んで、人物や場所のカードを作ります。', at: () => by('.btn', 'オンにする'), act: 'tap', then: () => noteCard('ナギ'), slow: 8000, wait: 3200, ok: () => !!noteCard('ナギ') && !!noteCard('ルーベ') },
+        { say: '言葉を押すと、それが書いてある文が出ます。', at: () => fact('ナギ', '十五歳'), act: 'tap', then: () => under('ナギ', '十五歳'), wait: 2600, ok: () => /灯台守の見習い/.test(under('ナギ', '十五歳').textContent) },
+        { say: '機械が読むので、まちがいもあります。そのときは「これはちがう」で消せます。', at: () => { const e = under('ナギ', '十五歳'); return e && [...e.querySelectorAll('.btn')].find((b) => b.textContent.includes('これはちがう')); }, ok: () => !!under('ナギ', '十五歳') },
+        { say: '気に入ったものは、「設定資料に入れる」で、設定資料に移せます。', at: () => inCard('ナギ', '設定資料に入れる'), act: 'tap', then: noteDlg, wait: 2600, ok: () => !!noteDlg() && /灯台守の見習い/.test(noteDlg().textContent) },
+        { say: '入れるものを選んで「入れる」を押すと、設定資料の人物になります。', at: () => dlgBtn('入れる'), act: 'tap', then: () => noteCard('ナギ') && noteCard('ナギ').querySelector('.note-in'), wait: 2800, ok: () => NS.App.project.entries.some((e) => e.name === 'ナギ' && e.fields.role === '灯台守の見習い') },
+      ],
+    },
     {
       key: 'skill', name: '技の名前', title: '技名：技の名前をためて、本文に入れる', icon: 'sword', own: 'skill',
       what: '「アイデア」の種類に「技名」を足しました。読みや使う人も書けて、本文にルビつきで入れられます。',

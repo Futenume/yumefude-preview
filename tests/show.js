@@ -193,6 +193,14 @@ async function keep(browser, base) {
   await page.evaluate(async () => { Tsuzuri.App.project.ideas.unshift(Object.assign({}, Tsuzuri.App.project.ideas[0], { id: 'mine1', word: '自分の技' })); Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
   const kept = () => page.evaluate(async () => { const out = []; for (const x of await Tsuzuri.Store.listProjects()) { const p = await Tsuzuri.Store.loadProject(x.id); if ((p.ideas || []).some((i) => i.word === '自分の技')) out.push(p.title); } return out; });
   assert(await run('skill') && (await kept()).length === 1 && (await only('技の名前')).length === 2, '自分でメモした技は、そのまま残る（新しい例は、もう1冊に）');
+  // 創作ノートの話：見るたびに、オフ・設定資料なしから始まる。自分で書いたカードは残る
+  const note = () => page.evaluate(() => { const p = Tsuzuri.App.project; return [p.free && p.free.on ? 'オン' : 'オフ', p.entries.map((e) => e.name).join('・')].join('／'); });
+  assert(await run('notes') && (await note()) === 'オン／ナギ' && await run('notes') && (await note()) === 'オン／ナギ' && (await only('設定を書かずに')).length === 1, '創作ノートの話は、もう一度見ても、はじめの形（オフ・設定資料なし）から始まる');
+  await shut(); await t.press('.show-list li[data-show=notes] .show-own'); await page.waitForSelector('#view .ideas.notes');
+  assert((await note()) === 'オフ／' && !(await page.evaluate(() => document.querySelector('.note-card.is-found'))) && (await only('設定を書かずに')).length === 1, '「自分でさわる」は、オフの創作ノートを開く');
+  await page.evaluate(async () => { const n = Date.now(); Tsuzuri.Notes.data(Tsuzuri.App.project).cards.unshift({ id: 'mine2', group: '', title: '自分のカード', reading: '', rows: [], body: '霧の歌', from: '', color: '', pinned: false, createdAt: n, updatedAt: n }); Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
+  const mycards = () => page.evaluate(async () => { const out = []; for (const x of await Tsuzuri.Store.listProjects()) { const p = await Tsuzuri.Store.loadProject(x.id); if (((p.free || {}).cards || []).some((c) => c.title === '自分のカード' && c.body === '霧の歌')) out.push(p.title); } return out; });
+  assert(await run('notes') && (await mycards()).length === 1 && (await only('設定を書かずに')).length === 2, '創作ノートに自分で書いたカードは、そのまま残る（新しい例は、もう1冊に）');
   assert(!t.errs.length, 'エラーなし ' + t.errs.join(' / ')); await t.ctx.close();
 }
 

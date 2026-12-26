@@ -171,15 +171,23 @@
     p.ideas = s.ideas.filter((i) => i.kind === '技名').map((i) => Object.assign({}, i, { createdAt: at, updatedAt: at }));
   }
 
+  /** 設定資料を1つも書かずに始めた、例の小説（創作ノートで、本文から人物や場所を書き出してみる）。創作ノートは、オフから始める */
+  const STORY = [
+    ['第一話　霧の朝', '　港町ルーベの朝は、いつも霧から始まる。\n　灯台守の見習いのナギは、十五歳になったばかりだった。黒い髪を後ろで束ね、青い瞳をこすりながら、らせん階段をのぼる。\n「遅いぞ、ナギ」\n　上で待っていたのは、ガルドだ。この灯台を四十年守ってきた、六十五歳の大男である。\n「すみません、師匠。ぼく、また寝坊しちゃって」\n「わしに謝ってどうする。霧に謝れ」\n　ガルドは笑って、あたたかいスープの椀を差し出した。ナギは、ガルドの作る豆のスープが好きだった。\n\n　霧の中で名前を呼ばれても、返事をしてはならない。\n　それが、この町の掟だ。'],
+    ['第二話　ガラスの鳥', '　昼すぎ、灯台の戸をたたく者があった。\n　銀色の髪の少女だった。\n「わたくしはリゼット。海鳥商会の娘ですの」\n　リゼットは、布の包みをそっと開いた。中には、ガラスの鳥が入っていた。\n「これは、時告げの鳥。霧が晴れる時刻を、歌って知らせますのよ」\n「ぼくはナギ。……それ、もう鳴かないの？」\n「ええ。北の塔に眠る、もう一羽とそろわなければ」\n　リゼットは、ナギの幼なじみのトーマを知っていた。トーマは、海鳥商会の船で、北へ向かったまま帰らない。\n　ナギは、こぶしをにぎった。\n「ぼくが、探しに行く」'],
+  ];
+  function exampleNotes(p) { p.chapters = STORY.map(([title, body]) => ({ id: UI.uid('c'), title, body })); p.entries = []; p.ideas = []; delete p.free; }
+
   // ───── 例の入った練習帳（ふだんの練習帳には、手を付けない）─────
   /** 長い文字の並び（地図の高さ）を、短い印にする（同じ中身なら同じ印。そのまま覚えると、保存の場所を使いすぎる） */
   const mark = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return s.length + ':' + (h >>> 0).toString(36); };
-  /** 例の中身（書き直したかどうかを見分ける）。v … 覚え方の版（1 … 種類を見ていなかったころ・2 … 人物と地図を見ていなかったころ・3 … 本文と、地図の形を見ていなかったころ・4 … アイデアのメモを見ていなかったころ） */
+  /** 例の中身（書き直したかどうかを見分ける）。v … 覚え方の版（1 … 種類を見ていなかったころ・2 … 人物と地図を見ていなかったころ・3 … 本文と、地図の形を見ていなかったころ・4 … アイデアのメモを見ていなかったころ・5 … 創作ノートを見ていなかったころ） */
   const contents = (p, v) => JSON.stringify([p.timelineRows || [], p.timeline || [], p.glyphs || []]
     .concat(v >= 2 ? [p.timelineKinds || []] : [])
     .concat(v >= 3 ? [p.entries || [], (p.maps || []).map((m) => [(m.areas || []).map((a) => a.name), (m.labels || []).map((l) => l.text)])] : [])
     .concat(v >= 4 ? [(p.chapters || []).map((c) => [c.title, c.body]), p.synopsis || '', p.author || '', p.prizes || {}, (p.maps || []).map((m) => [mark(m.height || ''), (m.stamps || []).length, (m.lines || []).length])] : [])
-    .concat(v >= 5 ? [(p.ideas || []).map((i) => [i.kind, i.body, i.word || '', i.reading || '', i.by || ''])] : []));
+    .concat(v >= 5 ? [(p.ideas || []).map((i) => [i.kind, i.body, i.word || '', i.reading || '', i.by || ''])] : [])
+    .concat(v >= 6 ? [p.free ? [!!p.free.on, (p.free.cards || []).map((c) => [c.group, c.title, c.reading || '', c.rows, c.body]), p.free.ignore || [], p.free.kinds || {}, p.free.same || {}, p.free.hide || []] : []] : []));
   /**
    * 例を開く。例は、いつも「はじめの形」で出す。前に開いたときに書き直していたら、それは残したまま、新しい例をもう1冊作る
    * （前に変えたものが最初に出て、直っていないように見えることがないように）。
@@ -202,7 +210,7 @@
       fill(p); await Store.saveProject(p); made = true;
     }
     await App.openProject(p.id, 'lore');
-    UI.lsSet(KEY, { id: p.id, sign, v: 5, body: contents(await Store.loadProject(p.id), 5) });
+    UI.lsSet(KEY, { id: p.id, sign, v: 6, body: contents(await Store.loadProject(p.id), 6) });
     await go();
     if (NS.Tips) NS.Tips.hide();
     if (!say) return;
@@ -214,7 +222,7 @@
     const KEY = 'tsuzuri.otameshiExample.' + key; const rec = UI.lsGet(KEY, null);
     if (!rec || !App.project || App.project.id !== rec.id) return;
     if (App.saveState !== 'saved') await App.saveNow();
-    UI.lsSet(KEY, Object.assign(rec, { shown: true, v: 5, body: contents(await Store.loadProject(rec.id), 5) }));
+    UI.lsSet(KEY, Object.assign(rec, { shown: true, v: 6, body: contents(await Store.loadProject(rec.id), 6) }));
   }
   const toTimeline = () => App.navigate('lore', { tab: 'timeline' });
   /** f() が何かを返すまで、描き直しのたびに待つ（1.5秒くらいまで） */
@@ -242,7 +250,9 @@
   const MONTHS = ['months', '練習帳：月日のある世界と、ない世界', exampleMonths];
   const NOVEL = ['novel', '練習帳：星降る王国の見習い騎士', exampleNovel];
   const SKILL = ['skill', '練習帳：技の名前', exampleSkills];
-  const toIdeas = () => { App.navigate('ideas'); return until(() => document.querySelector('#view .quick-add select')); };
+  const NOTE = ['notes', '練習帳：設定を書かずに始めた小説', exampleNotes];
+  const toIdeas = () => { App.navigate('ideas', { tab: 'memo' }); return until(() => document.querySelector('#view .quick-add select')); };
+  const toNotes = () => { App.navigate('ideas', { tab: 'notes' }); return until(() => document.querySelector('#view .ideas.notes')); };
   const ISLAND = ['island', '練習帳：小さな島の地図', exampleIsland];
   /** 地図を描き終わるまで待つ（道具は「選択」、下の「詳細」は閉じた形から始める） */
   const toMap = async () => { App.navigate('map'); for (let i = 0; i < 200; i++) { const m = document.querySelector('.map-progress'); if (document.querySelector('.map-stage canvas') && (!m || m.hidden || !m.getClientRects().length)) return; await new Promise((r) => setTimeout(r, 50)); } };
@@ -279,6 +289,7 @@
       if (NS.Tips) NS.Tips.hide();
       App.exportBackup(); // 書き出す前の画面 → ファイルができる → 入った所と見つけ方の画面
     }],
+    notes: ['創作ノートをオンにしてみる', 'book', () => openExample(...NOTE, toNotes, '設定を書いていない、短い小説の練習帳です。「オンにする」を押すと、本文から人物や場所を書き出します')],
     skill: ['技の名前をためてみる', 'sword', () => openExample(...SKILL, toIdeas, '例の技を1つ入れた練習帳です。種類で「技名」を選んで、書いてみてください')],
     prize: ['新人賞の一覧を開く', 'trophy', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PrizeDialog.open(); })],
     sites: ['投稿サイト用の書き出しを開く', 'upload', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open(); })],
@@ -298,6 +309,7 @@
     timeline: () => openExample(...ROWS, toSize('標準')),
     days: () => openExample(...DAYS, toSize('標準')),
     months: () => openExample(...MONTHS, toSize('最小')),
+    notes: () => openExample(...NOTE, toIdeas),
     skill: () => openExample(...SKILL, toIdeas),
     prize: () => openExample(...NOVEL, () => { App.navigate('write'); return until(() => document.querySelector('.editor-input')); }),
     sites: () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open({ format: 'narou' }); return until(() => document.querySelector('.modal .publish-go')); }),

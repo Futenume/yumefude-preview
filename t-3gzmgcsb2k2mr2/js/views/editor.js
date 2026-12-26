@@ -62,6 +62,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     };
     build();
     runAnalysis();
+    if (NS.Notes.isOn(p) && S.issues.some(isRepeat)) askNames();
     const pos = VIEWPOS.get(ch.id);
     if (pos) {
       requestAnimationFrame(() => {
@@ -855,8 +856,31 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         styleRules: p.rules.style, corpus: p.chapters.map((c) => (c.id === S.ch.id ? text : c.body)), ignore: new Set(S.ch.ignored),
         readings: NS.Readings ? NS.Readings.index(NS.Readings.collect(p)) : null,
         names: p.entries.reduce((a, e) => a.concat([e.name], e.aliases || []), []),
+        found: NS.Notes.names(p), // 創作ノートが本文から見つけた名前（オンのときだけ。前に読んだときのもの）
       });
     } catch (e) { console.error(e); return []; }
+  }
+  const isRepeat = (x) => x.ruleId === 'word-repeat';
+  /**
+   * 創作ノートがオンなら、いま書いている話の名前も読んで、名前への「同じ語の近い繰り返し」を取り消す（書いたばかりで、まだ創作ノートを
+   * 開いていない名前のため。1話なら一瞬で済む）。読み取りの部品がまだなら、読み込みを頼んで、いまはそのまま返す
+   */
+  function withoutNames(proof, text) {
+    const p = P();
+    if (!NS.Notes.isOn(p) || !proof.some(isRepeat)) return proof;
+    if (!NS.Notes.ready()) { askNames(); return proof; }
+    try { return NS.Proofread.dropNames(text, proof, NS.Notes.skim(p, text)); } catch (e) { console.error(e); return proof; }
+  }
+  /** 手のあいたときに、読み取りの部品を読み込んで、いま出ている指摘を見直す（1回だけ。書くのを待たせない） */
+  function askNames() {
+    if (S.namesAsked) return; S.namesAsked = true; const s0 = S;
+    const idle = (fn) => { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 5000 }); else setTimeout(fn, 1200); };
+    const go = () => {
+      if (S !== s0 || S.bdText !== S.textarea.value) return; // 打っている途中なら、手が止まったあとの確かめ（runAnalysisInSteps）にまかせる
+      const text = S.textarea.value; const left = withoutNames(S.issues, text); if (left.length === S.issues.length) return;
+      applyAnalysis(text, left.filter((x) => x.source === 'proofread'), S.cons); refreshIssuePanel();
+    };
+    idle(() => { if (S === s0) NS.Notes.load().then(() => idle(go)).catch(() => { /* 読み込めなくても、前に見つけた名前だけで動く */ }); });
   }
   /** 本文 text の設定チェック */
   function consOf(text) {
@@ -873,8 +897,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   function runAnalysis(refreshPanel) {
     if (!S) return;
     S.anaRun = (S.anaRun || 0) + 1; // 分けて進めている確かめがあれば、そこでやめる
-    const text = S.textarea.value;
-    applyAnalysis(text, proofOf(text), consOf(text));
+    const text = S.textarea.value; const proof = proofOf(text);
+    // 開いた最初だけは、名前の見直しを待たせない（すぐあとの askNames が、手のあいたときにする）
+    applyAnalysis(text, S.anaRun > 1 ? withoutNames(proof, text) : proof, consOf(text));
     refreshIssuePanel(refreshPanel);
   }
 
@@ -894,7 +919,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     next(() => {
       const cons = consOf(text);
       next(() => {
-        applyAnalysis(text, proof, cons);
+        applyAnalysis(text, withoutNames(proof, text), cons);
         next(() => refreshIssuePanel());
       });
     });
@@ -2004,7 +2029,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       readings.length ? h('div', { class: 'reading-list' }, readings.map((r) => h('button', {
         type: 'button', class: 'reading-row', title: '本文に挿入', onclick: () => putIn('|' + r.base + '《' + r.reading + '》'),
       }, h('span', { html: T.rubyToHtml('|' + r.base + '《' + r.reading + '》', { vertical: false }) }), h('span', { class: 'muted small' }, r.source === 'lore' ? '設定資料' : 'アイデア帳')))) : null,
-      btn('アイデア帳を開く', { small: true, ghost: true, icon: 'bulb', onClick: () => App().navigate('ideas') }));
+      btn('アイデア帳を開く', { small: true, ghost: true, icon: 'bulb', onClick: () => App().navigate('ideas', { tab: 'memo' }) }));
     // 技名（アイデア帳の種類「技名」）：押すと、ルビつきで本文に入る
     const skills = p.ideas.filter((i) => i.kind === '技名' && i.word);
     const skillBox = skills.length ? h('details', { class: 'sub-section skill-box' },
@@ -2028,8 +2053,22 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       here.length ? h('div', { class: 'stack-sm' }, h('div', { class: 'small muted' }, 'この話で張る・回収する伏線'), here.map(fsRow)) : null,
       open.filter((i) => here.indexOf(i) < 0).length ? h('div', { class: 'stack-sm' }, h('div', { class: 'small muted' }, 'ほかの未回収の伏線'), open.filter((i) => here.indexOf(i) < 0).slice(0, 20).map(fsRow)) : null,
       !fs.length ? h('p', { class: 'small muted' }, 'アイデア帳で種類「伏線」としてメモし、張った話・回収する話を選ぶと、ここで確認できます。') : null,
-      btn('アイデア帳を開く', { small: true, ghost: true, icon: 'bulb', onClick: () => App().navigate('ideas') }));
-    return h('div', { class: 'stack-sm' }, h('h3', { class: 'panel-h' }, 'この話のメモ'), memo, fsBox, h('h3', { class: 'panel-h' }, '設定資料'), search, results, skillBox, readingBox);
+      btn('アイデア帳を開く', { small: true, ghost: true, icon: 'bulb', onClick: () => App().navigate('ideas', { tab: 'memo' }) }));
+    // 創作ノート：自分で書いたカードと、本文から書き出したもの（ここでは本文を読まない。前に創作ノートを開いたときの分を出す）
+    const N = NS.Notes;
+    const notes = N.sections(p).flatMap((s) => s.own.map((c) => ({ label: s.label, name: c.title || '（無題）', mine: true, rows: c.rows.map((r) => [r.k, r.v]), body: c.body.trim() }))
+      .concat(s.found.map((g) => ({ label: s.label, name: g.name, rows: N.rows(p, g).map((r) => [r.label, r.vals.map((v) => v.text + (v.sure < N.SURE ? '？' : '')).join('、')]), body: N.quotes(p, g).map((q) => q.text).join('\n') }))));
+    const noteBox = notes.length || N.isOn(p) ? h('details', { class: 'sub-section note-box' },
+      h('summary', null, `創作ノート ${notes.length}`),
+      h('div', { class: 'ref-list' }, notes.slice(0, 60).map((c) => h('details', { class: 'ref-item' },
+        h('summary', null, h('span', { class: 'type-badge' }, c.label), h('strong', null, c.name), c.mine ? h('span', { class: 'note-mine' }, '自分で書いた') : null),
+        h('div', { class: 'ref-body' },
+          c.rows.length ? h('div', { class: 'note-rows' }, c.rows.map(([k, v]) => h('div', { class: 'note-row is-text' }, h('span', { class: 'note-k' }, k), h('div', { class: 'note-vs is-text' }, v)))) : null,
+          c.body ? h('p', { class: 'note-body' }, c.body) : null,
+          h('div', { class: 'row' }, btn('本文に挿入', { small: true, onClick: () => putIn(c.name.replace(/[\s　]/g, '')) }), btn('開く', { small: true, ghost: true, onClick: () => NS.NotesView.show(c.name) })))))),
+      N.isOn(p) && !N.result(p) ? h('p', { class: 'small note-say' }, '本文から書き出したものは、創作ノートを一度開くと、ここにも出ます。') : null,
+      btn('創作ノートを開く', { small: true, ghost: true, icon: 'bulb', onClick: () => App().navigate('ideas', { tab: 'notes' }) })) : null;
+    return h('div', { class: 'stack-sm' }, h('h3', { class: 'panel-h' }, 'この話のメモ'), memo, fsBox, h('h3', { class: 'panel-h' }, '設定資料'), search, results, noteBox, skillBox, readingBox);
   }
 
   function panelStats() {

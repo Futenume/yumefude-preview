@@ -511,7 +511,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       });
     }
 
-    if (enabled('word-repeat')) checkWordRepeat(a, m, add, opts.names);
+    if (enabled('word-repeat')) checkWordRepeat(a, m, add, opts.names, opts.found);
     if (enabled('hiraku')) checkHiraku(m, add);
     if (enabled('hyouki')) checkHyouki(m, add, opts.corpus, text || '', enabled('hiraku') ? HIRAKU : null);
 
@@ -751,8 +751,30 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const RE_COUNT_WORD = /^[一二三四五六七八九十百千万億何数幾両半]+[人度回つ本枚個匹頭羽年月日時分秒歩里]?$/;
   const RE_CONTENT_WORD = /[一-龠々〆ヵヶ]{2,}|[ァ-ヴ][ァ-ヴー]{2,}/g;
 
+  // 名前のあとに続く呼び方（「広田先生」は、まとめて1つの漢字のまとまりになる）
+  const RE_CALL = /^(?:先生|先輩|後輩|君|様|殿|氏|嬢|卿|兄|姉|夫人|婦人|教授|博士|校長|部長|課長|社長|会長|店長|隊長|団長|将軍|刑事|警部|王子|王女|姫|陛下|殿下|閣下)$/;
+  /**
+   * 創作ノートが本文から見つけた名前（found）が、本文 m（ルビの記号は FILLER に置きかえたもの）の pos から始まる語 w に当たるか。
+   * 場所まで見る：「赤シャツ」（あだ名）の「シャツ」は当たるが、着ている「シャツ」は当たらない
+   */
+  function nameFinder(m, found) {
+    const at = new Map(); // 語 → [[名前, 名前の中での位置], …]
+    (found || []).forEach((n) => {
+      const str = String(n || ''); let x; const re = new RegExp(RE_CONTENT_WORD.source, 'g');
+      while ((x = re.exec(str)) !== null) { if (!at.has(x[0])) at.set(x[0], []); at.get(x[0]).push([str, x.index]); }
+    });
+    const bare = (s, e) => m.slice(Math.max(0, s), e).split(FILLER).join('');
+    return (w, pos) => (at.get(w) || []).some(([n, k]) => (!k || bare(pos - k - 40, pos).endsWith(n.slice(0, k))) && bare(pos, pos + n.length + 40).startsWith(n.slice(k)));
+  }
+
   /** 地の文で、同じ語が同じ文か隣の文で近くに繰り返される箇所 */
-  function checkWordRepeat(a, m, add, names) {
+  function checkWordRepeat(a, m, add, names, found) {
+    const here = nameFinder(m, found);
+    const isName = (w, pos) => {
+      if (skip.has(w) || here(w, pos)) return true;
+      for (let k = w.length - 1; k >= 2; k--) if (RE_CALL.test(w.slice(k)) && (skip.has(w.slice(0, k)) || here(w.slice(0, k), pos))) return true;
+      return false;
+    };
     const skip = new Set();
     // 名前そのものと、名前に含まれる漢字・カタカナのまとまり（黒霧の森 → 黒霧）は除く
     (names || []).forEach((n) => {
@@ -769,7 +791,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       while ((mm = RE_CONTENT_WORD.exec(seg)) !== null) {
         const w = mm[0];
         const pos = s.start + mm.index;
-        if (skip.has(w) || RE_COUNT_WORD.test(w)) continue;
+        if (RE_COUNT_WORD.test(w) || isName(w, pos)) continue;
         const prev = last.get(w);
         // 「友人だ。いや、友人というには」のような言い直し・定義は意図した繰り返しなので除く
         const follow = m.slice(pos + w.length, pos + w.length + 4);
@@ -944,5 +966,16 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return out;
   }
 
-  NS.Proofread = { RULES, RULE_MAP, proofread, applyFixes, issueKey, HYOUKI_GROUPS };
+  /** 確かめ終わった指摘から、名前（found）への「同じ語の近い繰り返し」だけを取りのぞく（名前があとから分かったとき） */
+  function dropNames(text, issues, found) {
+    if (!found || !found.length || !issues.some((x) => x.ruleId === 'word-repeat')) return issues;
+    const m = NS.Text.analyze(text || '').masked; const here = nameFinder(m, found);
+    return issues.filter((x) => {
+      if (x.ruleId !== 'word-repeat') return true; const w = m.slice(x.start, x.end); if (here(w, x.start)) return false;
+      for (let k = w.length - 1; k >= 2; k--) if (RE_CALL.test(w.slice(k)) && here(w.slice(0, k), x.start)) return false;
+      return true;
+    });
+  }
+
+  NS.Proofread = { RULES, RULE_MAP, proofread, dropNames, applyFixes, issueKey, HYOUKI_GROUPS };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
