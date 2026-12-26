@@ -166,6 +166,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         title: 'バックアップを書き出しました',
         body: h('div', { class: 'stack-sm bk-dialog bk-done' },
           h('p', { class: 'bk-file' }, icon('file', 18), h('span', null, info.filename + (info.count > 1 ? `（${info.count}作品）` : ''))),
+          info.left && info.left.length ? h('p', { class: 'warn-text bk-left' }, `読めなかったので、入っていない作品：${info.left.map((t) => `「${t}」`).join('、')}`) : null,
           where(true),
           h('h4', null, '見つけ方'), w[0],
           w.length > 1 ? h('details', { class: 'bk-more small' }, h('summary', null, 'ほかの見つけ方'), w.slice(1)) : null,

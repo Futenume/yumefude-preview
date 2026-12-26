@@ -99,6 +99,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     map: 'M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3z|M9 3v15|M15 6v15',
     sliders: 'M4 21v-7|M4 10V3|M12 21v-9|M12 8V3|M20 21v-5|M20 12V3|M1 14h6|M9 8h6|M17 16h6',
     home: 'M3 10.5 12 3l9 7.5|M5 9v12h14V9',
+    wrench: 'M20.6 7.2a5.4 5.4 0 0 1-7.1 6.5L6.9 20.3a2.2 2.2 0 0 1-3.2-3.2l6.6-6.6a5.4 5.4 0 0 1 6.5-7.1L13.7 6.5l.6 3.2 3.2.6z',
     plus: 'M12 5v14|M5 12h14',
     minus: 'M5 12h14',
     trash: 'M3 6h18|M8 6V4h8v2|M19 6l-1 14H6L5 6',

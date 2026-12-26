@@ -201,6 +201,15 @@ async function keep(browser, base) {
   await page.evaluate(async () => { const n = Date.now(); Tsuzuri.Notes.data(Tsuzuri.App.project).cards.unshift({ id: 'mine2', group: '', title: '自分のカード', reading: '', rows: [], body: '霧の歌', from: '', color: '', pinned: false, createdAt: n, updatedAt: n }); Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
   const mycards = () => page.evaluate(async () => { const out = []; for (const x of await Tsuzuri.Store.listProjects()) { const p = await Tsuzuri.Store.loadProject(x.id); if (((p.free || {}).cards || []).some((c) => c.title === '自分のカード' && c.body === '霧の歌')) out.push(p.title); } return out; });
   assert(await run('notes') && (await mycards()).length === 1 && (await only('設定を書かずに')).length === 2, '創作ノートに自分で書いたカードは、そのまま残る（新しい例は、もう1冊に）');
+  // 水曜のメンテナンスの話：くり返し見られる。どこで終わっても、例の作品は一覧にあり、点検の時計も記録も元に戻る
+  const care = () => page.evaluate(async () => { const T = Tsuzuri; const M = T.Maintenance; return [[M.KEY, M.SKIP, M.SEEN].map((k) => JSON.stringify(T.UI.lsGet(k, null))).join(), JSON.stringify(M.last()), Math.abs(M.clock() - Date.now()) < 5000, !document.querySelector('.mt-screen, .mt-bar, .mt-under'), !document.querySelector('#app').inert].join('｜'); });
+  await shut(); const care0 = await care(); const twice = [];
+  for (let i = 0; i < 2; i++) twice.push(await run('maint') && (await care()) === care0 && (await only('夜明けの郵便局')).length === 1);
+  assert(twice.join() === 'true,true', '水曜のメンテナンスの話は、くり返し見られる。見終わると、点検の時計も記録も元に戻る' + (twice.every(Boolean) ? '' : ` ${twice.join()} ${care0} → ${await care()}`));
+  const cut = []; for (const at of [1, 2, 3, 4, 5]) { await run('maint', at); await page.waitForFunction(() => Math.abs(Tsuzuri.Maintenance.clock() - Date.now()) < 5000 && !document.querySelector('.mt-screen'), null, { timeout: 12000 }).catch(() => {}); await page.waitForTimeout(500); if ((await care()) !== care0) cut.push(at + '：' + await care()); }
+  await shut(); await page.waitForTimeout(300);
+  assert(!cut.length, 'どの場面で終わっても、「メンテナンス中」の画面は残らず、点検の時計も記録も元に戻る ' + cut.join(' / '));
+  assert(await run('maint') && (await only('夜明けの郵便局')).length === 1, '途中で終わったあとも、話は最後まで動く（抜いた例の作品は、一覧に戻っている）');
   assert(!t.errs.length, 'エラーなし ' + t.errs.join(' / ')); await t.ctx.close();
 }
 

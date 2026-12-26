@@ -40,6 +40,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     checkedAt: 0,
     stale: false,       // ほかの窓で新しい版に入れ替わり、この窓は古い版のまま
     error: '',
+    fresh: null,        // 新しい版に入れ替えて、いま開き直したところ { from, to, date }
   };
   let checking = null;
   let expectReload = false;   // この画面から「入れ替えて」と頼んだ（入れ替わったら開き直す）
@@ -201,7 +202,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   async function safeToApply() {
     const App = NS.App;
     if (composing) return false;
-    if (document.querySelector('.modal-overlay, .popover, .popmenu, .tour-layer')) return false;
+    if (document.querySelector('.modal-overlay, .popover, .popmenu, .tour-layer, .mt-screen')) return false;
     if (NS.Tour && NS.Tour.isActive && NS.Tour.isActive()) return false;
     if (App && App.busy && App.busy()) return false;
     if (App && App.conflict) return false;
@@ -294,6 +295,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     toast(msg + '。もう一度お試しください', 'error');
   }
 
+  /** 水曜のメンテナンス（js/maintenance.js）：用意のできた新しい版に入れ替えて、開き直す。開き直すなら true */
+  U.takeNow = async function () {
+    if (U.state !== 'ready' || reloadsTooOften()) return false;
+    await apply();
+    return U.state === 'applying';
+  };
+
   /** アプリのロックで開き直すとき（js/lock.js）：新しい版が待っていれば、ついでに入れ替える */
   U.reloadForLock = function () {
     const w = U.reg && U.reg.waiting;
@@ -352,6 +360,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   U.init = function () {
+    try { const d = JSON.parse(sessionStorage.getItem(DONE_KEY) || 'null'); if (d && NS.VERSION && d.to === NS.VERSION.id) U.fresh = d; } catch (e) { /* 分からないだけ */ }
     U.supported = 'serviceWorker' in navigator && /^https?:$/.test(location.protocol);
     if (!U.supported) { launching = false; return; }
     const sw = navigator.serviceWorker;
@@ -440,7 +449,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     launching = false;
     let done = null;
     try { done = JSON.parse(sessionStorage.getItem(DONE_KEY) || 'null'); sessionStorage.removeItem(DONE_KEY); } catch (e) { done = null; }
-    if (done && NS.VERSION && done.to === NS.VERSION.id) {
+    // 「メンテナンス中」の画面が出ているときは、その中で知らせる
+    if (done && NS.VERSION && done.to === NS.VERSION.id && !(NS.Maintenance && NS.Maintenance.visible)) {
       // 変わったことのお知らせで、まだ読んでいないものがあれば、そこへ行けるようにする（小さな直しだけのときは、知らせるだけ）
       const news = NS.News && NS.News.unread().length ? { label: '変わったこと', onClick: () => NS.News.open() } : null;
       toast('新しい版' + (NS.VERSION.date ? '（' + fmtDay(NS.VERSION.date) + '）' : '') + 'になりました', '', news);

@@ -145,8 +145,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       h('span', null, 'この作品は別のタブ（またはウィンドウ）で更新されました。このタブの自動保存を止めています。'),
       btn('最新の内容を読み込む', { small: true, primary: true, onClick: async () => {
         const id = App.project.id;
-        const p = await Store.loadProject(id);
-        if (!p) { toast('作品が見つかりません', 'error'); return; }
+        const p = await readWork(id);
+        if (!p) return;
         // 先に今の画面を閉じる（閉じるときの書き戻しは、保存停止中なので保存されない）
         if (App.current && App.current.unmount) { try { App.current.unmount(); } catch (e) { console.error(e); } }
         App.current = null;
@@ -254,13 +254,30 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (bar) bar.remove();
     }
     if (App.project && App.saveState !== 'saved') await App.saveNow();
-    const p = await Store.loadProject(id);
-    if (!p) { toast('作品が見つかりません', 'error'); return; }
+    const p = await readWork(id);
+    if (!p) return;
     App.project = p;
     UI.lsSet('tsuzuri.current', p.id);
     renderChrome();
     App.navigate(route || 'write');
   };
+
+  /** 作品を読む。読めなければ、わけと、できることを知らせて null（ロック中なら、ロックの画面が出る） */
+  async function readWork(id) {
+    let why = 'gone';
+    try {
+      const p = await Store.loadProject(id);
+      if (p) return p;
+    } catch (e) {
+      if (e && e.code === 'LOCKED') return null;
+      why = Store.trouble(e);
+      console[why ? 'warn' : 'error'](e);
+      if (!why) { toast('作品を開けませんでした：' + ((e && e.message) || e), 'error'); return null; }
+    }
+    const row = (await Store.listProjects()).find((x) => x.id === id);
+    if (row && NS.Maintenance) NS.Maintenance.cannot(row.title, why); else toast('作品が見つかりません', 'error');
+    return null;
+  }
 
   App.createProject = async function (title) {
     const p = Store.newProject(title);
@@ -277,7 +294,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       App.project = null;
       renderChrome();
     }
-    await Store.deleteProject(id);
+    try { await Store.deleteProject(id); } catch (e) {
+      if (e && e.code === 'LOCKED') return;
+      const why = Store.trouble(e);
+      console[why ? 'warn' : 'error'](e);
+      if (why && NS.Maintenance) NS.Maintenance.cannot(title, why); else toast('ごみ箱に移せませんでした：' + ((e && e.message) || e), 'error');
+      return;
+    }
     if (App.route === 'home') render('home', {}); else if (!App.project) App.navigate('home');
     toast(`「${title}」をごみ箱に移しました`, null, { label: '元に戻す', onClick: async () => { await Store.restoreProject(id); if (App.route === 'home') render('home', {}); toast('元に戻しました'); } });
   };
@@ -290,6 +313,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     }
     render(route, params || {});
   };
+
+  /** 作品の一覧を開いているなら、描き直す（点検で、一覧から抜けていた作品を戻したとき など） */
+  App.refreshHome = function () { if (App.route === 'home') render('home', {}); };
 
   function parseHash() {
     const m = location.hash.match(/^#\/([a-z]+)(?:\/(.+))?/);
@@ -434,9 +460,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   // 「どこに入るか・どこへも送らないこと・見つけ方」の文は js/backupguide.js
   const BG = () => NS.BackupGuide;
   /** 書き出したことを知らせる：入った所と、見つけ方の画面（部品が無いときは、短い知らせ） */
-  function backupDone(filename, count, locked) {
-    if (BG()) BG().done({ filename, count, locked });
-    else toast('バックアップを書き出しました');
+  function backupDone(filename, count, locked, left) {
+    if (BG()) BG().done({ filename, count, locked, left });
+    else toast('バックアップを書き出しました' + (left && left.length ? `（読めなかった ${left.length}作品は、入っていません）` : ''));
     return true;
   }
   function askBackupLock(count) {
@@ -461,12 +487,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       });
     });
   }
-  /** バックアップを書き出す。書き出したら true */
-  App.writeBackup = async function (filename, payload, count) {
+  /** バックアップを書き出す。書き出したら true（left … 読めなくて入れられなかった作品の題） */
+  App.writeBackup = async function (filename, payload, count, left) {
     const mode = await askBackupLock(count || 1);
     if (!mode) return false;
     const json = JSON.stringify(payload, null, 1);
-    if (mode === 'plain') { UI.download(filename, json, 'application/json'); return backupDone(filename, count || 1, false); }
+    if (mode === 'plain') { UI.download(filename, json, 'application/json'); return backupDone(filename, count || 1, false, left); }
     const S = NS.Secure;
     const pw = await S.askNewPassword({
       title: 'バックアップにかけるパスワード',
@@ -479,7 +505,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const box = await S.seal(json, pw, 'backup');
     const name = filename.replace(/\.tsuzuri\.json$/, '') + '_パスワード付き.tsuzuri.json';
     UI.download(name, JSON.stringify({ app: 'tsuzuri', version: 1, encrypted: box }), 'application/json');
-    return backupDone(name, count || 1, true);
+    return backupDone(name, count || 1, true, left);
   };
   App.exportBackup = async function () {
     const p = App.project;
@@ -864,6 +890,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           h('p', { class: 'muted small' }, appInfo),
           App.canInstall() ? h('div', { class: 'row' }, btn('アプリとして入れる', { icon: 'download', primary: true, onClick: App.install })) : null,
           NS.Update ? NS.Update.section() : null,
+          NS.Maintenance ? NS.Maintenance.section() : null,
           h('h3', { class: 'form-section' }, 'プライバシー'),
           h('p', { class: 'small' },
             // 別のタブで開く（書いている画面はそのまま）。1ファイル版（ファイルを直接開いた状態）では、公開しているサイトのページを開く
@@ -878,12 +905,19 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   App.exportAll = async function () {
     if (App.project) await App.saveNow();
     const list = await Store.listProjects();
-    const projects = [];
+    const projects = [], left = [];
     for (const m of list) {
-      const p = await Store.loadProject(m.id);
-      if (p) projects.push(p);
+      let p = null;
+      try { p = await Store.loadProject(m.id); } catch (e) {
+        if (e && e.code === 'LOCKED') return;
+        // 1つ読めないだけで、ほかの作品までバックアップできなくならないように、続ける
+        console.warn(e);
+        if (App.project && App.project.id === m.id) p = App.project; // 保存してある分は読めないが、いま開いている
+      }
+      if (p) projects.push(p); else left.push(m.title || '無題');
     }
-    if (!await App.writeBackup('yumefude_all_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, projects }, projects.length)) return;
+    if (left.length && !projects.length) { toast('作品を読めないので、バックアップできませんでした', 'error'); return; }
+    if (!await App.writeBackup('yumefude_all_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, projects }, projects.length, left)) return;
     App.markBackup(projects.map((x) => x.id));
     if (App.route === 'home') render('home', {});
   };
@@ -944,6 +978,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       view.appendChild(wrap);
       // お知らせ（更新で変わったこと）の入り口は、いつもここ。勝手には開かない（js/news.js）
       if (NS.News) wrap.appendChild(NS.News.strip());
+      // 水曜のメンテナンスの知らせと、点検の結果（あるときだけ。js/maintenance.js）
+      if (NS.Maintenance) wrap.appendChild(NS.Maintenance.strip());
       wrap.appendChild(h('section', { class: 'home-hero' },
         // 「むひつ」とも読めるので、読み（ゆめふで）をルビで添える
         h('h1', null, h('ruby', null, '夢筆', h('rt', null, 'ゆめふで')), h('small', null, '小説執筆スタジオ')),
@@ -985,6 +1021,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       wrap.appendChild(h('h2', { class: 'section-title' }, '作品'));
       wrap.appendChild(listEl);
       const list = await Store.listProjects();
+      if (NS.Maintenance) NS.Maintenance.count(list.length);
       // はじめて開いた人へ：体験レッスンのおすすめ（「あとで」を押すか、一度レッスンを終えたら出さない）
       if (NS.Tour && !UI.lsGet('tsuzuri.tourOffered', false) && !(NS.Tour.done() || []).length) {
         const card = h('div', { class: 'tour-welcome' },
@@ -1020,25 +1057,36 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           e.stopPropagation();
           UI.menu(more, [
             { label: '名前を変更', icon: 'pen', onClick: async () => {
-              const p = await Store.loadProject(m.id);
+              const p = await readWork(m.id);
+              if (!p) return;
               const t = await UI.prompt('作品名', p.title);
               if (t && t.trim()) { p.title = t.trim(); await Store.saveProject(p); if (App.project && App.project.id === p.id) { App.project.title = p.title; renderChrome(); } render('home', {}); }
             } },
             { label: '複製', icon: 'copy', onClick: async () => {
-              const p = await Store.loadProject(m.id);
+              const p = await readWork(m.id);
+              if (!p) return;
               p.id = UI.uid('p');
               p.title += '（コピー）';
               await Store.saveProject(p);
               render('home', {});
             } },
             { label: 'バックアップを書き出す', icon: 'save', onClick: async () => {
-              const p = await Store.loadProject(m.id);
+              const p = await readWork(m.id);
+              if (!p) return;
               if (!await App.writeBackup(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, project: p })) return;
               App.markBackup([p.id]);
               render('home', {});
             } },
             null,
             { label: '削除（ごみ箱へ）', icon: 'trash', danger: true, onClick: async () => {
+              // 中身がもうない作品は、ごみ箱に入れて戻すことができないので、そう伝えてから、一覧の行だけを外す
+              if (await Store.isGone(m.id)) {
+                if (!(await UI.confirm(`「${m.title}」は、この端末の中でデータがなくなっていて、読めません。一覧から外しますか？ バックアップのファイルがあるときは、外さずに「バックアップから読み込む」を使うと、元に戻せます。`, { danger: true, okLabel: '一覧から外す' }))) return;
+                if (App.project && App.project.id === m.id) { App.project = null; renderChrome(); }
+                await Store.dropGone(m.id);
+                render('home', {});
+                return;
+              }
               if (!(await UI.confirm(`「${m.title}」をごみ箱に移します。${Store.TRASH_DAYS}日間は、ホームの「ごみ箱」から元に戻せます。`, { danger: true, okLabel: 'ごみ箱へ' }))) return;
               await App.trashProject(m.id);
             } },
@@ -1074,7 +1122,15 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
             const left = Math.max(0, Store.TRASH_DAYS - Math.floor((Date.now() - t.deletedAt) / 86400000));
             return h('div', { class: 'trash-row' },
               h('div', null, h('strong', null, t.title), h('span', { class: 'small muted' }, `${UI.fmtNum(t.chars || 0)}字・${UI.relTime(t.deletedAt)}に削除・あと${left}日で完全に消えます`)),
-              btn('戻す', { small: true, onClick: async () => { await Store.restoreProject(t.id); render('home', {}); toast(`「${t.title}」を戻しました`); } }),
+              btn('戻す', { small: true, onClick: async () => {
+                try { await Store.restoreProject(t.id); } catch (e) {
+                  if (e && e.code === 'LOCKED') return;
+                  console.error(e);
+                  toast(`「${t.title}」を、戻せませんでした：` + (Store.trouble(e) ? 'データを読めません' : (e && e.message) || e), 'error');
+                  return;
+                }
+                render('home', {}); toast(`「${t.title}」を戻しました`);
+              } }),
               btn('', { icon: 'trash', small: true, ghost: true, title: '完全に削除', onClick: async () => {
                 if (!(await UI.confirm(`「${t.title}」を完全に削除します。元に戻せません。`, { danger: true, okLabel: '完全に削除' }))) return;
                 await Store.purgeProject(t.id);
@@ -1242,7 +1298,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         UI.download(name, JSON.stringify(payload, null, 1), 'application/json');
         done = true;
       }
-      status.textContent = done ? projects.length + '作品を書き出しました（ダウンロードのフォルダなどに入っています）' : '';
+      status.textContent = done ? projects.length + '作品を書き出しました（ダウンロードのフォルダなどに入っています）' + (projects.missed ? `。読めなかった ${projects.missed}作品は、入っていません` : '') : '';
     } catch (e) {
       status.textContent = e && e.code === 'LOCKED' ? 'アプリのロックがかかっているため書き出せません。「もう一度開く」からパスワードを入れてください'
         : '書き出せませんでした：' + String((e && e.message) || e);
@@ -1314,11 +1370,20 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       console.error(e);
       failed = e;
     }
+    // 水曜の決まった時間なら、「メンテナンス中」の画面から始める（読み込み画面が消える前に出して、書く画面をちらっと見せない）
+    let care = async () => { if (!failed && NS.Maintenance) { try { await NS.Maintenance.atLaunch(firstRun); } catch (e) { console.error(e); } } };
+    if (!failed && NS.Maintenance) { try { await NS.Maintenance.prepare(); } catch (e) { console.error(e); care = async () => {}; } }
+    if (!gated) await care();
     if (Boot) await Boot.finish();
     if (NS.Lock) { NS.Lock.done(); NS.Lock.init(); }
+    if (gated) await care();
     if (NS.Update) NS.Update.afterLaunch();
     if (failed) { showRescue(failed); return; }
     if (safe) showSafeNote();
+    if (App.unread && NS.Maintenance && !NS.Maintenance.visible) {
+      const row = (await Store.listProjects()).find((x) => x.id === App.unreadId);
+      NS.Maintenance.cannot((row && row.title) || '', App.unread);
+    }
     if (Store.mode === 'mem') toast('このブラウザでは保存できません。バックアップを書き出してください', 'error');
     // 名前を変えた知らせ：はじめの案内を出すときは、案内の中で知らせる（帯は出さない。案内の邪魔をしない）
     if (App.renameNotice && !firstRun) showRenameNote();
@@ -1364,8 +1429,17 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     });
     const lastId = safe ? null : UI.lsGet('tsuzuri.current', null);
     if (lastId) {
-      const p = await Store.loadProject(lastId);
-      if (p) App.project = p;
+      try {
+        const p = await Store.loadProject(lastId);
+        if (p) App.project = p;
+      } catch (e) {
+        // その作品だけが読めないとき：作品の一覧から始めて、わけを知らせる（ほかの失敗は「起動の安全網」へ）
+        App.unread = Store.trouble(e);
+        if (!App.unread) throw e;
+        console.warn(e);
+        App.unreadId = lastId;
+        if (App.unread !== 'later') UI.lsSet('tsuzuri.current', null); // もう読めない作品は、次からは開こうとしない
+      }
     }
     renderChrome();
     // 使い方の案内を、読むだけのツアーから体験レッスンに作り直した（版 2）。前の版を使っていた端末では、

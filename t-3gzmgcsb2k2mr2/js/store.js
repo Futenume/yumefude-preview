@@ -56,8 +56,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const st = t.objectStore(STORE);
       const req = fn(st);
       t.oncomplete = () => resolve(req ? req.result : undefined);
-      t.onerror = () => reject(t.error);
-      t.onabort = () => reject(t.error);
+      // 読み書きの1つが失敗したときは、その失敗の名前を渡す（この時点では、t.error はまだ空のため）
+      t.onerror = (e) => reject(t.error || (e.target && e.target.error) || new Error('保存した場所を読み書きできませんでした'));
+      t.onabort = () => reject(t.error || new Error('保存を続けられませんでした'));
     });
   }
 
@@ -72,6 +73,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   async function rawSet(key, value) {
     if (mode === 'idb') return tx('readwrite', (st) => st.put(value, key));
+    rawSetNow(key, value);
+  }
+  /** IndexedDB のない環境で書く（途中に、ほかの処理をはさまない） */
+  function rawSetNow(key, value) {
     const json = JSON.stringify(value);
     if (mode === 'ls') { localStorage.setItem('tsuzuri.kv.' + key, json); return; }
     mem.set(key, json);
@@ -91,6 +96,19 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       return out;
     }
     return [...mem.keys()];
+  }
+
+  /**
+   * 読めなかったわけ：'lost' … この端末の中で中身がなくなっていて、もう戻らない、'sealed' … 暗号が解けない、
+   * 'later' … 次は読めるかもしれない（空きメモリが足りない など）、'' … ロック中や、読むこと以外の失敗。
+   * Chrome は大きな値を別のファイルに置く。そのファイルがなくなると、読むたびに NotReadableError（Chrome 130・131 では NotFoundError）になり、
+   * 元に戻らない。一時的なものは UnknownError（Chromium の blink-dev「Improved error reporting in IndexedDB for large value read failures」）
+   */
+  function trouble(e) {
+    if (!e) return '';
+    if (e.name === 'NotReadableError' || e.name === 'NotFoundError') return 'lost';
+    if (e.code === 'TAMPERED' || e.code === 'OTHER_VAULT') return 'sealed';
+    return e.name === 'UnknownError' || e.name === 'DataError' ? 'later' : '';
   }
 
   // ───── アプリのロック（作品データの暗号化） ─────
@@ -141,8 +159,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return l ? l.type + '|' + l.hint : '';
   }
 
-  async function get(key) {
-    const v = await rawGet(key);
+  async function get(key) { return openValue(key, await rawGet(key)); }
+  /** 保存してある形（暗号化してあることもある）から、中身を取り出す */
+  async function openValue(key, v) {
     if (!isSealed(v)) return v;
     if (!V.dek || !V.meta || v.$vault !== V.meta.id) {
       await refreshVault();
@@ -165,19 +184,88 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return rawDel(key);
   }
 
-  /** 保存してある値を1つずつ見て、fn が返した値に書き換える（undefined なら、そのまま） */
-  async function sweep(fn) {
+  // ───── ほかのタブと重なっても、消さない読み書き（一覧の書き換えと、水曜の点検 js/checkup.js） ─────
+  /** 保存してある形が同じか（暗号化した値は、書くたびに変わる iv で見分ける） */
+  function sameRaw(a, b) {
+    if (isSealed(a) || isSealed(b)) return isSealed(a) && isSealed(b) && String(a.iv) === String(b.iv);
+    return a === b || JSON.stringify(a) === JSON.stringify(b);
+  }
+  const care = {
+    /** 作品（project:）と、ごみ箱の作品（trash:）の、保存の名前。一覧からではなく、保存してあるものから探す */
+    async keys() { return (await rawKeys()).filter((k) => typeof k === 'string' && /^(project|trash):/.test(k)); },
+    /** 1つ読む。raw は、あとで swap に渡す（読んでから変わっていないかを見分けるため）。value は raw そのもののことがあるので、書き換えるなら写しを作る */
+    async read(key) { const raw = await rawGet(key); return { raw, value: raw === undefined ? undefined : await openValue(key, raw) }; },
+    /**
+     * 読んでから変わっていないときだけ、書き換える（変わっていたら何もせず false）。
+     * ほかのタブで書いている作品を、少し前の内容に戻してしまわないように、比べるのと書くのを、保存の1つの区切りの中で行う
+     */
+    async swap(key, raw, value) {
+      return withLock('shared', async () => {
+        await refreshVault();
+        if (V.meta && !V.dek) throw lockedError();
+        const next = V.meta ? await SV().seal(V.dek, V.meta.id, key, JSON.stringify(value), mode !== 'idb') : value;
+        if (mode !== 'idb') {
+          // 比べてから書くまでに、ほかの処理をはさまない（await を入れない）
+          const at = mode === 'ls' ? localStorage.getItem('tsuzuri.kv.' + key) : mem.get(key);
+          let now;
+          try { now = at == null ? undefined : JSON.parse(at); } catch (e) { now = undefined; }
+          if (!sameRaw(now, raw)) return false;
+          rawSetNow(key, next);
+          return true;
+        }
+        let done = false;
+        await tx('readwrite', (st) => {
+          const q = st.get(key);
+          q.onsuccess = () => { if (sameRaw(q.result, raw)) { st.put(next, key); done = true; } };
+          return q;
+        });
+        return done;
+      });
+    },
+    /**
+     * 一覧（projects・trashProjects）を書き換える。fn(一覧の写し, 行になっていないものの数) は、新しい一覧か null（変える所なし）を返す。
+     * 読んでから書くまでに、ほかのタブが書いていたら、読み直してやり直す（あとから書いたほうが、先に書いた行を消さないように）。
+     * 書いたら true
+     */
+    async amend(key, fn) {
+      for (let i = 0; i < 12; i++) {
+        const { raw, value } = await care.read(key);
+        const all = Array.isArray(value) ? value : value == null ? [] : [null];
+        const list = all.filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && x.id).map((x) => Object.assign({}, x));
+        const next = await fn(list, all.length - list.length);
+        if (!next) return false;
+        if (await care.swap(key, raw, next)) return true;
+        await new Promise((r) => setTimeout(r, 5 + i * 10));
+      }
+      throw new Error('ほかのタブの保存と重なり続けたため、一覧を書けませんでした');
+    },
+  };
+
+  /**
+   * 保存してある値を1つずつ見て、fn が返した値に書き換える（undefined なら、そのまま）。中身がもうない値は飛ばす
+   * （壊れた作品が1つあるだけで、ロックをかけることも、やめることもできなくならないように）。
+   * ほかの失敗では、そこでやめる。goOn なら、残りを済ませてから、はじめの失敗を投げる
+   */
+  async function sweep(fn, goOn) {
     const keys = (await rawKeys()).filter((k) => typeof k === 'string' && !PLAIN_KEYS.has(k));
-    let n = 0;
+    let n = 0, failed = null;
     for (const k of keys) {
-      const v = await rawGet(k);
-      if (v === undefined) continue;
-      const nv = await fn(k, v);
-      if (nv !== undefined) { await rawSet(k, nv); n++; }
+      try {
+        const v = await rawGet(k);
+        if (v === undefined) continue;
+        const nv = await fn(k, v);
+        if (nv !== undefined) { await rawSet(k, nv); n++; }
+      } catch (e) {
+        if (trouble(e) === 'lost') { console.warn(e); continue; }
+        if (!goOn) throw e;
+        failed = failed || e;
+      }
     }
+    if (failed) throw failed;
     return n;
   }
-  const sweepEncrypt = () => sweep(async (k, v) => (isSealed(v) ? undefined : SV().seal(V.dek, V.meta.id, k, JSON.stringify(v), mode !== 'idb')));
+  // 暗号化は、1つで失敗しても、ほかの作品は済ませる（ロックをかけたのに、読める形のまま残る作品を減らす）
+  const sweepEncrypt = () => sweep(async (k, v) => (isSealed(v) ? undefined : SV().seal(V.dek, V.meta.id, k, JSON.stringify(v), mode !== 'idb')), true);
   const sweepDecrypt = () => sweep(async (k, v) => (isSealed(v) ? JSON.parse(await SV().unseal(V.dek, V.meta.id, k, v)) : undefined));
 
   const vault = {
@@ -640,29 +728,47 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return p ? normalize(p) : null;
   }
 
+  /** その作品の中身が、この端末にもうないか（読むとブラウザが「戻らない」と言う・名前も残っていない）。いまだけ読めないときや、暗号が解けないだけのときは false */
+  async function isGone(id) {
+    const key = 'project:' + id;
+    try { return (await get(key)) === undefined && !(await care.keys()).includes(key); } catch (e) {
+      if (e && e.code === 'LOCKED') throw e;
+      return trouble(e) === 'lost';
+    }
+  }
+  /** 中身がもうない作品を、一覧から外す（画面で確かめてもらってから呼ぶ）。読める作品・いまだけ読めない作品なら、何もせず false */
+  async function dropGone(id) {
+    if (!(await isGone(id))) return false;
+    await del('project:' + id);
+    await care.amend('projects', (list) => list.filter((x) => x.id !== id));
+    return true;
+  }
+
+  /** 作品の一覧に出す1行 */
+  const metaOf = (p) => ({ id: p.id, title: p.title, updatedAt: p.updatedAt, chars: totalChars(p), chapters: p.chapters.length, goal: (p.goal && p.goal.total) || 0, deadline: (p.goal && p.goal.deadline) || '' });
+
   async function saveProject(p) {
     p.updatedAt = Date.now();
     await set('project:' + p.id, JSON.parse(JSON.stringify(p)));
-    const list = (await get('projects')) || [];
-    const meta = { id: p.id, title: p.title, updatedAt: p.updatedAt, chars: totalChars(p), chapters: p.chapters.length, goal: (p.goal && p.goal.total) || 0, deadline: (p.goal && p.goal.deadline) || '' };
-    const i = list.findIndex((x) => x.id === p.id);
-    if (i >= 0) list[i] = meta; else list.push(meta);
-    await set('projects', list);
+    const meta = metaOf(p);
+    await care.amend('projects', (list) => {
+      const i = list.findIndex((x) => x.id === meta.id);
+      if (i >= 0) list[i] = meta; else list.push(meta);
+      return list;
+    });
   }
 
   /** 作品を消す（ごみ箱へ移す。30日たつと自動で消える） */
   async function deleteProject(id) {
     const data = await get('project:' + id);
-    const list0 = (await get('projects')) || [];
-    const meta = list0.find((x) => x.id === id);
+    const meta = ((await get('projects')) || []).find((x) => x && x.id === id);
     if (data) {
       await set('trash:' + id, data);
-      const tl = ((await get('trashProjects')) || []).filter((x) => x.id !== id);
-      tl.push({ id, title: (meta && meta.title) || data.title || '無題', chars: (meta && meta.chars) || 0, deletedAt: Date.now() });
-      await set('trashProjects', tl);
+      const row = { id, title: (meta && meta.title) || data.title || '無題', chars: (meta && meta.chars) || 0, deletedAt: Date.now() };
+      await care.amend('trashProjects', (list) => list.filter((x) => x.id !== id).concat([row]));
     }
     await del('project:' + id);
-    await set('projects', list0.filter((x) => x.id !== id));
+    await care.amend('projects', (list) => list.filter((x) => x.id !== id));
   }
 
   /** ごみ箱の作品（古いものはここで消す） */
@@ -670,12 +776,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const tl = (await get('trashProjects')) || [];
     const limit = Date.now() - TRASH_DAYS * 86400000;
     const keep = [];
+    const old = new Set();
     for (const t of tl) {
       if (!t || typeof t !== 'object' || !okId(t.id)) continue;
-      if ((+t.deletedAt || 0) < limit) await del('trash:' + t.id);
-      else keep.push(t);
+      if ((+t.deletedAt || 0) < limit) { await del('trash:' + t.id); old.add(t.id); } else keep.push(t);
     }
-    if (keep.length !== tl.length) await set('trashProjects', keep);
+    if (keep.length !== tl.length) await care.amend('trashProjects', (list) => list.filter((t) => okId(t.id) && !old.has(t.id)));
     return keep.slice().sort((a, b) => b.deletedAt - a.deletedAt);
   }
 
@@ -684,7 +790,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (!data) throw new Error('ごみ箱に見つかりません');
     const p = normalize(data);
     const list = (await get('projects')) || [];
-    if (list.some((x) => x.id === p.id)) { p.id = UI.uid('p'); p.title += '（復元）'; }
+    if (list.some((x) => x.id === p.id) && !(await isGone(p.id))) { p.id = UI.uid('p'); p.title += '（復元）'; }
     await saveProject(p);
     await purgeProject(id);
     return p;
@@ -692,34 +798,37 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   async function purgeProject(id) {
     await del('trash:' + id);
-    await set('trashProjects', ((await get('trashProjects')) || []).filter((x) => x.id !== id));
+    await care.amend('trashProjects', (list) => list.filter((x) => x.id !== id));
   }
 
   /**
    * 保存してある作品を、整えずにすべて読む（起動に失敗したときの書き出し用。js/app.js の「起動の安全網」）。
-   * 作品の一覧（projects）ではなく保存の名前から探すので、一覧が壊れていても拾える。ロック中は code='LOCKED'
+   * 作品の一覧（projects）ではなく保存の名前から探すので、一覧が壊れていても拾える。ロック中は code='LOCKED'。
+   * 読めなかった作品の数は missed
    */
   async function rawProjects() {
     const keys = (await rawKeys()).filter((k) => typeof k === 'string' && k.indexOf('project:') === 0).sort();
     const out = [];
+    out.missed = 0;
     for (const k of keys) {
       try {
         const v = await get(k);
-        if (v && typeof v === 'object' && !Array.isArray(v)) out.push(v);
+        if (v && typeof v === 'object' && !Array.isArray(v)) out.push(v); else out.missed++;
       } catch (e) {
         if (e && e.code === 'LOCKED') throw e;
         console.warn(e);
+        out.missed++;
       }
     }
     return out;
   }
 
-  /** 作品をまるごと複製して新しい ID で取り込む */
+  /** 作品をまるごと取り込む。同じ作品がこの端末にあれば、別の作品として足す（その作品の中身がもう読めないときは、元の場所に戻す） */
   async function importProject(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('作品データの形式が正しくありません');
     const p = normalize(sanitize(data));
     const list = (await get('projects')) || [];
-    if (list.some((x) => x.id === p.id)) {
+    if (list.some((x) => x.id === p.id) && !(await isGone(p.id))) {
       p.id = UI.uid('p');
       p.title = p.title + '（読み込み）';
     }
@@ -730,6 +839,6 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   NS.Store = {
     init, get, set, del, vault, get mode() { return mode; }, get persisted() { return persisted; },
     newProject, newChapter, normalize, sanitize, listProjects, loadProject, saveProject, deleteProject, importProject, totalChars, rawProjects,
-    listTrash, restoreProject, purgeProject, TRASH_DAYS,
+    listTrash, restoreProject, purgeProject, TRASH_DAYS, metaOf, care, trouble, isGone, dropGone,
   };
 })(window.Tsuzuri = window.Tsuzuri || {});

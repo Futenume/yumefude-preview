@@ -9,7 +9,7 @@ let ok = 0; let ng = 0;
 const assert = (c, m) => { if (c) { ok++; console.log('  ✓ ' + m); } else { ng++; console.log('  ✗ ' + m); } };
 const SORRY = /練習帳だけ/;
 /** 新しいところへ行けるボタン：上に並ぶボタン（tries）か、「動かして見る」の話に付く「自分でさわる」（題は title にある） */
-const OWN = { notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
+const OWN = { maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
 const has = (pv, key) => pv.evaluate(([k, s]) => (OTAMESHI_INFO.tries || []).includes(k) || (OTAMESHI_INFO.shows || []).includes(s), [key, OWN[key] || '']);
 const button = (pv, label) => pv.locator('.otameshi-note .btn', { hasText: label }).or(pv.locator(`.otameshi-note .show-own[title="${label}"]`)).first();
 
@@ -118,6 +118,21 @@ async function main(browser, base, dev, name) {
     assert(c.id !== a.id && c.n === n && c.look === look && c.first === a.first && c.list === a.list + 1 && /（2）$/.test(c.title) && old.length > 50, `書き直したあとに押しても、最初からはじめの形の${what}が出る。書き直したほうは、作品の一覧に残る`);
     await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); Tsuzuri.App.navigate('home'); });
     await same(what + 'を開いて、書き直した');
+  }
+  if (await has(pv, 'maint')) {
+    // 「メンテナンス中」の画面：一覧から抜いておいた例の作品が、戻る。閉じると、点検の時計も記録も元どおり。本番の点検の記録には触れない
+    const state = () => pv.evaluate(async () => { const T = Tsuzuri; const M = T.Maintenance; return { keys: [M.KEY, M.SKIP, M.SEEN].map((k) => JSON.stringify(T.UI.lsGet(k, null))).join(), rep: JSON.stringify(M.last()), now: Math.abs(M.clock() - Date.now()) < 5000, lost: (await T.Store.listProjects()).filter((p) => p.title.includes('夜明けの郵便局')).length }; });
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); const was = await state();
+    for (const how of ['「夢筆を使う」', '「先に使う」']) {
+      await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, '「メンテナンス中」の画面を出してみる').click();
+      let said = '';
+      if (how === '「先に使う」') await pv.locator('.mt-screen .mt-skip').click({ timeout: 15000 });
+      else { await pv.waitForSelector('.mt-screen .mt-result', { timeout: 20000 }); said = await pv.locator('.mt-screen .mt-result').textContent(); await pv.waitForTimeout(700); await pv.locator('.mt-screen .mt-go').click(); }
+      await pv.waitForFunction(() => !document.querySelector('.mt-screen') && Math.abs(Tsuzuri.Maintenance.clock() - Date.now()) < 5000, null, { timeout: 20000 }); await pv.waitForTimeout(400);
+      const w = await state(); const shown = await pv.evaluate(() => [...document.querySelectorAll('.project-card h3')].filter((e) => e.textContent.includes('夜明けの郵便局')).length);
+      assert((how === '「先に使う」' || /夜明けの郵便局/.test(said)) && w.lost === 1 && shown === 1 && w.now && w.keys === was.keys && w.rep === was.rep, `「メンテナンス中」の画面を出して${how}を押すと、抜けていた例の作品が一覧に戻り、点検の時計も記録も元に戻る`);
+    }
+    await same('「メンテナンス中」の画面を出した');
   }
   if (await has(pv, 'aicost')) {
     // AI の料金の画面：キーを入れていなければ「いまは 0円」。本番のキーは見えない・変わらない

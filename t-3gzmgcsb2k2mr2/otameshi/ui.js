@@ -251,6 +251,9 @@
   const NOVEL = ['novel', '練習帳：星降る王国の見習い騎士', exampleNovel];
   const SKILL = ['skill', '練習帳：技の名前', exampleSkills];
   const NOTE = ['notes', '練習帳：設定を書かずに始めた小説', exampleNotes];
+  /** 一覧から抜いておく、例の作品（水曜の点検が見つけて、一覧に戻す） */
+  function exampleLost(p) { p.chapters = [{ id: UI.uid('c'), title: '第一話　夜明けの郵便局', body: '　夜明け前の郵便局に、あかりがひとつ灯っていた。\n　配達員のトワは、宛名のない手紙を、もう一度すかして見た。\n「これは、どこへ届ければいいんだろう」' }]; }
+  const LOST = ['lost', '練習帳：夜明けの郵便局', exampleLost];
   const toIdeas = () => { App.navigate('ideas', { tab: 'memo' }); return until(() => document.querySelector('#view .quick-add select')); };
   const toNotes = () => { App.navigate('ideas', { tab: 'notes' }); return until(() => document.querySelector('#view .ideas.notes')); };
   const ISLAND = ['island', '練習帳：小さな島の地図', exampleIsland];
@@ -261,6 +264,47 @@
     const b = e && e.currentTarget; const t = b && b.querySelector('span'); const was = t && t.textContent;
     if (b) { if (b.disabled) return; b.disabled = true; b.setAttribute('aria-busy', 'true'); } if (t) t.textContent = '用意しています…';
     try { await UI.afterPaint(); await run(); } finally { if (t) t.textContent = was; if (b) { b.disabled = false; b.removeAttribute('aria-busy'); } }
+  };
+  // ───── 水曜のメンテナンス ─────
+  /**
+   * 案内の間だけ、点検の時計を次の水曜に合わせる（お試し版の中の、点検の時計だけ。端末の時計や、ほかの所の時刻は変わらない）。
+   * 終わったら、時計も、点検の記録も、はじめの形に戻す
+   */
+  const MT = NS.Maintenance; const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  const wed = {
+    was: null, from: 0, run: null, beat: 0,
+    /** 次の水曜の始まりから min 分あとにする。その前の週の分までは、済んだことにする */
+    at(min) { MT.clock = () => wed.from + min * 60000; UI.lsSet(MT.KEY, MT.slot(wed.from - 1).key); UI.lsSet(MT.SKIP, null); },
+    /** 例の作品を2つ作り、1つを一覧から抜いて（中身は残したまま）、作品の一覧を開く */
+    async open() {
+      await wed.end();
+      await openExample(...LOST, () => {}); const lost = App.project.id;
+      await openExample(...NOVEL, () => {});
+      wed.was = { keys: [MT.KEY, MT.SKIP, MT.SEEN].map((k) => [k, UI.lsGet(k, null)]), rep: MT.last() };
+      wed.from = MT.slot(Date.now()).next; wed.at(-60);
+      await Store.care.amend('projects', (list) => list.filter((m) => m.id !== lost));
+      MT.count((await Store.listProjects()).length); // はじめて作品ができたところでも、一覧の上に知らせが出るように
+      App.navigate('home');
+      return until(() => document.querySelector('.mt-strip-main'));
+    },
+    /** 「メンテナンス中」の画面を出す */
+    begin() { wed.at(1); wed.run = MT.begin(false); return wed.run; },
+    /** 書いている途中に、その時間になった形にする */
+    async writing() {
+      App.navigate('write'); await until(() => document.querySelector('.editor-input'));
+      const type = () => window.dispatchEvent(new Event('input')); // いま打ったところ、という合図（本文は変えない）
+      scrollTo(0, 0); // 下の並びを見せるために送ってあった画面を、戻す
+      wed.at(2); type(); MT.tick(); wed.beat = setInterval(type, 30000);
+    },
+    /** 時計・点検の記録・下の知らせを、案内の前に戻す（2度めからは、何もしない） */
+    async end() {
+      const w = wed.was; if (!w) return; wed.was = null; clearInterval(wed.beat);
+      const b = document.querySelector('.mt-screen .mt-go') || document.querySelector('.mt-screen .mt-skip'); if (b) b.click(); // 出したままなら、閉じる
+      if (wed.run) await Promise.race([wed.run, nap(4000)]); wed.run = null;
+      MT.clock = () => Date.now(); w.keys.forEach(([k, v]) => UI.lsSet(k, v));
+      if (w.rep) await Store.set('checkup', w.rep); else await Store.del('checkup');
+      await MT.prepare(); MT.tick();
+    },
   };
   const toGlyphs = () => { const M = NS.SigilView && NS.SigilView._mem; if (M) { M.mode = 'glyph'; M.glyph = null; } App.navigate('lore', { tab: 'sigil' }); };
   // 今回の新しいところへ、すぐ行けるボタン（make.mjs の --try で選ぶ）。4つめがあれば、それが true のときだけ出す
@@ -289,6 +333,7 @@
       if (NS.Tips) NS.Tips.hide();
       App.exportBackup(); // 書き出す前の画面 → ファイルができる → 入った所と見つけ方の画面
     }],
+    maint: ['「メンテナンス中」の画面を出してみる', 'wrench', async () => { await wed.open(); await wed.begin(); await wed.end(); }],
     notes: ['創作ノートをオンにしてみる', 'book', () => openExample(...NOTE, toNotes, '設定を書いていない、短い小説の練習帳です。「オンにする」を押すと、本文から人物や場所を書き出します')],
     skill: ['技の名前をためてみる', 'sword', () => openExample(...SKILL, toIdeas, '例の技を1つ入れた練習帳です。種類で「技名」を選んで、書いてみてください')],
     prize: ['新人賞の一覧を開く', 'trophy', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PrizeDialog.open(); })],
@@ -309,6 +354,7 @@
     timeline: () => openExample(...ROWS, toSize('標準')),
     days: () => openExample(...DAYS, toSize('標準')),
     months: () => openExample(...MONTHS, toSize('最小')),
+    maint: wed,
     notes: () => openExample(...NOTE, toIdeas),
     skill: () => openExample(...SKILL, toIdeas),
     prize: () => openExample(...NOVEL, () => { App.navigate('write'); return until(() => document.querySelector('.editor-input')); }),

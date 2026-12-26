@@ -66,6 +66,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (app) { if (on) app.setAttribute('inert', ''); else app.removeAttribute('inert'); }
   }
 
+  /** 下のアプリを触れるようにする。「メンテナンス中」の画面（js/maintenance.js）が下に出ているときは、その画面が閉じるときに任せる */
+  const release = () => { if (!document.querySelector('.mt-screen')) setInert(false); };
+
   const Boot = {
     /** ページを開いた時刻（performance.now() の基準。ページを開いた時刻からの ms なので 0） */
     t0: 0,
@@ -136,12 +139,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       clearTimeout(slowTimer);
       const b = get();
       finishing = new Promise((resolve) => {
-        if (!b || !b.isConnected) { setInert(false); resolve(); return; }
+        if (!b || !b.isConnected) { release(); resolve(); return; }
         const wait = immediate ? 0 : Math.max(0, MIN_SHOW - (now() - Boot.t0));
         setTimeout(() => {
           b.classList.add('boot-out');
           b.setAttribute('aria-busy', 'false');
-          setInert(false);
+          release();
           let gone = false;
           const remove = () => {
             if (gone) return;

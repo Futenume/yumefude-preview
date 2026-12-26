@@ -2782,6 +2782,71 @@ html.touring * { scroll-margin: 64px 0 72px; }
 }
 @media print { .boot, .update-bar { display: none !important; } }
 
+/* ───── 水曜のメンテナンス（js/maintenance.js）─────
+   「メンテナンス中」の画面（z-index 99）は、ロックの画面と同じ高さ。出している間は、下のものを .mt-under で見えなくし、inert で触れなくする */
+.mt-screen {
+  position: fixed; inset: 0; z-index: 99; overflow-y: auto; overscroll-behavior: contain; display: flex; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--bg); color: var(--ink); font-family: var(--font-sans); animation: boot-appear 0.18s ease;
+}
+.mt-under { visibility: hidden !important; }
+.mt-card { width: min(420px, 100%); margin: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.mt-icon { display: block; width: 64px; height: 64px; user-select: none; -webkit-user-drag: none; }
+.mt-title { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 21px; line-height: 1.5; word-break: auto-phrase; outline: none; }
+.mt-title .icon { flex: none; color: var(--accent); }
+.mt-time { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 4px 14px; border-radius: 999px; background: var(--accent-soft); font-size: 14px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.mt-time .icon { flex: none; color: var(--accent); }
+.mt-lead { margin: 0; font-size: 14.5px; line-height: 1.8; color: var(--ink-2); word-break: auto-phrase; text-wrap: balance; }
+.mt-screen.is-over .mt-lead { color: var(--ink); }
+.mt-body { width: 100%; display: flex; flex-direction: column; gap: 14px; }
+.mt-steps { margin: 4px 0 0; padding: 2px 16px; list-style: none; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); text-align: left; }
+.mt-step { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 11px; min-height: 42px; padding: 6px 0; font-size: 14.5px; line-height: 1.5; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+.mt-step:last-child { border-bottom: 0; }
+.mt-step:is(.is-now, .is-done) { color: var(--ink); }
+.mt-step.is-now .mt-name { font-weight: 700; }
+.mt-mark { box-sizing: border-box; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid var(--line-strong); border-radius: 50%; }
+.mt-step.is-now .mt-mark { border-color: var(--accent) var(--accent) transparent; animation: mt-turn 0.9s linear infinite; }
+.mt-step.is-done .mt-mark { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.mt-step.is-done .mt-mark .icon { stroke-width: 3; }
+.mt-note { font-size: 13px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mt-actions { display: flex; justify-content: center; margin-top: 4px; }
+.mt-actions .btn { min-height: 44px; min-width: 9em; justify-content: center; }
+@keyframes mt-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .mt-screen { animation: none; } .mt-step.is-now .mt-mark { animation: none; border-color: var(--accent); } }
+/* 直したもの・お願い（終わった画面と、「水曜の点検の結果」） */
+.mt-result { display: flex; flex-direction: column; gap: 14px; text-align: left; }
+.mt-result section { display: flex; flex-direction: column; gap: 6px; }
+.mt-result h3 { margin: 0; font-size: 14px; }
+.mt-list { margin: 0; padding-left: 1.25em; display: flex; flex-direction: column; gap: 8px; line-height: 1.75; word-break: auto-phrase; }
+.mt-result .mt-list { font-size: 14px; }
+.mt-list .row { margin-top: 7px; gap: 8px; }
+.mt-report { outline: none; }
+.mt-head { display: flex; align-items: center; gap: 9px; margin: 0; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); line-height: 1.6; }
+.mt-head .icon { flex: none; color: var(--accent); }
+.mt-head strong { min-width: 0; word-break: auto-phrase; text-wrap: balance; }
+.mt-when { margin: 0; color: var(--ink-2); line-height: 1.75; word-break: auto-phrase; }
+/* 作品の一覧のいちばん上の帯：始まる前の知らせと、点検の結果（形は、すぐ上の「お知らせ」に合わせる） */
+.mt-strip { display: flex; align-items: stretch; margin: 0 0 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); }
+.mt-strip.is-todo { border-color: color-mix(in srgb, #d9a441 60%, transparent); background: color-mix(in srgb, #d9a441 14%, var(--surface)); }
+.mt-strip-main { flex: 1; min-width: 0; min-height: 44px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 9px 14px;
+  border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.mt-strip-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mt-strip-main > .icon:first-child { color: var(--accent); }
+.mt-strip-main > .icon:last-child { color: var(--ink-2); }
+.mt-strip-main > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; }
+.mt-strip-text { font-size: 13.5px; line-height: 1.6; color: var(--ink-2); word-break: auto-phrase; font-variant-numeric: tabular-nums; }
+.mt-strip.is-todo .mt-strip-text { color: var(--ink); }
+.mt-strip-x { flex: none; align-self: center; min-width: 44px; min-height: 44px; border-radius: 0 12px 12px 0; }
+/* 画面の下の知らせ：狭い画面では、ボタンを2段目に並べて大きくする */
+@media (max-width: 759px) {
+  .mt-bar.is-now { flex-wrap: wrap; gap: 6px 10px; padding: 8px 8px 8px 14px; }
+  .mt-bar.is-now .update-bar-text { flex: 1 1 calc(100% - 40px); }
+  .mt-bar.is-now .btn { flex: 1 1 0; justify-content: center; }
+}
+@media (pointer: coarse) { .mt-bar .btn { min-height: 44px; min-width: 44px; } }
+@media (pointer: coarse) { :is(.mt-do, .mt-now, .mt-prev) { min-height: 44px; padding-inline: 14px; } }
+@media print { .mt-screen, .mt-under { display: none !important; } }
+
 /* ───── 作品の採点（面白さ・奇抜さ・売れるか） ───── */
 .score { display: flex; flex-direction: column; gap: 14px; }
 .score h3 { font-size: 15px; margin: 2px 0 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
@@ -3454,7 +3519,19 @@ html.touring * { scroll-margin: 64px 0 72px; }
   #topbar { height: calc(44px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 12px; gap: 8px; }
   .view-title { display: none; }
   #toast, html.on-map #toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
-  .update-bar { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  /* 左の列（画面を切り替える所）に重ねず、残りの幅のまん中に置く（画面の外へはみ出さない） */
+  .update-bar { left: calc(72px + env(safe-area-inset-left)); right: calc(16px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); width: fit-content; max-width: none; margin-inline: auto; transform: none; }
+  /* 水曜のメンテナンス：知らせは1段に。画面は、左に題とボタン・右に進みぐあいを並べて、送らずに見える高さに収める */
+  .mt-bar.is-now { flex-wrap: nowrap; padding: 6px 6px 6px 14px; }
+  .mt-bar.is-now .update-bar-text { flex: 1 1 auto; }
+  .mt-bar.is-now .btn { flex: none; padding-inline: 18px; }
+  .mt-card { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); grid-template-rows: repeat(4, auto) 1fr; justify-items: center; align-items: center; gap: 9px 28px; width: min(760px, 100%); }
+  .mt-card > * { grid-column: 1; }
+  .mt-card > .mt-body { grid-column: 2; grid-row: 1 / 6; }
+  .mt-actions { align-self: start; }
+  .mt-steps { margin-top: 0; }
+  .mt-icon { width: 52px; height: 52px; }
+  .mt-title { font-size: 18px; }
   .conflict-bar { top: calc(52px + env(safe-area-inset-top)); }
   /* ダイアログ：上下の余白と、見出し・ボタンの段を細くして、中身を広く */
   .modal-overlay { padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); align-items: center; }

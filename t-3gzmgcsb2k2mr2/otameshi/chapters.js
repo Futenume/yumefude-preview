@@ -93,6 +93,10 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const noteDlg = () => { const m = [...document.querySelectorAll('.modal')].pop(); return m && m.querySelector('.note-picks') ? m : null; };
   const dlgBtn = (word) => { const m = noteDlg(); return m && [...m.querySelectorAll('.modal-footer .btn')].find((e) => e.textContent.trim() === word) || null; };
 
+  // ───── 水曜のメンテナンス ─────
+  const project = (word) => all('.project-card').find((e) => e.textContent.includes(word)) || null;
+  const dataTab = () => q('.modal .tab[data-tab="data"]');
+
   // ───── 地図の消し方 ─────
   const tool = (id) => q(`.map-tool[data-tool="${id}"]`);
   // 例の島（seed 5）の、東の岬を、指で塗りつぶすようになぞる点（地図の中の位置）。岬がぜんぶ消える線を、高さを調べて選んだ
@@ -104,6 +108,19 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const wonder = async (el, a, text) => (await a.type(el, text)) && a.press(q('.modal .ask-submit'));
 
   return [
+    {
+      key: 'maint', name: 'メンテナンス', title: '水曜のメンテナンス：夢筆が自分で点検する', icon: 'wrench', own: 'maint',
+      what: '毎週水曜に、作品と夢筆のファイルを自分で点検して、直せるものを直します。時刻は、まだ仮です。',
+      open: () => ex.maint.open(), close: () => ex.maint.end(),
+      steps: [
+        { say: '毎週水曜に、夢筆が自分で点検します。近づくと、ここで知らせます。時刻は、まだ仮です。', at: () => q('.mt-strip-main'), act: 'tap', then: () => q('.modal .mt-report .mt-list'), wait: 1600, ok: () => !!q('.modal .mt-report') },
+        { say: 'することが、ここで読めます。作品や書いた文章は、消したり、書き換えたりしません。', at: () => q('.modal .mt-report .mt-list'), ok: () => /消したり書き換えたりしません/.test(q('.modal .mt-report').textContent) },
+        { say: '時間になると、この画面が出ます。ためしに、作品を1つ、一覧から抜いておきました。', at: () => q('.modal-footer .btn', '閉じる'), act: async (el, a) => { if (!(await a.press(el))) return false; a.clear(); ex.maint.begin(); return !!(await a.find(() => q('.mt-screen .mt-result'), 12000)); }, then: () => q('.mt-screen .mt-result'), wait: 900, ok: () => !!q('.mt-screen .mt-result') },
+        { say: '抜けていた作品を見つけて、一覧に戻しました。「夢筆を使う」を押すと、すぐ使えます。', at: () => q('.mt-screen .mt-result'), act: (el, a) => a.press(q('.mt-screen .mt-go')), then: () => project('夜明けの郵便局'), wait: 2400, ok: () => !q('.mt-screen') && !!project('夜明けの郵便局') },
+        { say: '書いている途中なら、画面は出しません。下で知らせて、「始める」か「あとで」を選べます。', at: () => seen(q('#sidebar .nav-item[data-route="write"]')), act: async (el, a) => { if (!(await a.press(el))) return false; a.clear(); await ex.maint.writing(); return true; }, then: () => q('.mt-bar'), wait: 3400, ok: () => NS.App.route === 'write' && !!q('.mt-bar') && !q('.mt-screen') },
+        { say: '設定の「データ」の「今すぐ点検する」で、いつでも自分で点検できます。', at: () => seen(q('#sidebar .nav-settings')), act: async (el, a) => { await ex.maint.end(); if (!(await a.press(el))) return false; const t = await a.find(dataTab); return !!t && a.press(t); }, then: () => q('.modal .mt-now'), wait: 2400, ok: () => !!q('.modal .mt-section .mt-now') && !q('.mt-bar') },
+      ],
+    },
     {
       key: 'notes', name: '創作ノート', title: '創作ノート：本文から、人物や場所を書き出す', icon: 'book', own: 'notes',
       what: '設定を書かずに始めた小説の人物・場所・決まりを、本文から自動で書き出します。オンにしたときだけ、動きます。',

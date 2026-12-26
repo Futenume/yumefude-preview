@@ -56,6 +56,8 @@
     const card = h('section', { class: 'show-card', role: 'dialog', 'aria-label': '変わった所を、動かして見る', tabindex: '-1' });
     const root = h('div', { class: 'show-root loading' }, catcher, ring, hand, card);
     document.body.appendChild(root);
+    // アプリが「メンテナンス中」の画面を出すと、下のものは触れなくなる（inert）。案内の札だけは、いつでも押せるようにする
+    new MutationObserver(() => { if (root.inert) root.inert = false; }).observe(root, { attributes: true, attributeFilter: ['inert'] });
     return { root, catcher, ring, hand, card };
   }
   /** 案内の間は、アプリが書く欄に入らないようにする（スマホのキーボードが、急に出ないように） */
@@ -257,6 +259,11 @@
   /** 章が動かしたものを、しまう（ここから先に変えたものは、本人が書いたものとして残す） */
   const shut = (c) => { if (c && S && S.opened === c) { S.opened = null; if (c.close) return Promise.resolve(c.close()).catch((err) => console.error(err)); } return null; };
 
+  /** 案内の間は、水曜の点検（手が止まると、裏で静かに始まるもの）を休ませる。案内が操作している間は、人の手が止まって見えるため。終わったら、記録を元に戻す */
+  const MT = NS.Maintenance; const quiet = { n: 0, was: null };
+  const hold = () => { if (MT && !quiet.n++) { quiet.was = UI.lsGet(MT.KEY, null); UI.lsSet(MT.KEY, MT.slot(Date.now()).key); } };
+  const release = () => { if (MT && !--quiet.n) UI.lsSet(MT.KEY, quiet.was); };
+
   async function go(k) {
     const first = !seen().length && !S.told; const t = ++S.token; const c = S.list[k];
     await shut(S.opened); if (!S || S.token !== t) return;
@@ -268,7 +275,7 @@
     if (NS.Tips) NS.Tips.hide();
     S.el.root.classList.remove('loading'); place(S.seat || 0); // 「用意しています…」が消えて、札が低くなったぶんを置き直す
     if (S.intro) { if (!(await rest(reading(INTRO), t))) return; S.intro = false; }
-    const api = { find: (a, ms) => find(a, t, ms), press: (e) => press(e, t), type: (e, s) => type(e, s, t), trace: (e, p) => trace(e, p, t), rest: (ms) => rest(ms, t), q, boxOf };
+    const api = { clear: () => { if (S && S.token === t) { S.target = null; S.el.ring.hidden = true; } }, find: (a, ms) => find(a, t, ms), press: (e) => press(e, t), type: (e, s) => type(e, s, t), trace: (e, p) => trace(e, p, t), rest: (ms) => rest(ms, t), q, boxOf };
     for (let i = 0; i < c.steps.length; i++) {
       const st = c.steps[i]; S.i = i; S.skip = false; S.target = null; S.el.ring.hidden = true; S.el.hand.classList.add('away'); draw();
       const els = st.at ? await find(st.at, t, st.slow) : null;
@@ -301,6 +308,7 @@
     S.pads.forEach((v, box) => { box.style.paddingBottom = v; });
     const c = S.opened; const ended = shut(c); clearTimeout(S.leave);
     S.token++; S.el.root.remove(); removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey, true); document.removeEventListener('scroll', follow, true); S = null;
+    Promise.resolve(ended).then(release);
     if (to === 'home') Promise.resolve(ended).then(() => { tidy(); NS.App.navigate('home'); requestAnimationFrame(() => { const el = document.querySelector('.otameshi-new'); if (el) el.scrollIntoView({ block: 'start' }); }); });
   }
   function onResize() { if (S) { place(0); if (S.target) seat(boxOf(S.target)); follow(); } }
@@ -313,7 +321,7 @@
   }
   /** 章の並びを、k 番めから見せる */
   function start(list, k) {
-    stop();
+    stop(); hold();
     S = { list, k: k || 0, i: 0, token: 0, paused: false, skip: false, done: false, target: null, at: null, seat: null, log: [], opened: null, told: false, pads: new Map(), el: build() };
     addEventListener('resize', onResize); document.addEventListener('keydown', onKey, true); document.addEventListener('scroll', follow, true);
     UI.closeOnBack(S.el.root, () => stop()); // スマホの「戻る」でも、案内だけが終わる（前の画面へは戻らない）

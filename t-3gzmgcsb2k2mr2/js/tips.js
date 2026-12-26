@@ -39,7 +39,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   /** 文字を打っている間は出さない（打ち終えて、これだけ手を止めてから出す。出ている間に打ち始めたら閉じる） */
   const TYPE_PAUSE = 4000;
   /** ヒントの上に重なっているとき・案内の最中は出さない物 */
-  const BUSY = '.modal-overlay, .pv-overlay, .popmenu, .popover, .tour-layer, .lock-screen, .lock-cover, #boot';
+  const BUSY = '.modal-overlay, .pv-overlay, .popmenu, .popover, .tour-layer, .lock-screen, .lock-cover, .mt-screen, #boot';
 
   const mq = (s) => typeof window.matchMedia === 'function' && window.matchMedia(s).matches;
   const touch = () => mq('(pointer: coarse)');
