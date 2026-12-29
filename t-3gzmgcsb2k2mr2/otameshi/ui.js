@@ -425,7 +425,7 @@
     nations: () => openExample(...NATIONS, toLook),
     ask: () => openExample(...ROWS, () => { App.navigate('home'); return until(() => document.querySelector('.home-ask')); }), // 作品を開いておくと、答えの下に「〇〇を開く」が出る
     ai: () => { App.navigate('home'); App.openSettings('ai'); return until(() => document.querySelector('.modal .ai-bill')); },
-  }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key)); // 今回の新しいものを、先に
+  }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key) || INFO.shows.indexOf(a.key) - INFO.shows.indexOf(b.key)); // 今回の新しいものを先に。あとは --show に書いた順
   const FRESH = CHAPTERS.some((c) => !LIVE.includes(c.key)); // まだ本番に出していないものがあるか
   /** 続けて見せる組：お試し版にだけあるものと、もう本番に出したものは、分ける（新しいものだけを、短く見てもらえるように） */
   const group = (c) => CHAPTERS.filter((x) => LIVE.includes(x.key) === LIVE.includes(c.key));

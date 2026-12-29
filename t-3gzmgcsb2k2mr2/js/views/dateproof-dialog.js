@@ -15,6 +15,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const SITE = 'https://opentimestamps.org/';
   const NOTARY = 'https://www.koshonin.gr.jp/notary/ow10';
   const LIMIT = 'この日に、この文章があったことを示すものです。だれが書いたかの証明や、裁判での保証ではありません。';
+  const MINE = '夢筆のサンプル作品では、使わないでください。自分で書いた作品で使ってください。';
   const TIME = '数時間から、長いと1日ほど';
   const FIRST = 8; // はじめに出す件数
 
@@ -33,6 +34,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     h('p', null, '通信のとき、ほかのサイトを開くときと同じように、IPアドレス（インターネットでの番号）・ブラウザの種類・夢筆から来たことは、相手に伝わります。公開の記録に入った記号は、あとから消せません。'),
     h('p', null, '夢筆は、OpenTimestamps の公式アプリではありません。'),
     h('p', null, out(SITE, 'OpenTimestamps の公式サイト（英語）')));
+  /** 使う作品についてのお願い（始めるボタン・「いま残す」のすぐ上に、いつも出す） */
+  const mine = () => h('p', { class: 'dp-mine' }, icon('alert', 16), h('span', null, MINE));
   const more = (title, ...body) => h('details', { class: 'bk-more dp-more' }, h('summary', null, title), h('div', { class: 'stack-sm' }, body));
 
   /** 証拠の使い方 */
@@ -147,6 +150,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         h('section', { class: 'dp-box' }, h('h3', null, icon('info'), '先に知っておいてください'), notes([
           LIMIT, '前に書いた文章も、証拠の日付は、残した日になります。', '証拠には、その時の本文も要るので、この端末にいっしょに取っておきます。', '残るのは、題名・作者名・本文です。設定資料や地図は入りません。'])),
         more('送る先について、くわしく', where()),
+        mine(),
         h('div', { class: 'dp-go' }, go, h('p', { class: 'small' }, 'いまの本文を残し、そのあとも、書いている間に自動で残します。いつでもやめられます。'))];
     }
 
@@ -191,6 +195,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           h('label', { class: 'rule-row dp-auto' }, auto, h('span', { class: 'rule-text' }, h('strong', null, '書いている間、自動で残す'),
             h('span', { class: 'small' }, '書く手が止まったときや、画面を閉じるときに残します。1日に1つずつにまとめ、古いものは少しずつ間引きます。'))),
           D().full ? h('p', { class: 'small dp-warn' }, '端末の保存場所が足りないので、いまは自動で残していません。') : null,
+          mine(),
           h('div', { class: 'row wrap' }, now, open_.length ? ask : null)),
         h('p', { class: 'small dp-limit' }, LIMIT),
         h('section', { class: 'stack-sm' },

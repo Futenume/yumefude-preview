@@ -12,9 +12,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const ASK = '無断での複製・再配布はご遠慮ください';
   const PARTS = 'js/vendor/THIRD_PARTY_LICENSES.txt';
 
+  /** 責任についての文。作者が決めた文なので、1字も変えない（README にも同じ文を書く。tests/rights.test.js が確かめる） */
+  const DUTY = '夢筆は、個人が無料で公開しているアプリです。気をつけて作っていますが、いつでも正しく動くことや、作品が消えないことは、お約束できません。作品はあなたの端末の中だけにあり、作者は写しを持っていません。大切な作品は、ときどきバックアップを書き出してください。わざとや大きな不注意があった場合を除き、作者は損害の責任を負いかねます。';
+
   /** 使うときの決まり（見出しと文）。README の「権利」と、「質問する」の答えにも、同じことを書く */
   const RULES = [
     ['あなたの作品', 'あなたが夢筆で書いた作品（本文・設定資料・地図・図など）の権利は、あなたのものです。投稿や販売に使うとき、夢筆への連絡や支払いは要りません。'],
+    ['責任について', DUTY],
     ['夢筆の写し', '自分で使うために、夢筆を1つのファイルにした「1ファイル版」などを、自分の端末に取っておくのは、かまいません。ほかの人に配ることや、別のサイトに置くことは、ご遠慮ください。'],
     ['ほかの人が作った部品', '夢筆の一部は、ほかの人が作った部品です。その部品には、それぞれの決まりがあります。'],
   ];
@@ -39,10 +43,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   /** 決まりの一覧 */
   function list() {
-    const [work, copy, part] = RULES;
+    const [work, duty, copy, part] = RULES;
     const row = ([head, say], more) => h('div', null, h('dt', null, head), h('dd', null, say, more ? h('span', { class: 'rights-more' }, more) : null));
-    return h('dl', { class: 'rights-list' }, row(work), row(copy), row(part, parts()),
-      h('div', null, h('dt', null, '投稿サイト'), h('dd', null, NS.Publish.NOTICE.map((t) => h('span', { class: 'rights-say' }, t)))));
+    /** 長い文は、1文ずつ行を分ける（文は変えない） */
+    const says = (head, list) => h('div', null, h('dt', null, head), h('dd', null, list.map((t) => h('span', { class: 'rights-say' }, t))));
+    return h('dl', { class: 'rights-list' }, row(work), says(duty[0], duty[1].match(/[^。]+。/g)), row(copy), row(part, parts()), says('投稿サイト', NS.Publish.NOTICE));
   }
 
   /** 設定の「データ」に出す */
@@ -57,5 +62,5 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return NS.UI.modal({ title: '権利と、使うときの決まり', body: h('div', { class: 'stack-sm rights', tabindex: '-1', 'data-focus': 'top' }, line(), list()) });
   }
 
-  NS.Rights = { OWNER, ASK, LINE: `${OWNER} ${ASK}`, PARTS, RULES, section, footer, open };
+  NS.Rights = { OWNER, ASK, LINE: `${OWNER} ${ASK}`, DUTY, PARTS, RULES, section, footer, open };
 })(window.Tsuzuri = window.Tsuzuri || {});

@@ -74,6 +74,8 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   /** 投稿サイトの札（「カクヨム」など） */
   const siteChip = (word) => [...document.querySelectorAll('.modal .publish .chip, .modal .chips .chip')].find((b) => b.textContent.trim() === word);
   // ───── 書いた日の証拠 ─────
+  /** 「権利と、使うときの決まり」の、その見出しの所 */
+  const rule = (head) => [...document.querySelectorAll('.modal .rights-list > div')].find((d) => d.querySelector('dt').textContent === head) || null;
   const proof = (word) => [...document.querySelectorAll('.modal .dp .btn')].find((b) => b.textContent.trim() === word && seen(b)) || null;
   const firm = () => [...document.querySelectorAll('.modal .dp-item')].find((e) => e.querySelector('.dp-chip.is-done')) || null;
 
@@ -239,8 +241,8 @@ window.OTAMESHI_CHAPTERS = function (ex) {
       open: () => ex.proof.open(), close: () => ex.proof.end(),
       steps: [
         { say: '作品を開いて、右上の「↓」を押すと、いちばん下に、新しいボタンがあります。', at: () => q('#top-actions button[title="書き出し・バックアップ"]'), act: 'tap', then: () => menuItem('書いた日の証拠'), ok: () => !!menuItem('書いた日の証拠を残す・見せる') },
-        { say: '押すと、何を残して、何を外へ送るかが、先に読めます。送るのは、短い記号だけです。', at: () => menuItem('書いた日の証拠'), act: 'tap', then: () => q('.modal .dp-box'), wait: 3000, ok: () => /本文・題名・作者名は送りません/.test(q('.modal .dp').textContent) },
-        { say: '「この作品で始める」を押すまで、何も送りません。ここでは、代わりに見本を出します。', at: () => proof('この作品で始める'), act: async (el, a) => { a.clear(); return !!(await ex.proof.sample()) && !!(await a.find(firm)); }, then: () => q('.modal .dp-list'), wait: 2000, ok: () => document.querySelectorAll('.modal .dp-item').length === 3 },
+        { say: '押すと、外へ送るもの（短い記号だけ）が先に読めます。始めるまで、何も送りません。', at: () => menuItem('書いた日の証拠'), act: 'tap', then: () => q('.modal .dp-box'), wait: 3000, ok: () => /本文・題名・作者名は送りません/.test(q('.modal .dp').textContent) },
+        { say: '始めるボタンの上に、サンプル作品では使わないで、と書きました。ここでは、見本を出します。', at: () => q('.modal .dp-mine'), act: async (el, a) => { a.clear(); return !!(await ex.proof.sample()) && !!(await a.find(firm)); }, then: () => q('.modal .dp-list'), wait: 2000, ok: () => document.querySelectorAll('.modal .dp-item').length === 3 },
         { say: '残してから、数時間〜1日ほどで「確定待ち」が「確定」に変わります。', at: firm, wait: 1200, ok: () => /公開の記録に入りました/.test(firm().textContent) },
         { say: '「書き出す」を押すと、その時の本文と証明が、1つの zip になります。相手に渡せます。', at: () => { const e = firm(); return e && [...e.querySelectorAll('.btn')].find((b) => b.textContent.trim() === '書き出す'); }, ok: () => !!firm() },
         { say: '見せ方は「証拠の使い方」で読めます。裁判での保証ではないことも、書いてあります。', at: () => proof('証拠の使い方'), act: async (el, a) => { if (!(await a.press(el)) || !(await a.find(() => q('.modal .dp-guide')))) return false; await ex.proof.clear(); return true; }, then: () => q('.modal .dp-guide'), wait: 3000, ok: () => !!q('.modal .dp-guide') && !document.querySelector('.modal .dp-item') },
@@ -258,6 +260,15 @@ window.OTAMESHI_CHAPTERS = function (ex) {
       ],
     },
     {
+      key: 'terms', name: '責任について', title: '権利：責任について', icon: 'info', own: 'rights',
+      what: '「権利と、使うときの決まり」に、責任についての文を入れました。',
+      open: () => ex.rights(),
+      steps: [
+        { say: '作品の一覧のいちばん下の「権利と、使うときの決まり」を押します。', at: () => q('.home-rights .link-btn'), act: 'tap', then: () => q('.modal .rights-list'), wait: 1600, ok: () => !!q('.modal .rights-list') },
+        { say: '「責任について」が、ここに入りました。読みやすいように、1文ずつ分けています。', at: () => rule('責任について'), wait: 4200, ok: () => /作者は写しを持っていません/.test(rule('責任について').textContent) && /損害の責任を負いかねます/.test(rule('責任について').textContent) },
+      ],
+    },
+    {
       key: 'rights', name: '権利', title: '権利：© と、使うときの決まり', icon: 'book', own: 'rights',
       what: '「© 2026 不貞腐ヌメラ 無断での複製・再配布はご遠慮ください」と、使うときの決まりを入れました。',
       open: () => ex.rights(),
@@ -265,7 +276,7 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: '作品の一覧のいちばん下に、© の文を入れました。', at: () => q('.home-rights .rights-line'), ok: () => /不貞腐ヌメラ/.test(q('.home-rights .rights-line').textContent) },
         { say: '「権利と、使うときの決まり」を押すと、短い説明が開きます。', at: () => q('.home-rights .link-btn'), act: 'tap', then: () => q('.modal .rights-list'), wait: 1600, ok: () => !!q('.modal .rights-list') },
         { say: '書いた作品は、書いた人のものです。夢筆への連絡も、お金も要りません。', at: () => q('.modal .rights-list > div'), ok: () => /あなたのものです/.test(q('.modal .rights-list > div').textContent) },
-        { say: '夢筆の写しを、人に配ったり、別のサイトに置いたりするのは、ご遠慮ください、と書きました。', at: () => q('.modal .rights-list > div:nth-child(2)'), ok: () => /ご遠慮ください/.test(q('.modal .rights-list > div:nth-child(2)').textContent) },
+        { say: '夢筆の写しを、人に配ったり、別のサイトに置いたりするのは、ご遠慮ください、と書きました。', at: () => rule('夢筆の写し'), ok: () => /ご遠慮ください/.test(rule('夢筆の写し').textContent) },
       ],
     },
     {

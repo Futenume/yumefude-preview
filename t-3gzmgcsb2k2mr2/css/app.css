@@ -2243,6 +2243,8 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .dp-box h3, .dp-title { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 14.5px; }
 .dp-box h3 .icon { color: var(--accent); }
 .dp-go { display: grid; gap: 8px; justify-items: start; }
+.dp-mine { display: flex; align-items: flex-start; gap: 7px; color: var(--ink); }
+.dp-mine .icon { flex: none; margin-top: 4px; color: var(--accent); }
 .dp-auto { cursor: pointer; }
 .dp-warn { padding: 8px 10px; border: 1px solid var(--danger); border-radius: 8px; }
 .dp .dp-warn { color: var(--ink); }
