@@ -27,7 +27,14 @@ async function open(browser, base, dev, { rate = 0.05, calm = false } = {}) {
   t.page = await ctx.newPage(); t.page.on('pageerror', (e) => t.errs.push(e.message));
   t.page.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|Failed to load/.test(m.text())) t.errs.push(m.text()); });
   await t.page.goto(base + PREFIX); await t.page.waitForSelector('.otameshi-note'); await t.page.waitForFunction(() => !document.querySelector('.boot'));
-  t.press = async (sel) => { const l = typeof sel === 'string' ? t.page.locator(sel).first() : sel; await l.scrollIntoViewIfNeeded(); if (t.touch) await l.tap(); else await l.click(); };
+  /** 押す。一覧が描き直されて、押すものがちょうど入れかわったときは、もう一度さがして押す */
+  t.press = async (sel) => {
+    const l = typeof sel === 'string' ? t.page.locator(sel).first() : sel;
+    for (let i = 0; ; i++) {
+      try { await l.scrollIntoViewIfNeeded(); break; } catch (e) { if (i > 4 || !/not attached/.test(e.message)) throw e; await t.page.waitForTimeout(150); }
+    }
+    if (t.touch) await l.tap(); else await l.click();
+  };
   t.state = () => t.page.evaluate(() => OTAMESHI_SHOW.state());
   t.until = (f, arg, ms) => t.page.waitForFunction(f, arg, { timeout: ms || 60000 }).then(() => true, () => false);
   /** f の場面まで進むのを待つ */
@@ -189,6 +196,12 @@ async function keep(browser, base) {
   const words = () => page.evaluate(async () => { const all = await Tsuzuri.Store.listProjects(); const out = []; for (const x of all) { const p = await Tsuzuri.Store.loadProject(x.id); if (/自分で足した行/.test(p.chapters.map((c) => c.body).join())) out.push(p.title); } return out; });
   assert(await run('prize') && (await words()).length === 1 && (await only('見習い騎士')).length === 2, '練習帳の本文に自分で書き足したものは、そのまま残る（新しい例は、もう1冊に）');
   assert(await run('erase') && await run('erase') && (await only('島の地図')).length === 1, '地図の消し方の話も、くり返し見られる（元の島に戻って始まる）');
+  // 現実の世界の地図：見るたびに、地図のない所から始まる。自分で直した地図は残る
+  const lands = () => page.evaluate(() => (Tsuzuri.App.project.maps || []).map((m) => m.name + (m.stamps.some((s) => s.name === '月の都') ? '・月の都' : '')).join('／'));
+  assert(await run('real') && (await lands()) === 'イタリア・月の都' && await run('real') && (await lands()) === 'イタリア・月の都' && (await only('現実の世界の地図')).length === 1, '現実の世界の地図の話も、くり返し見られる（地図のない所から始まる・練習帳は増えない）');
+  await page.evaluate(async () => { Tsuzuri.App.project.maps[0].name = '自分の国'; Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
+  const mymaps = () => page.evaluate(async () => { const out = []; for (const x of await Tsuzuri.Store.listProjects()) { const p = await Tsuzuri.Store.loadProject(x.id); if ((p.maps || []).some((m) => m.name === '自分の国')) out.push(p.title); } return out; });
+  assert(await run('real') && (await mymaps()).length === 1 && (await only('現実の世界の地図')).length === 2, '自分で直した地図は、そのまま残る（新しい例は、もう1冊に）');
   // アイデアのメモを使う話（技の名前）
   const ideas = () => page.evaluate(() => (Tsuzuri.App.project.ideas || []).map((i) => i.word || i.body));
   assert(await run('skill') && (await ideas()).join() === '紅蓮斬,流星斬' && await run('skill') && (await ideas()).join() === '紅蓮斬,流星斬' && (await only('技の名前')).length === 1, '技の名前の話は、もう一度見ても、はじめの形から始まる（技が重ならない）');

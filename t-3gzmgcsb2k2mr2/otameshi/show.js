@@ -153,7 +153,7 @@
     if (!fits()) {
       // まん中（背の高い物は、上の端）が、見える範囲に来るように、よけるぶんを付けて送る
       const [pt, pb] = [Math.max(0, port.top), Math.min(innerHeight, port.bottom)]; const down = pt + pb - (lo + hi); const was = el.style.cssText;
-      if (!wide()) { // ページの終わりに近くて、上まで送れないときは、案内の間だけ、下に余白を足す
+      if (!wide() && !still(el)) { // ページの終わりに近くて、上まで送れないときは、案内の間だけ、下に余白を足す
         const left = box.scrollHeight - box.clientHeight - box.scrollTop; const [need, want] = tall ? [r.top - lo - 40, r.top - lo] : [r.bottom - hi, (r.top + r.bottom - lo - hi) / 2];
         if (need > left) { if (!S.pads.has(box)) S.pads.set(box, box.style.paddingBottom); box.style.paddingBottom = parseFloat(getComputedStyle(box).paddingBottom) + want - left + 'px'; }
       }
@@ -163,6 +163,13 @@
       r = boxOf(els); if (!r) return;
     }
     if (!tall && cover(seats()[S.seat], r)) seat(r); // 送りきれなかった（ページの端など）ときは、札のほうがよける
+  }
+  /** 画面に張り付いている物か（送っても動かない道具の列・下から出る「詳細」など）。余白を足すと、画面ぜんぶがずれてしまう */
+  function still(el) {
+    if (scroller(el) !== document.scrollingElement) return false;
+    if (/hidden|clip/.test(getComputedStyle(document.body).overflowY)) return true; // 1画面に収まる画面（地図など）は、ページそのものを送らない
+    for (let x = el; x && x !== document.body; x = x.parentElement) if (/fixed|sticky/.test(getComputedStyle(x).position)) return true;
+    return false;
   }
   function scroller(el) { for (let x = el.parentElement; x; x = x.parentElement) { const o = getComputedStyle(x).overflowY; if (/auto|scroll/.test(o) && x.scrollHeight > x.clientHeight + 2) return x; } return document.scrollingElement; }
   /** 動きが止まるまで待つ */

@@ -104,6 +104,18 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const cape = (pts) => spot(() => { const to = onMap(); const p = (pts || CAPE).map(to); const [xs, ys] = [0, 1].map((d) => p.map((v) => v[d])); const [left, top, right, bottom] = [Math.min(...xs) - 8, Math.min(...ys) - 8, Math.max(...xs) + 8, Math.max(...ys) + 8]; return { left, top, right, bottom, width: right - left, height: bottom - top }; }, true);
   const dry = ([x, y]) => { const m = NS.Views.map.current(); const E = NS.MapEngine; return E.sampleH(E.decodeHeights(m.height, m.gw * m.gh), m.gw, m.gh, m.cell, x, y) > 0; };
 
+  // ───── 現実の世界の地図 ─────
+  const place = (id) => seen(q(`.modal .rm-place[data-place="${id}"]`));
+  const footer = (word) => seen([...document.querySelectorAll('.modal-footer .btn')].find((b) => b.textContent.trim() === word));
+  const drawn = () => { const c = seen(q('.map-stage canvas')); const g = q('.map-progress'); return c && !q('.modal') && (!g || g.hidden || !g.getClientRects().length) && onMap() ? c : null; };
+  const TOWN = 'ローマ'; const RENAMED = '月の都';
+  const town = (name) => { const m = NS.Views.map.current(); return (m && m.stamps.find((x) => x.name === name)) || null; };
+  /** 地図の中の、その町の印と名前の所 */
+  const townAt = (name) => { const s = town(name); const r = s && NS.Views.map.stampRect(s.id); return r ? { left: r.cx - 16, top: r.cy - 16, right: r.cx + 88, bottom: r.cy + 16, width: 104, height: 32, cx: r.cx, cy: r.cy } : null; };
+  /** その町のあたりを大きくして、地名を読めるようにする */
+  const closer = (name) => { const s = town(name); if (s) NS.Views.map.revealStamp(s.id, { minPx: 24 }); };
+  const nameBox = () => { const f = [...document.querySelectorAll('.map-inspector .field')].find((e) => { const l = e.querySelector('.field-label'); return l && l.textContent.trim().startsWith('名前（地図に'); }); return f && seen(f.querySelector('input')); };
+
   /** 質問を打って、「調べる」を押す */
   const wonder = async (el, a, text) => (await a.type(el, text)) && a.press(q('.modal .ask-submit'));
 
@@ -170,6 +182,19 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: 'サイトを選ぶと、ボタンも変わります。「カクヨム」を押してみます。', at: () => [...document.querySelectorAll('.modal .publish .chip, .modal .chips .chip')].find((b) => b.textContent.trim() === 'カクヨム'), act: 'tap', then: () => q('.modal .publish-go'), ok: () => /カクヨムを開く/.test(q('.modal .publish-go').textContent) },
         { say: '押すと、文章がコピーされて、カクヨムの画面が新しいタブで開きます（いまは押しません）。', at: () => q('.modal .publish-go') },
         { say: '開いたあとにどこを押すかは、ここで読めます。貼り付けと投稿は、自分で行います。', at: () => q('.modal .publish-guide summary'), act: 'tap', then: () => q('.modal .publish-guide ul'), wait: 3000, ok: () => q('.modal .publish-guide details').open },
+      ],
+    },
+    {
+      key: 'real', name: '現実の世界の地図', title: '地図：現実の国や島の形から作る', icon: 'globe', own: 'real',
+      what: '日本・外国・島・大陸の本物の形から、地図を作れます。地名も地形も、あとから直せます。',
+      open: () => ex.real(), close: () => ex.seal('real'),
+      steps: [
+        { say: '地図の画面に「現実の世界から作る」ができました。', at: () => q('.map-empty-btns .btn', '現実の世界から作る'), act: 'tap', then: () => place('c:JPN'), wait: 1600, ok: () => !!place('c:JPN') },
+        { say: '国や島の名前で、さがします。「ローマ」のような町の名前からでも、見つかります。', at: () => q('.modal .rm-find'), act: (el, a) => a.type(el, 'イタリア'), more: 1200, then: () => place('c:ITA'), ok: () => !!place('c:ITA') },
+        { say: '選ぶと、形の見本が出ます。地名・川・国境を入れるかも、ここで選べます。', at: () => place('c:ITA'), act: 'tap', then: () => seen(q('.modal .rm-sketch')), wait: 2600, ok: () => !!q('.modal .rm-sketch') && !!footer('作成') },
+        { say: '「作成」を押すと、海岸線・山・川・町の入った地図ができます。', at: () => footer('作成'), act: async (el, a) => { if (!(await a.press(el))) return false; a.clear(); if (!(await a.find(drawn, 40000))) return false; await a.rest(1800); closer(TOWN); return !!(await a.find(drawn)); }, then: drawn, more: 5800, wait: 1600, ok: () => !!drawn() && NS.Views.map.current().real.id === 'c:ITA' && NS.Views.map.current().stamps.length > 1000 },
+        { say: 'できた地図は、いつもの地図と同じです。町や海の名前は、押すと変えられます。', at: () => (townAt(TOWN) ? spot(() => townAt(TOWN) || townAt(RENAMED)) : null), act: async (s, a) => { const r = townAt(TOWN); if (!(await a.trace(q('.map-canvas'), [[r.cx, r.cy], [r.cx, r.cy]]))) return false; a.clear(); const box = await a.find(nameBox, 4000); return !!box && a.type(box, RENAMED); }, more: 2400, then: nameBox, wait: 2200, ok: () => !!town(RENAMED) && !town(TOWN) },
+        { say: '陸を足す・海にする・山や町を置くのも、同じ道具でできます。', at: () => tool('land'), act: 'tap', wait: 1600, ok: () => tool('land').getAttribute('aria-pressed') === 'true' },
       ],
     },
     {

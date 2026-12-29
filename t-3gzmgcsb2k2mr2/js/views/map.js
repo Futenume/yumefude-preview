@@ -185,11 +185,14 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         icon('map', 48),
         h('h2', null, '空想地図をつくる'),
         h('p', null, '大陸や島を自動で生成し、山・森・町・城などの素材を置いたり、ブラシでまとめて描いたりして地図を仕上げます。地名は設定資料の「場所」とつなげられます。'),
-        btn('新しい地図', { icon: 'plus', primary: true, onClick: () => newMapDialog() }))));
+        h('p', null, '日本・ヨーロッパ・北海道など、現実の国や島の形から始めることもできます。'),
+        h('div', { class: 'map-empty-btns' },
+          btn('新しい地図', { icon: 'plus', primary: true, onClick: () => newMapDialog() }),
+          btn('現実の世界から作る', { icon: 'globe', onClick: () => newMapDialog(false, 'real') })))));
   }
 
-  /** 新しい地図・地形の作り直し */
-  function newMapDialog(regenerate) {
+  /** 新しい地図（空想の地形を作る／現実の世界から作る）・地形の作り直し。way が 'real' なら、現実の世界の方を開いて始める */
+  function newMapDialog(regenerate, way) {
     const name = h('input', { class: 'input', type: 'text', value: regenerate ? M.map.name : '世界地図' });
     const preset = h('select', { class: 'input' }, Object.keys(E.PRESETS).map((k) => h('option', { value: k }, E.PRESETS[k].label)));
     const size = h('select', { class: 'input' }, [['s', '小'], ['m', '中'], ['l', '大'], ['w', '世界（横長 2:1）']].map(([v, l]) => h('option', { value: v, selected: v === 'm' }, l)));
@@ -335,9 +338,45 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     };
     preset.addEventListener('change', syncTownLabel);
     climate.addEventListener('change', syncPlanetNote);
-    UI.modal({
-      title: regenerate ? '地形を作り直す' : '新しい地図', wide: true,
-      body: h('div', { class: 'gen-dialog' },
+
+    // 作り方の切り替え：空想の地形／現実の世界（国・島・大陸の形）（js/views/map-real.js）
+    const KINDS = [['fantasy', '空想の地形', 'dice'], ['real', '現実の世界', 'globe']];
+    let kind = 'fantasy';
+    let real = null;
+    const realHost = h('div', { class: 'gen-real', id: 'gen-real', role: 'tabpanel', 'aria-label': KINDS[1][1], hidden: true });
+    const tabs = regenerate ? null : h('div', { class: 'gen-kind', role: 'tablist', 'aria-label': '地図の作り方' }, KINDS.map(([k, label, ic]) => h('button', {
+      type: 'button', class: 'gen-kind-btn', role: 'tab', 'data-kind': k, 'aria-controls': k === 'real' ? 'gen-real' : 'gen-fantasy', onclick: () => setKind(k),
+    }, icon(ic, 18), h('span', null, label))));
+    const setKind = (k, focus) => {
+      kind = k;
+      tabs.querySelectorAll('.gen-kind-btn').forEach((b) => { const on = b.dataset.kind === k; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
+      fantasy.hidden = k === 'real';
+      realHost.hidden = k !== 'real';
+      if (k === 'real' && !real) { real = NS.MapReal.pane({ onPick: syncGo }); realHost.appendChild(real.el); }
+      syncGo();
+    };
+    if (tabs) tabs.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setKind(kind === 'real' ? 'fantasy' : 'real', true); } });
+    // 現実の世界の方は、場所を選んでから「作成」が出る
+    const syncGo = () => { go.hidden = kind === 'real' && !(real && real.chosen()); };
+    const addMap = (m) => {
+      P().maps.push(m);
+      // 新しい地図は、いつも「選択」から始める（前の地図で「陸」などを使っていたとき、町や国を押そうとして、陸を描いてしまわないように）
+      if (PREF.tool !== 'select') { PREF.tool = 'select'; savePref(); }
+      NS.App.touch();
+      NS.App.navigate('map', { id: m.id });
+    };
+    const go = btn(regenerate ? '作り直す' : '作成', { primary: true, onClick: async () => {
+      if (kind !== 'real') { make(); close(); return; }
+      if (real.busy()) return;
+      go.disabled = true;
+      const m = await real.create();
+      go.disabled = false;
+      if (!m) return;
+      close();
+      addMap(m);
+      toast(`「${m.name}」の地図を作りました。地名や町は、押すと直せます`);
+    } });
+    const fantasy = h('div', { class: 'gen-dialog', id: 'gen-fantasy', role: regenerate ? null : 'tabpanel', 'aria-label': regenerate ? null : KINDS[0][1] },
         h('div', { class: 'stack' },
           regenerate ? h('p', { class: 'muted small' }, '陸地・地面と、山・木などの自然の素材を作り直します。町や城などの素材、名前を付けた素材、線、領域、文字はそのまま残ります（元に戻すこともできます）。') : UI.field('地図の名前', name),
           h('div', { class: 'grid-2' }, UI.field('地形', preset), regenerate ? UI.field('配色', palette) : UI.field('大きさ', size)),
@@ -353,45 +392,46 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           h('label', { class: 'check' }, autoC, '国に分ける（国境・国名・首都。あとで作り直せます）'),
           h('label', { class: 'check' }, autoL, '名所を置く（峠の砦・岬の灯台・鉱山・神殿・遺跡・洞窟など。物語の舞台の種に）'),
           h('label', { class: 'check' }, autoWT, '町と点線の道を置く（大陸ごとに町を散らし、地形に沿った道で結ぶ）')),
-        h('div', { class: 'gen-preview-wrap' }, preview, h('p', { class: 'muted small' }, 'プレビュー'))),
-      actions: [
-        { label: 'キャンセル', ghost: true },
-        { label: regenerate ? '作り直す' : '作成', primary: true, onClick: () => {
-          if (regenerate) {
-            pushUndo();
-            const m = M.map;
-            const sd = +seed.value || 1;
-            const prw = !!(E.PRESETS[preset.value] || {}).world;
-            M.H = E.generate(m.gw, m.gh, { preset: preset.value, seed: sd, land: land.value / 100 });
-            if (!prw) m.style.climate = climate.value;
-            M.B = autoB.checked ? E.autoBiome(M.H, m.gw, m.gh, sd, prw ? 'world' : climate.value, planetOpt, { kmPerCell: m.style.kmPerCell || 4 }) : new Uint8Array(m.gw * m.gh);
-            m.style.ice = prw && E.planetIce(planetOpt);
-            if (prw && planetOpt) m.style.iceEdge = E.planetIceEdge(planetOpt); else delete m.style.iceEdge;
-            if (prw && (!m.style.grid || m.style.grid === 'none')) m.style.grid = 'latlon';
-            m.seed = sd;
-            const natural = new Set(['山・丘', '木・植物']);
-            // 自然の素材と、自動で置いた波は、新しい地形に合わせて置き直す
-            m.stamps = m.stamps.filter((st) => !(AS.BY_ID[st.a] && (natural.has(AS.BY_ID[st.a].cat) || st.a === 'wave') && !st.name));
-            if (autoR.checked) {
-              // 名前のない川は新しい地形に合わせて引き直す
-              m.lines = m.lines.filter((ln) => !((ln.kind === 'river' || ln.kind === 'stream') && !ln.name)).concat(E.autoRivers(m, M.H, sd, 0, { B: M.B }));
-            }
-            if (autoS.checked) m.stamps = m.stamps.concat(E.autoStamps(m, M.H, M.B, sd));
-            sortStamps();
-            m.style.palette = palette.value;
-            M.sel = [];
-            renderTerrainFull();
-            commit(true);
-            renderInspector();
-            return;
-          }
-          const m = E.newMap(name.value.trim() || '地図', { preset: preset.value, size: size.value, seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, circumference: planet ? planet.circumference : 0, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: (E.PRESETS[preset.value] || {}).world ? autoWT.checked : autoT.checked, names: autoT.checked, countries: autoC.checked, landmarks: autoL.checked });
-          P().maps.push(m);
-          NS.App.touch();
-          NS.App.navigate('map', { id: m.id });
-        } },
-      ],
+        h('div', { class: 'gen-preview-wrap' }, preview, h('p', { class: 'muted small' }, 'プレビュー')));
+    const make = () => {
+      if (regenerate) {
+        pushUndo();
+        const m = M.map;
+        const sd = +seed.value || 1;
+        const prw = !!(E.PRESETS[preset.value] || {}).world;
+        M.H = E.generate(m.gw, m.gh, { preset: preset.value, seed: sd, land: land.value / 100 });
+        if (!prw) m.style.climate = climate.value;
+        M.B = autoB.checked ? E.autoBiome(M.H, m.gw, m.gh, sd, prw ? 'world' : climate.value, planetOpt, { kmPerCell: m.style.kmPerCell || 4 }) : new Uint8Array(m.gw * m.gh);
+        m.style.ice = prw && E.planetIce(planetOpt);
+        if (prw && planetOpt) m.style.iceEdge = E.planetIceEdge(planetOpt); else delete m.style.iceEdge;
+        if (prw && (!m.style.grid || m.style.grid === 'none')) m.style.grid = 'latlon';
+        m.seed = sd;
+        const natural = new Set(['山・丘', '木・植物']);
+        // 自然の素材と、自動で置いた波は、新しい地形に合わせて置き直す
+        m.stamps = m.stamps.filter((st) => !(AS.BY_ID[st.a] && (natural.has(AS.BY_ID[st.a].cat) || st.a === 'wave') && !st.name));
+        if (autoR.checked) {
+          // 名前のない川は新しい地形に合わせて引き直す
+          m.lines = m.lines.filter((ln) => !((ln.kind === 'river' || ln.kind === 'stream') && !ln.name)).concat(E.autoRivers(m, M.H, sd, 0, { B: M.B }));
+        }
+        if (autoS.checked) m.stamps = m.stamps.concat(E.autoStamps(m, M.H, M.B, sd));
+        sortStamps();
+        m.style.palette = palette.value;
+        M.sel = [];
+        renderTerrainFull();
+        commit(true);
+        renderInspector();
+        return;
+      }
+      const m = E.newMap(name.value.trim() || '地図', { preset: preset.value, size: size.value, seed: +seed.value || 1, land: land.value / 100, palette: palette.value, climate: climate.value, planet: planetOpt, circumference: planet ? planet.circumference : 0, biome: autoB.checked, stamps: autoS.checked, rivers: autoR.checked, towns: (E.PRESETS[preset.value] || {}).world ? autoWT.checked : autoT.checked, names: autoT.checked, countries: autoC.checked, landmarks: autoL.checked });
+      addMap(m);
+    };
+    const close = UI.modal({
+      title: regenerate ? '地形を作り直す' : '新しい地図', wide: true,
+      onClose: () => { if (real) real.stop(); },
+      body: tabs ? h('div', { class: 'gen-all' }, tabs, fantasy, realHost) : fantasy,
+      actions: [{ label: 'キャンセル', ghost: true }, go],
     });
+    if (tabs) setKind(way === 'real' ? 'real' : 'fantasy');
     // 新しい地図は「世界地図」から（作り直しは今の地図の形に近い「大陸」から）
     preset.value = regenerate ? 'continent' : 'world';
     preset.dispatchEvent(new Event('change'));
@@ -1623,7 +1663,17 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (under && M.sel.length === 1 && M.sel[0].k === 'stamp' && M.sel[0].id === under.id) hit = under;
       else if (under && M.sel.length === 1 && M.sel[0].k === 'label' && M.sel[0].id === hit.id) cycle = under;
     }
-    if (hit && e.pointerType === 'touch' && !e.shiftKey && !M.sel.some((s) => s.k === hit.k && s.id === hit.id)) {
+    if (hit && hit.inside && !e.shiftKey) {
+      // 領域（国など）の中は、押すと選ぶだけ。なぞっても、領域は動かさない（指なら地図が動き、マウスなら囲んで選ぶ）。
+      // 国は陸いっぱいに広がるので、見る所を変えたいだけのときに、国の範囲をずらしてしまわないように。動かすのは、縁をつかんだとき
+      const pick = { k: hit.k, id: hit.id, vertex: null };
+      if (e.pointerType === 'touch') M.drag = { kind: 'pan', sx: w.sx, sy: w.sy, ox: M.ox, oy: M.oy, start: w, tapSel: pick, sheet: NS.Shape.drawers() };
+      else {
+        M.sel = [{ k: hit.k, id: hit.id }];
+        M.vertex = null;
+        M.drag = { kind: 'box', start: w, end: w, pick, sheet: NS.Shape.drawers() };
+      }
+    } else if (hit && e.pointerType === 'touch' && !e.shiftKey && !M.sel.some((s) => s.k === hit.k && s.id === hit.id)) {
       // 指では、まだ選んでいない物（道・山・町など）の上から なぞっても、物は動かさずに地図を動かす（見る所を変えたいだけのときに、
       // 物を動かしてしまわないように）。動かさずに離したら（タップ）、それを選ぶ。選んだ物は、なぞると動かせる
       // （地図アプリで、指でなぞると地図が動き、印を動かすのは決まった操作をしたときだけなのと同じ）
@@ -1777,6 +1827,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       draw();
     } else if (d.kind === 'box') {
       d.end = w;
+      if (d.pick && Math.hypot(w.x - d.start.x, w.y - d.start.y) * M.zoom > 4) { d.pick = null; M.sel = []; renderInspector(); } // 領域の中から囲み始めた
       d.moved = true;
       draw(true);
     } else if (d.kind === 'region') {
@@ -1883,6 +1934,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       }
       renderInspector();
       draw(true);
+      if (d.pick && d.sheet) { setSheet(true); keepAboveSheet(d.start.y, d.start.x); } // 領域の中を押して選んだとき
     }
   }
 
@@ -2112,6 +2164,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   };
   const BIOME_COST = [1.2, 1.5, 1.4, 2.0, 1.6, 2.0, 1.2, 1.5, 1.1, 1.3];
   const ROAD_KINDS = ['highway', 'road', 'trail', 'rail'];
+  /** 山や森の絵の上に描く線：道と、「山や森の上に描く」にした国境（現実の地図の境など） */
+  const overLine = (ln) => ROAD_KINDS.includes(ln.kind) || (ln.kind === 'border' && !!ln.over);
   /** 山・木の素材（町や建物より先に、道より下に描く。下の層に入る） */
   const NATURAL_CATS = { '山・丘': 1, '木・植物': 1 };
   /** 地形を描く筆（地名や素材の絵は変えない） */
@@ -2449,7 +2503,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       for (let i = m.areas.length - 1; i >= 0; i--) {
         const ar = m.areas[i];
         if (ar.land && !onLand) continue; // 陸だけを塗る領域は、海をクリックしても選ばない
-        if (inPoly(x, y, ar.points)) return { k: 'area', id: ar.id };
+        if (inPoly(x, y, ar.points)) return { k: 'area', id: ar.id, inside: true };
       }
     }
     return null;
@@ -4222,12 +4276,12 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       // 川は陸の上だけに描き、海や湖に入ったら水面に溶け込ませる
       if (rivers.length) yield* drawRivers(ctx, rivers, pl, layerHidden('terrain') ? null : (opts.mask || M.mask), NB, opts.slice);
       // 航路・国境・城壁は素材の下。道は山や森の上に描く（森や山の陰に隠れないように）
-      sorted.forEach((ln) => { if (ln.kind !== 'river' && ln.kind !== 'stream' && !ROAD_KINDS.includes(ln.kind)) drawPath(ctx, ln, pl); });
+      sorted.forEach((ln) => { if (ln.kind !== 'river' && ln.kind !== 'stream' && !overLine(ln)) drawPath(ctx, ln, pl); });
       yield ctx.canvas;
     }
     // 素材は2回に分けて描く：山・木 → 道 → 町・建物など（道が町の絵の上を横切らないように）
     const isNatural = (s) => { const a = AS.BY_ID[s.a]; return !!(a && NATURAL_CATS[a.cat]); };
-    const drawRoads = () => { sorted.forEach((ln) => { if (ROAD_KINDS.includes(ln.kind)) drawPath(ctx, ln, pl); }); if (!layerHidden('paths')) drawBridges(ctx, m.lines, pl); };
+    const drawRoads = () => { sorted.forEach((ln) => { if (overLine(ln)) drawPath(ctx, ln, pl); }); if (!layerHidden('paths')) drawBridges(ctx, m.lines, pl); };
     // 素材の影（Inkarnate の「影」のように、建物・遺跡・船などの右下に落ちる、やわらかい影）
     const SHADOW_CATS = { '町・建物': 1, '和風': 1, '不思議・遺跡': 1, '紋章・旗': 1, '海': 1 };
     const shadowOn = st.stampShadow !== false && !view.thumb;
@@ -7858,14 +7912,6 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     });
     return out;
   }
-  function inPoly(pts, x, y) {
-    let inside = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [xi, yi] = pts[i]; const [xj, yj] = pts[j];
-      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi || 1e-9) + xi) inside = !inside;
-    }
-    return inside;
-  }
   async function registerPlaceNames(todo) {
     const p = P();
     const m = M.map;
@@ -7878,7 +7924,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const linked = [];
     // 国を先に作り、ほかの地名の所在地にする
     const countryOf = (x, y) => {
-      const ar = m.areas.find((a) => a.name && a.points && a.points.length > 2 && inPoly(a.points, x, y));
+      const ar = m.areas.find((a) => a.name && a.points && a.points.length > 2 && inPoly(x, y, a.points));
       if (!ar) return '';
       const e = p.entries.find((q) => q.type === 'place' && q.name === ar.name);
       return e ? e.id : '';
@@ -7925,7 +7971,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         { label: '置き直す', primary: true, onClick: () => {
           if (!chM.checked && !chT.checked) return;
           pushUndo();
-          const fresh = E.autoStamps(m, M.H, M.B, (m.seed || 1) + Date.now() % 997);
+          const planted = E.autoStamps(m, M.H, M.B, (m.seed || 1) + Date.now() % 997);
+          const fresh = m.real ? E.thinTrees(planted, m.gw, m.cell, M.B, m.seed || 1, E.symbolScale(m)) : planted; // 現実の地図は森が広いので、木の数をおさえる
           const want = (a) => (MOUNTAINS.has(a) ? chM.checked : NATURE.has(a) ? chT.checked : false);
           m.stamps = m.stamps.filter((x) => !want(x.a)).concat(fresh.filter((x) => want(x.a)));
           sortStamps();
@@ -8237,7 +8284,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const geo = geoOf(m);
     const regionNote = from ? h('p', { class: 'small muted region-note' }, `「${from.name}」の一部を約${m.region.zoom}倍に詳しくした地図です。` + (geo && !geo.whole ? `範囲は${geoRangeText(geo)}です。` : ''),
       btn('元の地図を開く', { small: true, ghost: true, onClick: () => NS.App.navigate('map', { id: from.id }) })) : null;
-    return section('地図の設定', regionNote,
+    const realNote = m.real ? h('p', { class: 'small muted' }, '現実の世界の形から作った地図です。もとのデータは Natural Earth などの公開データで、国境は日本から見たものです。') : null;
+    return section('地図の設定', regionNote, realNote,
       UI.field('名前', h('input', { class: 'input', type: 'text', value: m.name, onchange: (e) => {
         m.name = e.target.value || '地図';
         commit();
@@ -8253,7 +8301,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       UI.field('国・領域の塗り方', h('select', { class: 'input', onchange: (e) => { set('areaStyle', e.target.value); renderInspector(); } },
         [['fill', '中まで塗る'], ['edge', '境の内側だけ（うすれる色の帯）']].map(([v, l]) => h('option', { value: v, selected: (st.areaStyle || (E.PALETTES[st.palette] || {}).areaStyle || 'fill') === v }, l)))),
       UI.field('地名の大きさ', h('select', { class: 'input', onchange: (e) => { set('labelScale', parseFloat(e.target.value)); renderInspector(); } },
-        [[0.8, '小さめ'], [1, 'ふつう'], [1.25, '大きめ'], [1.55, 'とても大きく']].map(([v, l]) => h('option', { value: v, selected: (st.labelScale || 1) === v }, l)))),
+        [[0.65, 'とても小さく'], [0.8, '小さめ'], [1, 'ふつう'], [1.25, '大きめ'], [1.55, 'とても大きく']].map(([v, l]) => h('option', { value: v, selected: (st.labelScale || 1) === v }, l)))),
       h('div', { class: 'grid-2' },
         sel('grid', [['none', 'なし'], ['square', '方眼'], ['hex', '六角形（ヘックス）']].concat(geo && !geo.whole ? [['geo', '経緯線（度数つき）']] : [], [['latlon', '経緯線（世界地図）']]), 'マス目'),
         UI.field('マスの大きさ', h('input', { class: 'input input-num', type: 'number', min: 2, max: 80, value: st.gridSize || 12, onchange: (e) => set('gridSize', Math.max(2, parseInt(e.target.value, 10) || 12)) }))),
@@ -8306,7 +8354,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       seaLevelRow(),
       h('div', { class: 'row wrap' },
         btn('山・森を置き直す', { icon: 'mountain', small: true, title: '今の地形（高さ・地面）に合わせて、山・丘・森などを自動で置き直します', onClick: replantDialog }),
-        btn('地形を作り直す', { icon: 'dice', small: true, onClick: () => newMapDialog(true) }),
+        m.real ? null : btn('地形を作り直す', { icon: 'dice', small: true, onClick: () => newMapDialog(true) }), // 現実の形の地図では、空想の地形に置きかわってしまうので出さない
         btn('国に分ける', { icon: 'flag', small: true, title: '陸を、山や川を境にして国に分け、国境・国名・首都を付けます', onClick: countriesDialog }),
         btn('範囲を詳しい地図に', { icon: 'search', small: true, title: '地図の一部を囲んで、その範囲を拡大した詳しい地図を新しく作ります（世界地図 → 国 → 地方）', onClick: () => {
           M.regionPick = true;

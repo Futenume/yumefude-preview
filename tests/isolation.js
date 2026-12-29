@@ -9,7 +9,7 @@ let ok = 0; let ng = 0;
 const assert = (c, m) => { if (c) { ok++; console.log('  ✓ ' + m); } else { ng++; console.log('  ✗ ' + m); } };
 const SORRY = /練習帳だけ/;
 /** 新しいところへ行けるボタン：上に並ぶボタン（tries）か、「動かして見る」の話に付く「自分でさわる」（題は title にある） */
-const OWN = { maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
+const OWN = { real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
 const has = (pv, key) => pv.evaluate(([k, s]) => (OTAMESHI_INFO.tries || []).includes(k) || (OTAMESHI_INFO.shows || []).includes(s), [key, OWN[key] || '']);
 const button = (pv, label) => pv.locator('.otameshi-note .btn', { hasText: label }).or(pv.locator(`.otameshi-note .show-own[title="${label}"]`)).first();
 
@@ -133,6 +133,16 @@ async function main(browser, base, dev, name) {
       assert((how === '「先に使う」' || /夜明けの郵便局/.test(said)) && w.lost === 1 && shown === 1 && w.now && w.keys === was.keys && w.rep === was.rep, `「メンテナンス中」の画面を出して${how}を押すと、抜けていた例の作品が一覧に戻り、点検の時計も記録も元に戻る`);
     }
     await same('「メンテナンス中」の画面を出した');
+  }
+  if (await has(pv, 'real')) {
+    // 現実の世界の地図：地図のない練習帳から、町の名前でさがして作る。データは、お試し版のフォルダの中からだけ読む
+    const asked = []; const hear = (r) => { if (/realmap/.test(r.url())) asked.push(new URL(r.url()).pathname); }; pv.on('request', hear);
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, '現実の世界から地図を作ってみる').click(); await pv.waitForSelector('.map-empty-btns');
+    await pv.locator('.map-empty-btns .btn', { hasText: '現実の世界から作る' }).click(); await pv.locator('.modal .rm-find').fill('札幌'); await pv.locator('.modal .rm-place[data-place="p:01"]').first().click();
+    await pv.waitForSelector('.modal .rm-sketch'); await pv.locator('.modal-footer .btn', { hasText: '作成' }).click(); await pv.waitForFunction(() => !document.querySelector('.modal') && Tsuzuri.Views.map.current(), null, { timeout: 60000 }); await pv.waitForTimeout(400);
+    const w = await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); const m = Tsuzuri.Views.map.current(); return { name: m.name, towns: m.stamps.filter((s) => s.name).length, practice: Tsuzuri.App.project.practice === true, over: document.documentElement.scrollWidth - innerWidth }; });
+    assert(w.name === '北海道' && w.towns >= 10 && w.practice && w.over <= 1 && asked.length === 2 && asked.every((u) => u.startsWith(PREFIX)), `「現実の世界から地図を作ってみる」で、町の名前からさがして地図を作れる（${w.name}・町${w.towns}・読んだデータ${asked.length}つは、お試し版の中のもの）`);
+    pv.off('request', hear); await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('現実の世界の地図を作った');
   }
   if (await has(pv, 'aicost')) {
     // AI の料金の画面：キーを入れていなければ「いまは 0円」。本番のキーは見えない・変わらない
