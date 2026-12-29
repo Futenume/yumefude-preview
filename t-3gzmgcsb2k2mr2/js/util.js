@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — UI ユーティリティ（DOM 生成・アイコン・モーダル・トーストなど）
  */
 (function (NS) {
@@ -14,7 +14,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const swPolicy = TT ? TT.createPolicy('tsuzuri-sw', {
     createScriptURL: (u) => {
       const x = new URL(u, location.href);
-      if (x.origin === location.origin && /\/sw\.js$/.test(x.pathname)) return x.href;
+      if (x.origin === location.origin && /\/(sw|js\/realwork)\.js$/.test(x.pathname)) return x.href;
       throw new TypeError('読み込めないスクリプトです');
     },
   }) : null;
@@ -50,7 +50,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   function parseHTMLDoc(html) {
     return new DOMParser().parseFromString(inertPolicy ? inertPolicy.createHTML(html) : String(html), 'text/html');
   }
-  /** サービスワーカーの URL（このサイトの sw.js だけ） */
+  /** 画面とは別に動くスクリプトの URL（このサイトの sw.js と、地図の計算をする js/realwork.js だけ） */
   function swURL(u) { return swPolicy ? swPolicy.createScriptURL(u) : u; }
 
   function h(tag, props, ...children) {

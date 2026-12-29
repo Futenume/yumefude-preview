@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — テキストの取り込み
  * .txt / .md の原稿を、見出し（第一話・# 題・プロローグ など）で話に分ける。
  * 文字コード（UTF-8 / Shift_JIS / UTF-16）の判定、pixiv・アルファポリス・なろう（「・」のルビの傍点）・青空文庫のルビや傍点の書き方の変換も行う。

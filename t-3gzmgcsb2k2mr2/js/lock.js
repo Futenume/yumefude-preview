@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — アプリのロック（ロックの画面・自動でロック・ほかのタブとの連絡）
  * 作品の暗号化そのものは js/store.js（どの値を暗号化するか）と js/secure.js（鍵と暗号）。ここは画面と時間を受け持つ。
  *  ・ロックをかけていると、開いたときに、作品を読み込む前にパスワードを聞く

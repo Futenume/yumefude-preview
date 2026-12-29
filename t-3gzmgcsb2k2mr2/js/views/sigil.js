@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — 設定資料「文字・魔法陣」
  * ・文字：造語の文字を描く（ペン・線ごとに消す消しゴム・左右対称・元に戻す）。読みと意味を付けると、
  *   ふつうの字で打った言葉をその文字で書ける（言葉を書いてみる・文字表の書き出し）。

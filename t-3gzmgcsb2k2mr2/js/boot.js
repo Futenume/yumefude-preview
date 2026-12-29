@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — 起動のいちばん最初に動く小さなスクリプト（<head> で読み込む。ほかのファイルより先に動く）
  *  ・色の設定（ライト・ダーク・セピア）を、画面を描く前に当てる（読み込み画面も、その色で出る）
  *  ・読み込み画面（#boot）を出し入れする（NS.Boot）

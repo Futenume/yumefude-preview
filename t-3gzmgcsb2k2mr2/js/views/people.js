@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — 人物の「種族・民族・国籍」と「ギフト・特別な力」の画面の部品（計算は js/people.js）
  *   ・設定資料の人物の欄（js/views/lore.js）：選ぶ札（ほかの人物が使っている言葉・地図の国）、言葉のちがいの説明、ギフトのカード
  *   ・地図の「詳細」と、設定資料の「場所」「組織」（js/views/map.js・js/views/lore.js）：この国の人物

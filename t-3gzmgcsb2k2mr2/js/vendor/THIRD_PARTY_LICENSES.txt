@@ -631,6 +631,10 @@ https://github.com/nvkelso/natural-earth-vector
 You may use the maps in any manner, including modifying the content and design, electronic dissemination,
 and offset printing. ... No permission is needed to use Natural Earth."
 
+localgovjp（日本の市区町村の位置）
+https://github.com/code4fukui/localgovjp
+CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/）。もとは国土地理院と地方公共団体情報システム機構の情報だと、その README にある。
+
 Terrain Tiles（陸の高さと、小さな島の海岸線）
 https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 使ったタイルの出どころ：

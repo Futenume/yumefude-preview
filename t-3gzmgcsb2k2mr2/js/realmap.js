@@ -40,7 +40,7 @@
           bytes = new Uint8Array(s.length);
           for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
         } else {
-          const res = await fetch(new URL('data/realmap.bin', location.href).href + (NS.VERSION ? '?v=' + NS.VERSION.id : ''));
+          const res = await fetch(new URL('data/realmap.bin', NS.BASE || location.href).href + (NS.VERSION ? '?v=' + NS.VERSION.id : '')); // NS.BASE … 画面とは別の作業場（js/realwork.js）で動くとき
           if (!res.ok) throw new Error('地図のデータを読み込めません（' + res.status + '）');
           bytes = new Uint8Array(await res.arrayBuffer());
         }
@@ -189,6 +189,7 @@
       }
       return Object.assign({ data: d }, g);
     }).sort((a, b) => a.s - b.s); // こまかい格子を先に
+    head.more = head.more.flatMap((l, i) => l.split('|').map((t) => { const [name, lon, lat, rank] = t.split(' '); return [name, lon / 1000, lat / 1000, +rank, 0, 0, 0, String(i + 1).padStart(2, '0')]; })); // 日本の市区町村（都道府県の地図と、拡大したときに使う）
     D = Object.assign(head, { arcs, rings, reliefs: relief, coverData: sec('cover')[0], riverPts: lines('river', 0.004), lakePts: lines('lake', 0.002), areaPts: lines('area', 0.02) });
     catalogue();
     return D;
@@ -252,15 +253,15 @@
     }
     return -1;
   }
-  let townKeys = null;
+  let townKeys = null; let townsAll = null;
   /** 町の名前からさがす：[{ item（その町がある国・都道府県）, town（町の名前） }]。exact なら、同じ名前の町だけ */
   function byTown(q, max, exact) {
-    const k = norm(q); if (Array.from(k).length < 2) return [];
-    if (!townKeys) townKeys = D.places.map((p) => norm(p[0]));
-    const hit = []; townKeys.forEach((n, i) => { if (exact ? n === k : n.startsWith(k)) hit.push(i); });
-    const pr = (i) => townKeys[i].length * 10 + D.places[i][3] - D.places[i][4] * 3; const out = [];
+    const k = norm(q); if (Array.from(k).length < 2) return []; const k2 = k.replace(/[市町村]$/, ''); // 「高崎市」でも「高崎」でも
+    if (!townKeys) { townsAll = D.places.concat(D.more); townKeys = townsAll.map((p) => norm(p[0])); }
+    const hit = []; townKeys.forEach((n, i) => { if (n === k || n === k2 || (!exact && n.startsWith(k))) hit.push(i); });
+    const pr = (i) => townKeys[i].length * 10 + townsAll[i][3] - townsAll[i][4] * 3; const out = [];
     for (const i of hit.sort((a, b) => pr(a) - pr(b)).slice(0, 24)) {
-      const [name, lon, lat] = D.places[i]; const j = shapeAt(lon, lat); const s = D.shapes[j]; if (!s) continue;
+      const [name, lon, lat] = townsAll[i]; const j = shapeAt(lon, lat); const s = D.shapes[j]; if (!s) continue;
       const it = item(s.t === 'jp' ? 'p:' + s.c.slice(1) : 'c:' + s.c); if (!it || out.some((o) => o.item === it)) continue;
       out.push({ item: it, town: name }); if (out.length >= (max || 6)) break;
     }
@@ -377,11 +378,15 @@
     if (W * H / (km * km) > MAX_CELLS) km = Math.sqrt(W * H / MAX_CELLS);
     const gw = Math.round(W / km); const gh = Math.round(H / km);
     const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2;
-    return { P, gw, gh, km, left: cx - gw * km / 2, top: cy + gh * km / 2, lon0, lat0, box };
+    return { P, near: P.near, gw, gh, km, left: cx - gw * km / 2, top: cy + gh * km / 2, lon0, lat0, box };
   }
   /** 経度・緯度 ⇔ マスの座標（左上が 0, 0） */
   function mapper(v) {
     const o = [0, 0];
+    if (v.eq) { // 世界地図を拡大した紙（js/realzoom.js）：もとの世界地図と同じ写し方の、一部分
+      const { gw, gh, f, X0, Y0 } = v.eq;
+      return { to(lon, lat, out) { out[0] = (lon + 180) / 360 * gw * f - X0; out[1] = (90 - lat) / 180 * gh * f - Y0; return out; }, from(x, y, out) { out[0] = (x + X0) / f / gw * 360 - 180; out[1] = 90 - (y + Y0) / f / gh * 180; return out; } };
+    }
     if (v.world) return { to(lon, lat, out) { out[0] = (lon + 180) / 360 * v.gw; out[1] = (90 - lat) / 180 * v.gh; return out; }, from(x, y, out) { out[0] = x / v.gw * 360 - 180; out[1] = 90 - y / v.gh * 180; return out; } };
     return {
       to(lon, lat, out) { v.P.to(lon, lat, o); out[0] = (o[0] - v.left) / v.km; out[1] = (v.top - o[1]) / v.km; return out; },
@@ -455,17 +460,20 @@
     return c;
   }
 
+  /** 経度・緯度の点の列（閉じた面）の中に点があるか */
+  function inRing2(a, x, y) { let c = false; for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2) if ((a[i + 1] > y) !== (a[j + 1] > y) && x < (a[j] - a[i]) * (y - a[i + 1]) / (a[j + 1] - a[i + 1]) + a[i]) c = !c; return c; }
+
   /**
    * 地図に入る陸の輪と、その線を集める。
    * 返り値：{ R（輪の一覧。{ s 形の番号, k, l 線, t 選んだ所か, nb 線が近くにあるか, hole 湖などの穴か, area }）, order（大きい順）, uses（線 → 使う輪）, arcCells, ringCells, coasts（岸の線） }
    */
   function gather(v, M, target, around, seed, plain) {
     const { gw, gh } = v;
-    const reach = v.world ? 999 : Math.hypot(gw, gh) / 2 * v.km * 1.12 / EARTH; // 真ん中から、地図の角までの角（ラジアン）
+    const reach = v.world ? 999 : v.reach ? v.reach * 1.12 : Math.hypot(gw, gh) / 2 * v.km * 1.12 / EARTH; // 真ん中から、地図の角までの角（ラジアン）
     const lim = v.world ? -2 : Math.cos(Math.min(Math.PI, reach));
     // 近くにある線だけを使う
     const near = new Uint8Array(D.arcs.length);
-    D.arcs.forEach((a, i) => { if (v.world) { near[i] = 1; return; } for (let k = 0; k < a.length; k += 2) if (v.P.near(a[k], a[k + 1]) > lim) { near[i] = 1; break; } });
+    D.arcs.forEach((a, i) => { if (v.world) { near[i] = 1; return; } for (let k = 0; k < a.length; k += 2) if (v.near(a[k], a[k + 1]) > lim) { near[i] = 1; break; } });
     const mine = new Set(target.map((r) => r.join()));
     const R = []; // 描く輪
     D.shapes.forEach((s, i) => D.rings[i].forEach((l, k) => {
@@ -540,7 +548,7 @@
     D.rivers.forEach((r, i) => { if (r[3] / (v.km * v.km) > (world ? 60 : 90) && isNear(v, D.riverPts[i], lim)) out.rivers.push(toCells(D.riverPts[i], M, i, false)); });
     const p = [0, 0]; const inn = new Map(); const wt = world && new Set(D.world.towns);
     D.places.forEach(([name, lon, lat, rank, flag]) => {
-      if (wt ? !wt.has(name) : !v.P || v.P.near(lon, lat) < 0) return;
+      if (wt ? !wt.has(name) : !v.P || v.near(lon, lat) < 0) return;
       M.to(lon, lat, p); if (!(p[0] > 3 && p[1] > 3 && p[0] < v.gw - 3 && p[1] < v.gh - 3)) return;
       if (!world) { const own = g.order.some((i) => g.R[i].t && !inn.has(name) && inRing(g.R[i].l, lon, lat)); if (!own && (!opts.around || flag < 2)) return; }
       out.towns.push({ x: p[0], y: p[1], cap: flag === 2, r: rank - flag * 2.2 });
@@ -578,6 +586,17 @@
   }
 
   // ───────────────── 高さと地面 ─────────────────
+  /** 街なか（0〜1）：日本の市区町村の役所のまわり。大きな町ほど広く。平らな所なら、ここには森を生やさない（地面の種類の格子は 27km ごとなので、街は分からない） */
+  function builtUp(v, M) {
+    const { gw, gh } = v; const out = new Float32Array(gw * gh); const lim = limOf(v); const p = [0, 0];
+    D.places.concat(D.more).forEach(([name, lon, lat, rank, , lonF, latF, code]) => {
+      if ((!code && !lonF) || v.near(lon, lat) < lim) return;
+      const R = (/区$/.test(name) ? 3.4 : rank <= 2 ? 5.5 : rank <= 4 ? 4 : rank <= 10 ? 2.4 : rank === 11 ? 1 : 0.5) / v.km; if (R < 0.8) return;
+      M.to(lonF || lon, latF || lat, p); const [cx, cy] = p; const w = R * 1.3;
+      for (let y = Math.max(0, Math.floor(cy - w)); y < Math.min(gh, cy + w); y++) for (let x = Math.max(0, Math.floor(cx - w)); x < Math.min(gw, cx + w); x++) { const u = 1 - smooth(Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / R, 0.5, 1.3); const k = y * gw + x; if (u > out[k]) out[k] = u; }
+    });
+    return out;
+  }
   /** 高さの格子の値（0〜1）。こまかい格子がある所はそれを使い、格子の縁では、あらい格子となめらかにつなぐ */
   let reliefs = []; // いま作っている地図にかかる格子だけ（小さな島のこまかい格子が、たくさんあるため）
   function useReliefs(v, M) {
@@ -632,7 +651,7 @@
     lakes.forEach((l, i) => scan(l.c, gw, gh, 1, (y, a, b) => { for (let x = a; x < b; x++) { const k = y * gw + x; if (land[k]) { land[k] = 0; lake[k] = i; } } }));
 
     // 高さ
-    const H = new Float32Array(N); const rel = new Float32Array(N);
+    const H = new Float32Array(N); const rel = new Float32Array(N); const near = v.sheet ? new Float32Array(N) : null; // near … そこでの高さの格子の細かさ
     const q = [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
     let top = 0;
     const deg = v.km / 111.2;
@@ -642,18 +661,20 @@
       M.from(x + 0.5, y + 0.5, p);
       let r;
       if (deg > reliefStep(p[0], p[1]) * 1.2) { r = 0; q.forEach(([a, b]) => { M.from(x + a, y + b, p); r += reliefAt(p[0], p[1]) / 4; }); } else r = reliefAt(p[0], p[1]);
-      rel[k] = r;
+      rel[k] = r; if (near) near[k] = reliefStep(p[0], p[1]);
       if (r > top) top = r;
     }
     // 低い土地ばかりの国では、いちばん高い所が山に見えるくらいまで、少しだけのばす
-    const kx = clamp(0.6 / Math.max(0.2, top), 1, 1.4);
+    // 拡大した紙（v.sheet。js/realzoom.js）では、となりの紙とつながるように、のばし方とゆらぎを、もとの地図ぜんぶで数えた番地（X0, Y0）から決める
+    const z = v.sheet || null; const X0 = z ? z.X0 : 0; const Y0 = z ? z.Y0 : 0;
+    const kx = z ? z.kx : clamp(0.6 / Math.max(0.2, top), 1, 1.4);
     const stepKm = reliefStep(v.lon0, v.lat0) * 111; const detail = clamp(Math.log2(stepKm / v.km) / 3, 0, 1);
     const ridged = (x, y) => { const n = E.vnoise(x, y); return 1 - Math.abs(n * 2 - 1); };
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
       const k = y * gw + x; const d = cd[k];
       if (!land[k]) { H[k] = lake[k] >= 0 ? -clamp(0.045 * d + 0.012, 0.012, 0.3) : -clamp(0.045 * Math.min(d, 1) + 0.026 * Math.max(0, d - 1), 0.006, 0.6); continue; }
       let r = 0.03 + (rel[k] - 0.03) * kx;
-      if (detail > 0 && r > 0.2) {
+      if (z) { if (r > 0.2) r += z.rough(x + X0, y + Y0, near[k]) * smooth(r, 0.2, 0.5); } else if (detail > 0 && r > 0.2) {
         // もとの高さの格子より細かい地図では、山に尾根と谷を足す
         const a = 0.085 + 0.05 * (1 - detail);
         r += (ridged(x * a + seed % 97, y * a) * 0.65 + ridged(x * a * 2.3, y * a * 2.3 + seed % 89) * 0.35 - 0.62) * 0.34 * detail * smooth(r, 0.2, 0.5);
@@ -662,7 +683,7 @@
     }
 
     // 山だらけの土地では、どこも山の絵で埋まって、盆地や谷が見えなくなる。高い方から4割ほどが山になるように、その下をおさえる
-    if (!v.world) {
+    if (z) z.press(H, land); else if (!v.world) {
       const hs = []; for (let k = 0; k < N; k++) if (land[k]) hs.push(H[k]);
       hs.sort((a, b) => a - b); const q6 = hs[Math.floor(hs.length * 0.6)] || 0; const lo = 0.22;
       if (q6 > 0.42) for (let k = 0; k < N; k++) if (land[k] && H[k] > lo) H[k] = H[k] < q6 ? lo + (H[k] - lo) * (0.42 - lo) / (q6 - lo) : 0.42 + (H[k] - q6) * 0.58 / (1 - q6);
@@ -722,7 +743,7 @@
     }
 
     // 地面
-    const B = new Uint8Array(N); const world = !!v.world; const ns = 40 / (gw + gh) + 0.05;
+    const B = new Uint8Array(N); const world = !!v.world; const ns = 40 / (gw + gh) + 0.05; const town = v.fine || z ? builtUp(v, M) : null;
     const bare = new Uint8Array(N); // 木の生えない所（氷・ツンドラ・高い荒れ地）
     // 地面の種類の格子は粗いので、境目が四角く見えないように、ゆがめて読む（地図が細かいほど、大きく）
     const wa = clamp(D.cover.s * 111 / v.km * 0.95, 1.5, 18); const wf = Math.min(0.21, 1.1 / wa);
@@ -730,19 +751,20 @@
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
       const k = y * gw + x;
       if (!land[k]) continue;
-      M.from(x + 0.5 + bend(x, y, 3), clamp(y + 0.5 + bend(x, y, 9), 0.1, gh - 0.1), p);
+      if (z) z.ground(x, y, p); else M.from(x + 0.5 + bend(x, y, 3), clamp(y + 0.5 + bend(x, y, 9), 0.1, gh - 0.1), p);
       const cv = coverAt(p[0], p[1]); const g = GROUND[cv] || GROUND[0];
       if (cv >= 9) bare[k] = cv;
-      if (cv === 9 && (world || Math.abs(p[1]) > 58)) H[k] = ridge && ridge[k] && cd[k] > 1 ? 0.42 + 0.24 * ridged(x * 0.09 + seed % 97, y * 0.09) : Math.min(H[k], world ? 0.43 : 0.41); // 高い雪原は岩の色になるので、氷は低めに。氷の上に出ている山脈だけ、山に
+      if (cv === 9 && (world || Math.abs(p[1]) > 58)) H[k] = ridge && ridge[k] && cd[k] > 1 ? 0.42 + 0.24 * ridged((x + X0) * 0.09 + seed % 97, (y + Y0) * 0.09) : Math.min(H[k], world ? 0.43 : 0.41); // 高い雪原は岩の色になるので、氷は低めに。氷の上に出ている山脈だけ、山に
       const lat = Math.abs(p[1]); const r = rel[k];
-      const n = clamp(((E.vnoise(x * ns * 1.6 + seed % 71, y * ns * 1.6) * 0.62 + E.vnoise(x * ns * 4 + 31, y * ns * 4 + 7) * 0.38) - 0.5) * 2.1 + 0.5, 0, 1);
-      const trees = g[0] * (g[1] === 1 && g[0] < 0.9 ? (v.km < 4 ? 0.2 + 0.8 * Math.max(smooth(r, 0.08, 0.24), hilly[k]) : 0.42 + 0.58 * smooth(r, 0.08, 0.24)) + (lat > 52 ? 0.25 : 0) : 1);
+      const n = z ? z.woods(x + X0, y + Y0) : clamp(((E.vnoise(x * ns * 1.6 + seed % 71, y * ns * 1.6) * 0.62 + E.vnoise(x * ns * 4 + 31, y * ns * 4 + 7) * 0.38) - 0.5) * 2.1 + 0.5, 0, 1);
+      let trees = g[0] * (g[1] === 1 && g[0] < 0.9 ? (v.km < 4 ? 0.2 + 0.8 * Math.max(smooth(r, 0.08, 0.24), hilly[k]) : 0.42 + 0.58 * smooth(r, 0.08, 0.24)) + (lat > 52 ? 0.25 : 0) : 1);
+      if (town && town[k]) trees *= 1 - town[k] * (1 - Math.max(smooth(r, 0.08, 0.24), hilly[k]));
       let b;
       if (n < trees) b = g[1];
       else {
-        const m = E.vnoise(x * 0.12 + 57, y * 0.12 + 13); b = g[2][0]; for (let i = 2; i < g.length; i++) { b = g[i][0]; if (m < 0.5 + (g[i][1] - 0.5) * 0.7) break; }
+        const m = E.vnoise((x + X0) * 0.12 + 57, (y + Y0) * 0.12 + 13); b = g[2][0]; for (let i = 2; i < g.length; i++) { b = g[i][0]; if (m < 0.5 + (g[i][1] - 0.5) * 0.7) break; }
         // ツンドラの残り雪：北へ行くほど低い所にも。いくつかの細かさのゆらぎを重ねて、角ばらない形に
-        if (cv === 10 && metres(r) > (72 - lat) * 110 && 0.5 * E.vnoise(x * 0.09 + 21, y * 0.09 + 77) + 0.3 * E.vnoise(x * 0.23 + 5, y * 0.23 + 31) + 0.2 * E.vnoise(x * 0.51 + 9, y * 0.51 + 3) > 0.68) b = 4;
+        if (cv === 10 && metres(r) > (72 - lat) * 110 && 0.5 * E.vnoise((x + X0) * 0.09 + 21, (y + Y0) * 0.09 + 77) + 0.3 * E.vnoise((x + X0) * 0.23 + 5, (y + Y0) * 0.23 + 31) + 0.2 * E.vnoise((x + X0) * 0.51 + 9, (y + Y0) * 0.51 + 3) > 0.68) b = 4;
       }
       if (b !== 4) {
         const e = metres(r); const line = lat > 70 ? 600 : lat > 25 ? 5200 - (lat - 25) * 102 : 5200; // 雪の残る高さ（およそ。低緯度ほど高い）
@@ -766,8 +788,8 @@
 
   // ───────────────── 湖と川 ─────────────────
   /** 地図の近くにあるか（点のどれかが） */
-  const isNear = (v, a, lim) => { if (v.world) return true; for (let i = 0; i < a.length; i += 2) if (v.P.near(a[i], a[i + 1]) > lim) return true; return false; };
-  const limOf = (v) => (v.world ? -2 : Math.cos(Math.min(Math.PI, Math.hypot(v.gw, v.gh) / 2 * v.km * 1.05 / EARTH)));
+  const isNear = (v, a, lim) => { if (v.world) return true; for (let i = 0; i < a.length; i += 2) if (v.near(a[i], a[i + 1]) > lim) return true; return false; };
+  const limOf = (v) => (v.world ? -2 : v.reach ? Math.cos(Math.min(Math.PI, v.reach * 1.05)) : Math.cos(Math.min(Math.PI, Math.hypot(v.gw, v.gh) / 2 * v.km * 1.05 / EARTH)));
 
   /** 氷でおおわれた土地で、氷の上に頭を出している山脈のマス */
   function iceRidges(v, M) {
@@ -787,6 +809,8 @@
     return out;
   }
 
+  /** 川の印：はじめとおわりの点から（データの並びが変わっても、同じ川と分かるように） */
+  const riverKey = (i) => { const a = D.riverPts[i]; const q = (x) => Math.round(x * 100); return 'r' + [q(a[0]), q(a[1]), q(a[a.length - 2]), q(a[a.length - 1])].join(); };
   /** 川の線。海・湖の中と地図の外は切り、流れこむ川は、合流する川につなぐ */
   function riversOf(v, M, t, seed) {
     const { gw, gh } = v; const lim = limOf(v); const wide = v.km * v.km;
@@ -821,7 +845,7 @@
         if (S[b] / (len || 1) > 0.01 || S[hi] / (len || 1) < 0.99) ln.tr = [Math.round(S[b] / len * 1000) / 1000, Math.round(S[hi] / len * 1000) / 1000];
         ids.push({ ln, end: P[hi], how, last: ri === runs.length - 1 && how === 'end' });
         out.push(ln);
-        ln._a = A; ln._rank = rank;
+        ln._a = A; ln._rank = rank; ln._k = riverKey(i);
       });
       if (ids.length) made.set(i, ids);
     });
@@ -905,15 +929,15 @@
     regs.forEach((g, i) => {
       g.group = E.sid(); g.size = size[i];
       if (box[i][2] < 0 || !size[i]) return;
-      E.traceRegion(L2, w2, h2, i, 14, 0.8, box[i]).forEach(({ pts, area }) => areas.push({ id: 'ar' + E.sid(), points: pts.map(([x, y]) => [px(x), px(y)]), color: color[i], opacity: 0.36, name: g.name, land: true, group: g.group, gen: 'country', _a: area }));
+      E.traceRegion(L2, w2, h2, i, 14, 0.8, box[i]).forEach(({ pts, area }) => areas.push({ id: 'ar' + E.sid(), points: pts.map(([x, y]) => [px(x), px(y)]), color: color[i], opacity: 0.36, name: g.name, land: true, group: g.group, gen: 'country', _a: area, _k: 'c' + g.code }));
     });
     areas.sort((a, b) => b._a - a._a).forEach((a) => { delete a._a; });
     const borders = [];
     pairs.forEach((list, key) => {
-      const pref = opts.prefs && key.split(',').every((k) => /^J/.test(regs[+k].code));
+      const codes = key.split(',').map((k) => regs[+k].code); const pref = opts.prefs && codes.every((c) => /^J/.test(c)); const _k = 'b' + codes.sort().join();
       join(list).forEach((c) => clip(c, gw, gh).forEach((p) => {
         const pts = simplify(p, 0.16).map(([x, y]) => [r1(x * CELL), r1(y * CELL)]);
-        if (pts.length >= 2) borders.push({ id: 'ln' + E.sid(), kind: 'border', points: pts, name: '', w: v.world ? 0.7 : pref ? 0.75 : 0.95, wobble: 0.05, gen: 'country', over: !v.world });
+        if (pts.length >= 2) borders.push({ id: 'ln' + E.sid(), kind: 'border', points: pts, name: '', w: v.world ? 0.7 : pref ? 0.75 : 0.95, wobble: 0.05, gen: 'country', over: !v.world, _k });
       }));
     });
     return { regs, lab, size, areas, borders };
@@ -956,39 +980,42 @@
     return { add, free, freeText: (pts, s, g) => glyph(pts, s).every((b) => free(b, g, g * 0.6)), addText: (pts, s) => glyph(pts, s).forEach(add) };
   }
 
-  /** 町。大事な町から順に、名前が重ならない所だけ */
-  function townsOf(v, M, t, rs, target, opts) {
-    const { gw, gh } = v; const p = [0, 0]; const out = []; const wt = v.world ? new Map(D.world.towns.map((n, i) => [n, i])) : null;
-    D.places.forEach(([name, lon, lat, rank, flag]) => {
+  const placeKey = (lon, lat) => 't' + Math.round(lon * 100) + ',' + Math.round(lat * 100);
+  /** 町。大事な町から順に、名前が重ならない所だけ。拡大した紙（v.sheet）と、都道府県・日本の島の地図では、日本の市区町村も使い、町の位置も、くわしいほうの値にする（it … 地図にした場所） */
+  function townsOf(v, M, t, rs, target, opts, it) {
+    const { gw, gh } = v; const p = [0, 0]; const out = []; const far = v.reach ? limOf(v) : Math.cos(Math.min(3, Math.hypot(gw, gh) / 2 * v.km * 1.05 / EARTH)); const wt = v.world ? new Map(D.world.towns.map((n, i) => [n, i])) : null;
+    const pref = it.kind === 'pref' ? it.id.slice(2) : ''; const more = v.sheet || pref || it.g === 'ji';
+    const w = v.sheet ? clamp(Math.ceil(1.6 / v.km), 3, 14) : 3; // 海の上に出てしまう港町を、いちばん近い陸へ寄せる幅（海岸線は、1km ほどずれていることがある）
+    (more ? D.places.concat(D.more) : D.places).forEach(([name, lon, lat, rank, flag, lonF, latF, code]) => {
       if (wt && (!wt.has(name) || out.some((q) => q.name === name))) return; // 世界地図は、よく知られた町だけ
-      if (!v.world && v.P.near(lon, lat) < Math.cos(Math.min(3, Math.hypot(gw, gh) / 2 * v.km * 1.05 / EARTH))) return;
-      M.to(lon, lat, p);
+      if (!v.world && v.near(lon, lat) < far) return;
+      if (more && lonF) M.to(lonF, latF, p); else M.to(lon, lat, p);
       let x = p[0]; let y = p[1];
       if (!(x > 5 && y > 5 && x < gw - 5 && y < gh - 5)) return;
       let k = Math.floor(y) * gw + Math.floor(x);
       if (!t.land[k]) {
-        let bd = 3.2; let bk = -1;
-        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const xx = Math.floor(x) + dx; const yy = Math.floor(y) + dy; if (xx < 1 || yy < 1 || xx > gw - 2 || yy > gh - 2) continue; const j = yy * gw + xx; const d = Math.hypot(xx + 0.5 - x, yy + 0.5 - y); if (t.land[j] && d < bd) { bd = d; bk = j; } }
+        let bd = w + 0.2; let bk = -1;
+        for (let dy = -w; dy <= w; dy++) for (let dx = -w; dx <= w; dx++) { const xx = Math.floor(x) + dx; const yy = Math.floor(y) + dy; if (xx < 1 || yy < 1 || xx > gw - 2 || yy > gh - 2) continue; const j = yy * gw + xx; const d = Math.hypot(xx + 0.5 - x, yy + 0.5 - y); if (t.land[j] && d < bd) { bd = d; bk = j; } }
         if (bk < 0) return;
         k = bk; x = k % gw + 0.5; y = Math.floor(k / gw) + 0.5;
       }
-      const inn = rs.ring[k] >= 0 && rs.R[rs.ring[k]].t;
-      if (!inn && (!opts.around || (rank > 4 && flag < 2))) return;
-      out.push({ name, x: x * CELL, y: y * CELL, rank, flag, inn, pr: wt ? wt.get(name) : rank - flag * 2.2 - (inn ? 3 : 0) });
+      const inn = pref && code ? pref === code : rs.ring[k] >= 0 && rs.R[rs.ring[k]].t; // 県境の線は、すこしずれていることがあるので、分かっていれば、県の番号で
+      if (!inn && (!opts.around || (!v.sheet && rank > 4 && flag < 2))) return;
+      out.push({ name, x: x * CELL, y: y * CELL, rank, flag, inn, key: placeKey(lon, lat), pr: wt ? wt.get(name) : rank - flag * 2.2 - (inn ? 3 : 0) });
     });
     return out.sort((a, b) => a.pr - b.pr);
   }
   const TOWN = (o) => (o.flag === 2 ? 'sym-capital' : o.flag === 1 || o.rank <= 4 ? 'sym-city' : 'sym-town');
-  /** 町を1つ置いてみる。名前は 右・左・下・上 のうち、空いている所に出る（地図の描き方と同じ） */
-  function putTown(o, b, unit, sc) {
+  /** 町を1つ置いてみる。名前は 右・左・下・上 のうち、空いている所に出る（地図の描き方と同じ）。over(四角, 町) … できれば名前をかぶせたくない所か（まだ置いていない、ほかの町） */
+  function putTown(o, b, unit, sc, over) {
     const n = Array.from(o.name).length; const a = TOWN(o); const fs = unit * (a === 'sym-capital' ? 1.25 : 0.95);
     const w = n * fs; const r = 7 * sc; const icon = [o.x - r, o.y - r, o.x + r, o.y + r];
     const gap = sc < 0.7 ? 2 : 3; if (!b.free(icon, gap, gap)) return null;
     const spots = [['right', o.x + r + 2, o.y - fs * 0.6, o.x + r + 2 + w, o.y + fs * 0.6], ['left', o.x - r - 2 - w, o.y - fs * 0.6, o.x - r - 2, o.y + fs * 0.6], ['below', o.x - w / 2, o.y + r, o.x + w / 2, o.y + r + fs * 1.2], ['above', o.x - w / 2, o.y - r - fs * 1.2, o.x + w / 2, o.y - r]].map((q) => [q.slice(1), q[0]]);
-    const [s, lp] = spots.find((q) => b.free(q[0], 5, 2)) || [];
+    const open = over ? spots.filter((q) => b.free(q[0], 5, 2)) : null; const [s, lp] = (over ? open.find((q) => !over(q[0], o)) || open[0] : spots.find((q) => b.free(q[0], 5, 2))) || [];
     if (!s) return null;
     b.add(icon); b.add(s);
-    return { id: NS.MapEngine.sid(), a, x: r1(o.x), y: r1(o.y), s: sc, r: 0, f: false, v: 0, name: o.name, lp, gen: 'town' };
+    return { id: NS.MapEngine.sid(), a, x: r1(o.x), y: r1(o.y), s: sc, r: 0, f: false, v: 0, name: o.name, lp, gen: 'town', _k: o.key };
   }
 
   /** 面の広さ（km²。経度・緯度の点の列から） */
@@ -1023,8 +1050,9 @@
       const name = o.q.n.replace(/（.*?）/g, ''); if (out.length >= max || name === it.name || (it.g === 'jp' && /^(本州|九州|四国)$/.test(name)) || o.l.some((i) => done.has(i)) || taken.has(name) || taken.has('国 ' + name.replace(/島$/, ''))) return;
       const n = Array.from(name).length; const cx = (o.x / o.n + 0.5) * CELL; const cy = (o.y / o.n + 0.5) * CELL; const fs = Math.round(clamp(10 + Math.sqrt(o.n) / 9, 11, 17)); const w = n * fs; const [x0, y0, x1, y1] = [o.b[0] * CELL, o.b[1] * CELL, (o.b[2] + 1) * CELL, (o.b[3] + 1) * CELL];
       const one = o.q.r.length < 2; const sp = []; const inn = (x, y) => { const k = Math.floor(y / CELL) * gw + Math.floor(x / CELL); return t.land[k] === 1 && o.l.includes(rs.ring[k]); };
-      if (one && o.n > 260) for (const f of [0, -0.12, 0.12, -0.24, 0.24]) for (const g of [0, -0.12, 0.12, -0.24, 0.24]) sp.push([cx + (x1 - x0) * g, cy + (y1 - y0) * f, 1]);
-      sp.push([x1 + w / 2 + 5, cy], [x0 - w / 2 - 5, cy], [cx, y1 + fs * 0.9], [cx, y0 - fs * 0.9]);
+      const big = v.sheet && one && o.n > 700; const steps = big ? [0, -0.12, 0.12, -0.24, 0.24, -0.36, 0.36] : [0, -0.12, 0.12, -0.24, 0.24]; // 拡大した地図の大きな島は、一部しか見えていないことがある：そばの海には書かない
+      if (one && o.n > 260) for (const f of steps) for (const g of steps) sp.push([cx + (x1 - x0) * g, cy + (y1 - y0) * f, 1]);
+      if (!big) sp.push([x1 + w / 2 + 5, cy], [x0 - w / 2 - 5, cy], [cx, y1 + fs * 0.9], [cx, y0 - fs * 0.9]);
       if (!one) sp.unshift([cx, cy]);
       for (const [x, y, inside] of sp) {
         const lb = { id: 'lb' + E.sid(), x: r1(x), y: r1(y), text: name, style: 'range', size: fs, spacing: 0.08, rotation: 0, vertical: false, curve: 0, gen: 'feature' }; const pts = E.labelGlyphs(lb);
@@ -1038,7 +1066,7 @@
       const p = [0, 0]; let more = 0;
       /** 名前の点の、いちばん近くの島（2.6 マスまで） */
       const near = (lon, lat) => {
-        let hit = -1; let hd = 2.6; if (v.P.near(lon, lat) < 0.2) return hit; M.to(lon, lat, p);
+        let hit = -1; let hd = 2.6; if (v.near(lon, lat) < 0.2) return hit; M.to(lon, lat, p);
         for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = Math.floor(p[0]) + dx; const y = Math.floor(p[1]) + dy; if (x < 3 || y < 3 || x > gw - 4 || y > gh - 4) continue; const k = y * gw + x; const d = Math.hypot(x + 0.5 - p[0], y + 0.5 - p[1]); if (t.land[k] && rs.ring[k] >= 0 && d < hd) { hd = d; hit = rs.ring[k]; } }
         return hit;
       };
@@ -1072,6 +1100,7 @@
     if (cells.length < 12) return null;
     // その場所の、ほんの端だけがうつる地図では、名前を書かない
     if (!sea && cells.length * v.km * v.km < areaKm(D.areaPts[i]) * 0.02) return null;
+    if (sea && opt.open && rank < 1 && cells.length < gw * gh * opt.open) return null;
     if (cells.length < gw * gh * (sea ? 0.045 : 0.06) && cells.length * v.km * v.km < areaKm(D.areaPts[i]) * 0.2) return null;
     const n = Array.from(name).length;
     let mx = 0; let my = 0; cells.forEach((k) => { mx += k % gw; my += Math.floor(k / gw); }); mx = mx / cells.length + 0.5; my = my / cells.length + 0.5;
@@ -1141,6 +1170,7 @@
     const seed = (opts.seed || Array.from(it.id).reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261)) % 1e9;
     const target = it.rings();
     const v = windowOf(it, target, opts); const M = mapper(v); const world = !!v.world; const home = it.g === 'jp' || it.g === 'ji'; // 日本の地方・都道府県・島
+    v.fine = it.kind === 'pref' || it.g === 'ji'; // 日本の市区町村を使う地図
     yield '海岸線';
     const rs = raster(v, M, target, world || opts.around, seed);
     yield '高さと地面';
@@ -1169,10 +1199,10 @@
     b.add([W * 0.32, 0, W * 0.68, 58]); // 題名の帯
     b.add([0, Hp - 56, 230, Hp]); // 縮尺
     const unit = clamp(W / 92, 9, 18) * (style.labelScale || 1); const tsc = world ? 0.6 : 0.85;
-    const towns = opts.towns ? townsOf(v, M, t, rs, target, opts) : []; const put = [];
+    const towns = opts.towns ? townsOf(v, M, t, rs, target, opts, it) : []; const put = [];
     const most = world ? 60 : clamp(Math.round(v.gw * v.gh / 1500), 14, 62);
     const chief = towns.some((q) => q.inn && q.flag === 2) ? null : towns.find((q) => q.inn && q.flag); // 首都の印の無い地域では、いちばん大事な町を、島の名前より先に
-    const major = world ? towns.slice(0, 10) : towns.filter((q) => (q === chief || q.flag === 2 || q.rank <= (it.kind === 'pref' ? 4 : 2) || (q.flag && it.g === 'jp'))).slice(0, Math.round(most * 0.5));
+    const major = world ? towns.slice(0, 10) : towns.filter((q) => (q === chief || q.flag === 2 || q.rank <= (it.kind === 'pref' ? 6 : 2) || (q.flag && it.g === 'jp'))).slice(0, Math.round(most * 0.5));
     major.forEach((q) => { const s = putTown(q, b, unit, tsc); if (s) { put.push(s); q.done = true; } });
 
     // 国・都道府県
@@ -1254,7 +1284,39 @@
     const spot = E.compassSpot(map, t.H, (x, y, r) => !b.free([x - r - 8, y - r - 14, x + r + 8, y + r + 8], 0, 0));
     map.stamps.push(Object.assign({ id: E.sid(), a: 'compass', r: 0, f: false, v: 0 }, spot));
     map.lines.forEach((l) => { delete l._a; delete l._rank; });
+    mark(map, opts);
     return map;
+  }
+
+  /** 点の列の印（形が変わったかどうかを見分けるため） */
+  function sig(points) { let h = 2166136261; for (const p of points) for (const n of p) h = Math.imul(h ^ Math.round(n * 10), 16777619); return (h >>> 0).toString(36); }
+  const labelSig = (l) => [l.x, l.y, l.size, l.rotation || 0, l.curve || 0, l.vertical ? 1 : 0].join();
+  /** 木や山など、数の多い物の id。場所と見た目から作るので、動かしたり変えたりすると、合わなくなる */
+  const wildId = (s) => { let h = 7; for (const c of [s.a, s.s, s.r, s.f ? 1 : 0, s.v, s.name || '', s.tint || ''].join()) h = Math.imul(h, 31) + c.charCodeAt(0) | 0; const n = (x) => Math.round(x * 10).toString(36); return 'n' + n(s.x) + '.' + n(s.y) + '.' + (h >>> 0).toString(36).slice(-3); };
+  const isWild = (s) => s.id.charCodeAt(0) === 110 && s.id.includes('.') && wildId(s) === s.id;
+  /** 地面に生えている物（森・山・丘・草など）か。波・船・海の生き物・方位記号はのぞく */
+  const LANDY = /^(tree|bush|grass|reeds|rocks|dune|hill|mountain|volcano)/;
+  /** 木や山のある所を、4×4 マスごとに 1 と 0 で（'1' と '0' の列。続く数を36進で書いて、短くする） */
+  function wildBlocks(map) {
+    const w = Math.ceil(map.gw / 4); const h = Math.ceil(map.gh / 4); const bits = new Uint8Array(w * h);
+    map.stamps.forEach((s) => { if (LANDY.test(s.a) && isWild(s)) bits[clamp(Math.floor(s.y / map.cell / 4), 0, h - 1) * w + clamp(Math.floor(s.x / map.cell / 4), 0, w - 1)] = 1; });
+    return { w, h, bits };
+  }
+  /** 0 と 1 の列 ↔ 続く数の列（はじめは 0 の数から） */
+  function pack(bits) { const out = []; let v = 0; let n = 0; for (let i = 0; i < bits.length; i++) { if (bits[i] === v) n++; else { out.push(n.toString(36)); v = bits[i]; n = 1; } } if (v) out.push(n.toString(36)); return out.join(' '); }
+  function unpack(s, n) { const bits = new Uint8Array(n); let i = 0; let v = 0; if (typeof s === 'string' && s) for (const q of s.split(' ')) { const k = parseInt(q, 36) || 0; if (v) bits.fill(1, i, Math.min(n, i + k)); i += k; v ^= 1; } return bits; }
+  /**
+   * 拡大したとき、「本人が変えた物」と「データから作ったままの物」を見分けるための控え（map.real の中）。
+   *   opts … 作ったときの選び方　own … { 物の id: [もとのデータの印, 形の印] }　wild … 木や山のあった所
+   */
+  function mark(map, opts) {
+    const own = {};
+    map.stamps.forEach((s) => { if (s._k) { own[s.id] = [s._k, s.x + ',' + s.y]; delete s._k; } else s.id = wildId(s); });
+    map.lines.forEach((l) => { if (l._k) own[l.id] = [l._k, sig(l.points) + ',' + l.w]; delete l._k; });
+    map.areas.forEach((a) => { if (a._k) own[a.id] = [a._k, sig(a.points)]; delete a._k; });
+    map.labels.forEach((l) => { own[l.id] = ['l' + l.text, labelSig(l)]; });
+    map.real.opts = {}; for (const k of ['around', 'borders', 'prefs', 'towns', 'rivers', 'names']) map.real.opts[k] = !!opts[k];
+    map.real.own = own; map.real.wild = pack(wildBlocks(map).bits);
   }
 
   function make(id, o) { const g = steps(id, o); for (;;) { const r = g.next(); if (r.done) return r.value; } }
@@ -1304,18 +1366,21 @@
   }
 
   /** 名のある山（地図記号の「山頂」） */
-  function peaksOf(v, M, t, b, unit, from, to, out) {
+  function peaksOf(v, M, t, b, unit, from, to, out, put) {
     const p = [0, 0]; const max = v.world ? 8 : clamp(Math.round(v.gw * v.gh / 8000), 4, 12); const top = v.km > 12 ? 3 : v.km > 4 ? 4 : v.km > 1.6 ? 6 : 9;
     D.peaks.filter((q) => q[4] >= from && q[4] <= Math.min(to, v.world ? 1 : top)).sort((a, c) => a[4] - c[4] || c[3] - a[3]).forEach(([name, lon, lat]) => {
-      if (out.length >= max || (!v.world && v.P.near(lon, lat) < 0.2)) return;
+      if (out.length >= max || (!v.world && v.near(lon, lat) < 0.2)) return;
       M.to(lon, lat, p); const x = p[0] * CELL; const y = p[1] * CELL;
       if (!(x > 14 && y > 14 && x < v.gw * CELL - 14 && y < v.gh * CELL - 14)) return;
       const k = Math.floor(p[1]) * v.gw + Math.floor(p[0]); if (!t.land[k]) return;
-      const s = putTown({ name, x, y, flag: 0, rank: 9 }, b, unit, 0.8);
+      if (put) { const s = put({ name, x, y, flag: 0, rank: 9, key: 'p' + placeKey(lon, lat).slice(1) }); if (s) out.push(s); return; }
+      const s = putTown({ name, x, y, flag: 0, rank: 9, key: 'p' + placeKey(lon, lat).slice(1) }, b, unit, 0.8);
       if (s) { s.a = 'sym-peak'; s.gen = 'peak'; out.push(s); }
     });
     return out;
   }
 
-  NS.RealMap = { load, open, gunzip, inflate, list, item, search, norm, byTown, defaults, make, makeSoftly, sketch, GROUPS, loaded: () => !!D, _t: { windowOf, mapper, raster, near4, spread, laea, scan, toCells, info, widen, points: (i, k, fn) => eachPoint(D.rings[i][k], fn), data: () => D } };
+  // 拡大した紙を作る部品（js/realzoom.js）が使う
+  const KIT = { laea, windowOf, mapper, raster, terrain, useReliefs, reliefAt, reliefStep, coverAt, metres, masses, isNear, limOf, iceRidges, lakesOf, riversOf, simplify, toCells, scan, rnd, regionsOf, join, clip, board, townsOf, putTown, TOWN, areaKm, seasOf, areaName, isleNames, mainIsles, squeeze, lakeName, peaksOf, widen, inRing, inRing2, defaults, sig, labelSig, wildId, isWild, LANDY, wildBlocks, pack, unpack, mark, placeKey, riverKey, segDist, EARTH, CELL };
+  NS.RealMap = { KIT, load, open, gunzip, inflate, list, item, search, norm, byTown, defaults, make, makeSoftly, sketch, GROUPS, loaded: () => !!D, _t: { windowOf, mapper, raster, near4, spread, laea, scan, toCells, info, widen, shapeAt, points: (i, k, fn) => eachPoint(D.rings[i][k], fn), data: () => D } };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

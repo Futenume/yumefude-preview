@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — 空想地図エンジン（地形の生成・描画・保存形式）
  * 高さマップ（-1〜1、0 が海面）と地面マップを格子で持ち、描画時に双線形補間＋細かなノイズで
  * 自然な海岸線、浅瀬の光、波紋、起伏の陰影、地面の質感（森・砂漠・岩場・農地など）を描く。
@@ -2397,12 +2397,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const qu = Math.max(-o.hw, Math.min(u, o.hw)); const qv = Math.max(-o.hh, Math.min(v, o.hh));
       return (u - qu) ** 2 + (v - qv) ** 2 < r * r;
     };
-    const free = (b) => b.x0 > 24 && b.y0 > 60 && b.x1 < W - 24 && b.y1 < Hh - 24
+    const eg = real && real.edge > 0 ? real.edge : 24; const et = real && real.edge > 0 ? real.edge : 60; // 縁の余白（上は題名の帯の分）。拡大した紙では、縁は地図の端ではない
+    const free = (b) => b.x0 > eg && b.y0 > et && b.x1 < W - eg && b.y1 < Hh - eg
       && !rects.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0)
       && !obbs.some((o) => rectHitsObb(b, o))
       && !circles.some((c) => circleHitsRect(c.x, c.y, c.r, b));
     /** 字ごとの円（半径 r）が、地図の縁の内側で、ほかの文字と重ならないか */
-    const freePts = (pts, r) => pts.every(([x, y]) => x - r > 24 && y - r > 60 && x + r < W - 24 && y + r < Hh - 24)
+    const freePts = (pts, r) => pts.every(([x, y]) => x - r > eg && y - r > et && x + r < W - eg && y + r < Hh - eg)
       && !pts.some(([x, y]) => rects.some((b) => circleHitsRect(x, y, r, b)) || obbs.some((o) => circleHitsObb(x, y, r, o))
         || circles.some((c) => (c.x - x) ** 2 + (c.y - y) ** 2 < (c.r + r) ** 2));
     // 山脈・森の名前は陸の上に収める（文字の両端と真ん中が陸）

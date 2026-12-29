@@ -9,7 +9,7 @@ let ok = 0; let ng = 0;
 const assert = (c, m) => { if (c) { ok++; console.log('  ✓ ' + m); } else { ng++; console.log('  ✗ ' + m); } };
 const SORRY = /練習帳だけ/;
 /** 新しいところへ行けるボタン：上に並ぶボタン（tries）か、「動かして見る」の話に付く「自分でさわる」（題は title にある） */
-const OWN = { period: 'period', proof: 'proof', rights: 'rights', terms: 'rights', nations: 'nations', real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
+const OWN = { zoom: 'zoom', period: 'period', proof: 'proof', rights: 'rights', terms: 'rights', nations: 'nations', real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
 const has = (pv, key) => pv.evaluate(([k, s]) => (OTAMESHI_INFO.tries || []).includes(k) || (OTAMESHI_INFO.shows || []).includes(s), [key, OWN[key] || '']);
 const button = (pv, label) => pv.locator('.otameshi-note .btn', { hasText: label }).or(pv.locator(`.otameshi-note .show-own[title="${label}"]`)).first();
 
@@ -143,6 +143,18 @@ async function main(browser, base, dev, name) {
     const w = await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); const m = Tsuzuri.Views.map.current(); return { name: m.name, towns: m.stamps.filter((s) => s.name).length, practice: Tsuzuri.App.project.practice === true, over: document.documentElement.scrollWidth - innerWidth }; });
     assert(w.name === '北海道' && w.towns >= 10 && w.practice && w.over <= 1 && asked.length === 2 && asked.every((u) => u.startsWith(PREFIX)), `「現実の世界から地図を作ってみる」で、町の名前からさがして地図を作れる（${w.name}・町${w.towns}・読んだデータ${asked.length}つは、お試し版の中のもの）`);
     pv.off('request', hear); await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('現実の世界の地図を作った');
+  }
+  if (await has(pv, 'zoom')) {
+    // 地図の拡大：日本の地図の練習帳を開いて広げると、くわしい地図になる。計算の部品（画面の裏で動く）も、データも、お試し版のフォルダの中からだけ読む
+    const asked = []; const hear = (r) => { if (/real|mapengine|areas/.test(r.url())) asked.push(new URL(r.url()).pathname); }; ctx.on('request', hear); const crew = []; const born = (w) => crew.push(new URL(w.url()).pathname); pv.on('worker', born);
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, '日本の地図を、拡大してみる').click();
+    await pv.waitForFunction(() => Tsuzuri.App.route === 'map' && Tsuzuri.Views.map.current() && /^練習帳：日本の地図を拡大/.test(Tsuzuri.App.project.title) && document.querySelector('.map-stage canvas'), null, { timeout: 90000 }); await pv.waitForTimeout(900);
+    const at = await pv.evaluate(() => { const V = Tsuzuri.Views.map; const m = V.current(); const s = m.stamps.find((q) => q.name === '東京'); const r = V.stampRect(s.id); return [r.cx, r.cy]; });
+    await pv.mouse.move(at[0], at[1]); await pv.evaluate(([x, y]) => { const c = document.querySelector('.map-canvas'); for (let i = 0; i < 20; i++) c.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaY: -90 })); }, at);
+    await pv.waitForFunction(() => { const z = Tsuzuri.Views.map.zoomed(); return z && z.sheet && !z.waiting; }, null, { timeout: 60000 });
+    const w = await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); const V = Tsuzuri.Views.map; return { towns: V.shown().stamps.filter((s) => s.gen === 'town').length, slow: V.zoomed().slow, practice: Tsuzuri.App.project.practice === true, over: document.documentElement.scrollWidth - innerWidth }; });
+    assert(w.towns > 5 && !w.slow && w.practice && w.over <= 1 && crew.length === 1 && crew[0].startsWith(PREFIX) && asked.length >= 3 && asked.every((u) => u.startsWith(PREFIX)), `「日本の地図を、拡大してみる」で、拡大した所の、くわしい地図が出る（町${w.towns}・計算は画面の裏で・読んだ部品とデータ${asked.length}つは、お試し版の中のもの）`);
+    ctx.off('request', hear); pv.off('worker', born); await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('地図を拡大した');
   }
   if (await has(pv, 'nations')) {
     // 国の範囲：国が8つある例の地図。国を選ぶと、範囲が光る。直した地図は残して、もう一度押すと、はじめの形の例が出る

@@ -48,7 +48,7 @@ const scripts = [...html.matchAll(/<script src="(js\/[^"]+)"><\/script>/g)].map(
 const styles = [...html.matchAll(/<link rel="stylesheet" href="(css\/[^"]+)">/g)].map((m) => m[1]);
 
 // 保存場所が分かれていなければ、どのファイルも動かさない（行の数を変えないよう、1行目の頭に続けて書く）
-const STOP = "if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } ";
+const STOP = "if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } ";
 
 const v = {};
 for (const f of Object.keys(list)) {

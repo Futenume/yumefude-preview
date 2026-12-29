@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — アプリ本体（起動・画面切り替え・保存・設定・書き出し）
  */
 (function (NS) {
@@ -358,8 +358,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   function renderChrome() {
     const nav = document.getElementById('sidebar');
     clear(nav);
+    // 印の絵は、ファビコンと同じもの（1ファイル版では隣に icons/ が無いので、ファイルの中に入っている絵を使う）
+    const fav = document.querySelector('link[rel="icon"]');
     nav.appendChild(h('div', { class: 'brand', title: '夢筆（ゆめふで）— 小説執筆スタジオ' },
-      h('img', { class: 'brand-mark', src: 'icons/icon-small.png', width: 38, height: 38, alt: '' }), h('span', { class: 'brand-name' }, '夢筆')));
+      h('img', { class: 'brand-mark', src: (fav && fav.getAttribute('href')) || 'icons/icon-small.png', width: 38, height: 38, alt: '' }), h('span', { class: 'brand-name' }, '夢筆')));
     ROUTES.forEach((r) => {
       nav.appendChild(h('a', {
         href: '#/' + r.id, class: 'nav-item', dataset: { route: r.id, needsProject: r.id === 'home' ? undefined : '1' },

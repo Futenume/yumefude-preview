@@ -144,6 +144,18 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   // ───── 国の範囲 ─────
   const REALM = 'ターン王国'; const NEXT = 'ボソド帝国';
   const nation = () => NS.Views.map.nation();
+  // ───── 地図の拡大 ─────
+  const sheet = () => { const V = NS.Views.map; const z = V.zoomed && V.zoomed(); return (z && !z.waiting && z.sheet) || null; };
+  /** 経度・緯度の所（画面の位置） */
+  const lonlat = ([lon, lat]) => { const V = NS.Views.map; const m = V.current && V.current(); if (!m || !m.real || !NS.RealZoom) return null; const p = [0, 0]; NS.RealZoom.ground(m).to(lon, lat, p); return V.toScreen(p[0] * 4, p[1] * 4); };
+  const ground = (at, pad) => (drawn() && lonlat(at) ? spot(() => { const [x, y] = lonlat(at) || [0, 0]; return { left: x - pad, top: y - pad, right: x + pad, bottom: y + pad, width: pad * 2, height: pad * 2 }; }, true) : null);
+  /** 指で広げる代わりに、そこを真ん中に、なめらかに広げる。goal … もとの地図の1が、画面で何画素になるまでか（画面の大きさで、はじめの大きさがちがうため） */
+  const widen = async (at, goal, a) => { const c = q('.map-canvas'); const V = NS.Views.map; const f = goal / ((V.toScreen(100, 0)[0] - V.toScreen(0, 0)[0]) / 100); const n = 16; for (let i = 0; i < n; i++) { const [x, y] = lonlat(at); c.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaY: -Math.log(f) / n / 0.0015 })); await a.rest(70); } };
+  /** いま見えている地図（拡大した所の、くわしい地図）の町 */
+  const near = (name) => { const m = NS.Views.map.shown && NS.Views.map.shown(); return (m && m.stamps.find((x) => x.name === name)) || null; };
+  const nearAt = (name) => { const s = near(name); const r = s && NS.Views.map.stampRect(s.id); if (!r) return null; const side = s.lp === 'left' ? [66, 14] : s.lp === 'right' || !s.lp ? [14, 66] : [36, 36]; return { left: r.cx - side[0], top: r.cy - 16, right: r.cx + side[1], bottom: r.cy + 16, width: side[0] + side[1], height: 32, cx: r.cx, cy: r.cy }; }; // 名前の出ている側もかこむ
+  const small = () => { const m = NS.Views.map.shown && NS.Views.map.shown(); return m ? m.stamps.filter((x) => x.gen === 'town').length : 0; };
+  const CITY = [139.72, 35.69]; const WARD = '新宿区'; const WARD2 = '霧の宿';
   const realm = (name) => { const a = NS.Views.map.current().areas.find((x) => x.name === name); return a && NS.Areas.keyOf(a); };
   /** その国の広さ（升の数） */
   const wide = (name) => { const m = NS.Views.map.current(); const E = NS.MapEngine; const t = NS.Areas.table(m, E.decodeHeights(m.height, m.gw * m.gh)); return NS.Areas.counts(t)[t.list.findIndex((g) => g.name === name)]; };
@@ -303,6 +315,19 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: '「作成」を押すと、海岸線・山・川・町の入った地図ができます。', at: () => footer('作成'), act: async (el, a) => { if (!(await a.press(el))) return false; a.clear(); if (!(await a.find(drawn, 40000))) return false; await a.rest(1800); closer(TOWN); return !!(await a.find(drawn)); }, then: drawn, more: 5800, wait: 1600, ok: () => !!drawn() && NS.Views.map.current().real.id === 'c:ITA' && NS.Views.map.current().stamps.length > 1000 },
         { say: 'できた地図は、いつもの地図と同じです。町や海の名前は、押すと変えられます。', at: () => (townAt(TOWN) ? spot(() => townAt(TOWN) || townAt(RENAMED)) : null), act: async (s, a) => { const r = townAt(TOWN); if (!(await a.trace(q('.map-canvas'), [[r.cx, r.cy], [r.cx, r.cy]]))) return false; a.clear(); const box = await a.find(nameBox, 4000); return !!box && a.type(box, RENAMED); }, more: 2400, then: nameBox, wait: 2200, ok: () => !!town(RENAMED) && !town(TOWN) },
         { say: '陸を足す・海にする・山や町を置くのも、同じ道具でできます。', at: () => tool('land'), act: 'tap', wait: 1600, ok: () => tool('land').getAttribute('aria-pressed') === 'true' },
+      ],
+    },
+    {
+      key: 'zoom', name: '地図の拡大', title: '地図：拡大すると、くわしい地図に', icon: 'search', own: 'zoom',
+      what: '現実の世界から作った地図は、拡大した所が、くわしい地図に替わります。日本では、市区町村も出ます。',
+      open: () => ex.zoom(), close: () => ex.seal('zoom'),
+      steps: [
+        { say: '現実の世界から作った、日本の地図です。小さな町は、入りきらないので出ていません。', at: () => ground(CITY, 46), slow: 40000, wait: 1200, ok: () => !!drawn() && !sheet() && !near('前橋') },
+        { say: '見たい所を、2本の指で広げます。少し待つと、くわしい地図に替わります。', at: () => ground(CITY, 46), act: async (s, a) => { await widen(CITY, 2.7, a); a.clear(); return !!(await a.find(() => (sheet() ? q('.map-canvas') : null), 40000)); }, then: () => (sheet() ? ground(CITY, 90) : null), more: 5200, wait: 3600, ok: () => !!sheet() && !!near('前橋') && small() > 10 },
+        { say: 'もっと広げると、東京の区も出ます。左上は、いまの大きさの目盛りです。', at: () => ground(CITY, 46), act: async (s, a) => { const n = sheet() && sheet().no; await widen(CITY, 19, a); a.clear(); return !!(await a.find(() => (sheet() && sheet().no !== n && near(WARD) ? q('.map-canvas') : null), 40000)); }, then: () => seen(q('.map-zoombar')), more: 5200, wait: 3600, ok: () => !!near(WARD) && ['渋谷区', '港区', '品川区', '世田谷区', '大田区'].some((w) => near(w)) }, // 画面の大きさで、出る区が少しちがう
+        { say: `拡大したまま、名前も直せます。「${WARD}」を、物語の町の名前にしてみます。`, at: () => (nearAt(WARD) ? spot(() => nearAt(WARD) || nearAt(WARD2)) : null), act: async (s, a) => { const r = nearAt(WARD); if (!(await a.trace(q('.map-canvas'), [[r.cx, r.cy], [r.cx, r.cy]]))) return false; a.clear(); const box = await a.find(nameBox, 4000); return !!box && a.type(box, WARD2); }, more: 2400, then: nameBox, wait: 2200, ok: () => !!near(WARD2) && !near(WARD) },
+        { say: '「全体」を押すと、もとの地図に戻ります。直したことは、残っています。', at: () => q('.map-topbar button', '全体'), act: 'tap', then: () => (sheet() ? null : drawn()), wait: 2400, ok: () => !sheet() && !!drawn() },
+        { say: '道路や建物は、もとのデータに無いので出ません。空想の地図は、今までどおりです。', at: () => ground(CITY, 60), wait: 1800, ok: () => !!drawn() },
       ],
     },
     {

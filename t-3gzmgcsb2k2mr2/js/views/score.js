@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — 作品の採点の画面（面白さ・奇抜さ・売れるか）
  * 開くとすぐ、端末の中で文章の形から採点する（NS.Scoring）。「AI でくわしく採点」で Claude に原稿を読んでもらうこともできる（NS.AI.scoreNovel）。
  * 「売れるか」が5.0点以上なら「売れる可能性あり」。採点の記録は作品に30件まで残す（project.scoreLog・project.scoreAi）。

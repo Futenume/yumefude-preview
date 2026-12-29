@@ -1,2 +1,2 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } // 夢筆 — この版（tools/build.mjs が作ります。手で書き換えないでください）
-(function (NS) { NS.VERSION = { id: '563bc39332a0', date: '2026-12-30' }; })(window.Tsuzuri = window.Tsuzuri || {});
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } // 夢筆 — この版（tools/build.mjs が作ります。手で書き換えないでください）
+(function (NS) { NS.VERSION = { id: '5d234b0a5d60', date: '2026-12-30' }; })(window.Tsuzuri = window.Tsuzuri || {});

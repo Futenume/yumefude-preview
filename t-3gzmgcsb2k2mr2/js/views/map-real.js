@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } // 夢筆 — 地図：「現実の世界から作る」の画面（「新しい地図」の中）
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } // 夢筆 — 地図：「現実の世界から作る」の画面（「新しい地図」の中）
 //  1. 場所を選ぶ（名前でさがす・よく使う場所・地域ごとの一覧）
 //  2. 形の見本を見て、入れるものを選び、作る
 // 形・高さ・地名のデータ（data/realmap.bin）と、地図にする部品（js/realmap.js）は、この画面を開いたときに、はじめて読み込む。

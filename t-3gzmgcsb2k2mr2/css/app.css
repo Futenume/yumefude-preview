@@ -1456,6 +1456,14 @@ ruby rt { font-size: 0.5em; }
   position: absolute; top: 12px; right: 12px; padding: 4px 10px; border-radius: 8px; background: var(--surface); box-shadow: var(--shadow);
   font-size: 12px; color: var(--ink-2); pointer-events: none;
 }
+/* 「現実の世界」の地図を拡大している間：左上に、画面での長さと、くわしい地図を作っている知らせ（js/views/map-zoom.js） */
+.map-zoombar {
+  position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100% - 24px);
+  font-size: 12px; line-height: 1.4; color: var(--ink-2); pointer-events: none;
+}
+.zoom-rule, .zoom-say { padding: 4px 10px; border-radius: 8px; background: color-mix(in srgb, var(--surface) 90%, transparent); box-shadow: var(--shadow); }
+.zoom-rule { display: grid; gap: 2px; justify-items: center; padding-bottom: 6px; font-variant-numeric: tabular-nums; }
+.zoom-line { display: block; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px; }
 .map-inspector { overflow-y: auto; background: var(--surface); border-left: 1px solid var(--line); padding: 0 0 24px; min-width: 0; }
 .sheet-handle { display: none; }
 .insp-section { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }

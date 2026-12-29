@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — フォルダへの自動バックアップ（パソコンの Chrome・Edge など、File System Access API が使えるブラウザ）
  * 選んだフォルダに、保存のたびに（数分おきにまとめて）作品のバックアップ（.tsuzuri.json）を書き出す。
  * 「作品名.tsuzuri.json」はいつも最新、「日ごと」フォルダには日付ごとの版を14日分残す。

@@ -192,7 +192,8 @@
     .concat(v >= 4 ? [(p.chapters || []).map((c) => [c.title, c.body]), p.synopsis || '', p.author || '', p.prizes || {}, (p.maps || []).map((m) => [mark(m.height || ''), (m.stamps || []).length, (m.lines || []).length])] : [])
     .concat(v >= 5 ? [(p.ideas || []).map((i) => [i.kind, i.body, i.word || '', i.reading || '', i.by || ''])] : [])
     .concat(v >= 6 ? [p.free ? [!!p.free.on, (p.free.cards || []).map((c) => [c.group, c.title, c.reading || '', c.rows, c.body]), p.free.ignore || [], p.free.kinds || {}, p.free.same || {}, p.free.hide || []] : []] : [])
-    .concat(v >= 7 ? [(p.maps || []).map((m) => [m.name || '', mark((m.stamps || []).map((s) => (s.name ? s.name + Math.round(s.x) + ',' + Math.round(s.y) : '')).join('/')), mark(JSON.stringify((m.areas || []).map((a) => [a.color, a.points.length, a.points[0]])))])] : []));
+    .concat(v >= 7 ? [(p.maps || []).map((m) => [m.name || '', mark((m.stamps || []).map((s) => (s.name ? s.name + Math.round(s.x) + ',' + Math.round(s.y) : '')).join('/')), mark(JSON.stringify((m.areas || []).map((a) => [a.color, a.points.length, a.points[0]])))])] : [])
+    .concat(v >= 8 ? [(p.maps || []).map((m) => (m.real ? mark(JSON.stringify([m.real.edit || {}, m.real.deep || {}, m.real.bare || []])) : ''))] : []));
   /**
    * 例を開く。例は、いつも「はじめの形」で出す。前に開いたときに書き直していたら、それは残したまま、新しい例をもう1冊作る
    * （前に変えたものが最初に出て、直っていないように見えることがないように）。
@@ -210,12 +211,12 @@
     if (changed) p = null;
     if (!p) {
       const n = (await Store.listProjects()).filter((m) => String(m.title || '').replace(/（\d+）$/, '') === title).length;
-      p = Store.newProject(title + (n ? `（${n + 1}）` : '')); p.practice = true; fill(p); await Store.saveProject(p);
+      p = Store.newProject(title + (n ? `（${n + 1}）` : '')); p.practice = true; await fill(p); await Store.saveProject(p);
     } else if (rec.sign !== sign || rec.shown) { // 例を新しくした・動かして見せる案内が動かした。どちらも、本人は書き直していないので、はじめの形に入れ替える
-      fill(p); await Store.saveProject(p); made = true;
+      await fill(p); await Store.saveProject(p); made = true;
     }
     await App.openProject(p.id, 'lore');
-    UI.lsSet(KEY, { id: p.id, sign, v: 7, body: contents(await Store.loadProject(p.id), 7) });
+    UI.lsSet(KEY, { id: p.id, sign, v: 8, body: contents(await Store.loadProject(p.id), 8) });
     await go();
     if (NS.Tips) NS.Tips.hide();
     if (!say) return;
@@ -227,7 +228,7 @@
     const KEY = 'tsuzuri.otameshiExample.' + key; const rec = UI.lsGet(KEY, null);
     if (!rec || !App.project || App.project.id !== rec.id) return;
     if (App.saveState !== 'saved') await App.saveNow();
-    UI.lsSet(KEY, Object.assign(rec, { shown: true, v: 7, body: contents(await Store.loadProject(rec.id), 7) }));
+    UI.lsSet(KEY, Object.assign(rec, { shown: true, v: 8, body: contents(await Store.loadProject(rec.id), 8) }));
   }
   const toTimeline = () => App.navigate('lore', { tab: 'timeline' });
   /** f() が何かを返すまで、描き直しのたびに待つ（1.5秒くらいまで） */
@@ -301,6 +302,11 @@
   const ISLAND = ['island', '練習帳：小さな島の地図', exampleIsland];
   /** 地図がまだない例（「現実の世界から作る」を試す） */
   const REAL = ['real', '練習帳：現実の世界の地図', (p) => { p.maps = []; }];
+  /** 日本の本物の地図（拡大して見る）。作るのに、データを読む時間と、計算の時間がかかる */
+  const ZOOM = ['zoom', '練習帳：日本の地図を拡大する', async (p, dry) => {
+    if (dry) { p.maps = ['日本']; return; }
+    await NS.MapReal.load(); const r = await NS.RealMap.makeSoftly('c:JPN', { seed: 5 }, { wait: () => new Promise((k) => setTimeout(k, 0)), say() {}, stop: () => false }); p.maps = [r.map || r];
+  }];
   /** 国が8つある、例の地図（国の範囲を見る・直す）。新しく作る地図と同じように、はじめから中まで塗る */
   function exampleNations(p, dry) {
     if (dry) { p.maps = ['エルデの大陸']; return; }
@@ -395,6 +401,7 @@
     proof: ['書いた日の証拠を、ほんとうに残してみる', 'shield', () => openExample(...PROOF, () => { App.navigate('write'); return NS.DateProofDialog.open(); })],
     rights: ['権利と、使うときの決まりを読む', 'book', () => NS.Rights.open()],
     real: ['現実の世界から地図を作ってみる', 'globe', () => openExample(...REAL, toEmptyMap, '地図がまだない練習帳です。「現実の世界から作る」を押して、好きな国や島を選んでみてください')],
+    zoom: ['日本の地図を、拡大してみる', 'search', slowly(() => openExample(...ZOOM, toLook, '日本の地図を、別の練習帳に作りました。2本の指で広げると（パソコンではホイール）、くわしい地図に替わります'))],
     nations: ['国の範囲を見て、直してみる', 'polygon', slowly(() => openExample(...NATIONS, toLook, '国が8つある地図を、別の練習帳に作りました。国の中を押すと、範囲が光ります。「広げる」「分ける」も試せます'))],
     erase: ['地図の「消す」を試す', 'eraser', slowly(() => openExample(...ISLAND, toMap, '島の地図を、別の練習帳に作りました。「消す」と「海・湖」でなぞって、ちがいを試せます'))],
     ask: ['質問してみる', 'ask', () => NS.AskView.open()],
@@ -423,6 +430,7 @@
     island: () => openExample(...ISLAND, toMap),
     real: () => openExample(...REAL, toEmptyMap),
     nations: () => openExample(...NATIONS, toLook),
+    zoom: () => openExample(...ZOOM, toLook),
     ask: () => openExample(...ROWS, () => { App.navigate('home'); return until(() => document.querySelector('.home-ask')); }), // 作品を開いておくと、答えの下に「〇〇を開く」が出る
     ai: () => { App.navigate('home'); App.openSettings('ai'); return until(() => document.querySelector('.modal .ai-bill')); },
   }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key) || INFO.shows.indexOf(a.key) - INFO.shows.indexOf(b.key)); // 今回の新しいものを先に。あとは --show に書いた順

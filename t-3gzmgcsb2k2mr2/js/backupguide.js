@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — バックアップの説明（どこに入るか・どこへも送らないこと・見つけ方・作り方・戻し方）
  * 本人の要望（2026-12-22）：「そのバックアップがどこに送られてるかも書いた方がいい」「書かないと分からない」
  * 書き出した直後の画面・設定の「データ」・作品の一覧のお知らせ・「使い方」のよくある質問で、同じ言葉を使えるように、文はここに集める

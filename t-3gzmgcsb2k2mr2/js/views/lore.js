@@ -1,4 +1,4 @@
-if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
+if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1; document.addEventListener('DOMContentLoaded', function () { document.body.textContent = 'お試し版を開けませんでした。本番の作品と保存場所を分けられなかったため、動かさないようにしています。'; }); } throw new Error('otameshi: 保存場所が分かれていません'); } /*
  * 夢筆 — 設定資料（人物・場所・用語・組織・世界観ルール・年表）
  */
 (function (NS) {
@@ -113,6 +113,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     };
   }
 
+  /** 地図 m に置いた物ぜんぶ（拡大したときだけ出る物も入れて） */
+  const stampsOf = (m) => (NS.MapZoom ? NS.MapZoom.stampsOf(m) : m.stamps || []);
   function entryName(p, id) {
     const e = p.entries.find((x) => x.id === id);
     return e ? e.name : '';
@@ -135,7 +137,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         const dir = ns + ew || '中央';
         // 範囲の中か近くにある、名前のある地点
         let best = null;
-        (m.stamps || []).forEach((st) => {
+        stampsOf(m).forEach((st) => {
           const nm = st.name || (st.entryId ? entryName(p, st.entryId) : '');
           if (!nm) return;
           const d = Math.hypot(st.x - cx, st.y - cy);
@@ -715,9 +717,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     (p.maps || []).forEach((m) => {
       // 生物は、地図に置いた絵も外す（残すと目印の形だけが残るため）
       if (e.type === 'creature' && Array.isArray(m.stamps)) {
-        const keep = [];
-        m.stamps.forEach((st, i) => { if (st && st.a === 'creature:' + e.id) rec.stamps.push({ map: m.id, i, st }); else keep.push(st); });
-        if (keep.length !== m.stamps.length) m.stamps = keep;
+        const pull = (host, deep) => { const keep = []; host.stamps.forEach((st, i) => { if (st && st.a === 'creature:' + e.id) rec.stamps.push(Object.assign({ map: m.id, i, st }, deep ? { deep: true } : null)); else keep.push(st); }); if (keep.length !== host.stamps.length) host.stamps = keep; };
+        pull(m); if (m.real && m.real.deep && Array.isArray(m.real.deep.stamps)) pull(m.real.deep, true); // 拡大したときだけ出る絵も
       }
       // すみかにした領域は、ふつうの領域に戻す（描いた形は残す）
       (m.areas || []).forEach((ar) => { if (ar && ar.creature === e.id) { rec.habs.push({ map: m.id, area: ar.id }); delete ar.creature; } });
@@ -740,13 +741,14 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       rel.targetId = e.id;
       x.relations.splice(Math.min(i, x.relations.length), 0, rel);
     });
-    rec.stamps.forEach(({ map, i, st }) => {
+    rec.stamps.forEach(({ map, i, st, deep }) => {
       const m = (p.maps || []).find((y) => y.id === map);
       if (!m) return;
-      m.stamps = Array.isArray(m.stamps) ? m.stamps : [];
-      if (m.stamps.includes(st) || (st.id && m.stamps.some((y) => y && y.id === st.id))) return;
+      const host = deep && m.real ? m.real.deep || (m.real.deep = {}) : m;
+      host.stamps = Array.isArray(host.stamps) ? host.stamps : [];
+      if (stampsOf(m).some((y) => y && (y === st || (st.id && y.id === st.id)))) return;
       st.a = 'creature:' + e.id;
-      m.stamps.splice(Math.min(i, m.stamps.length), 0, st);
+      host.stamps.splice(Math.min(i, host.stamps.length), 0, st);
     });
     rec.habs.forEach(({ map, area }) => {
       const m = (p.maps || []).find((y) => y.id === map);
@@ -1022,7 +1024,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     // 地図との連携（生物：置いた地図・すみかの範囲へ）
     if (e.type === 'creature') {
       const links = [];
-      p.maps.forEach((m) => (m.stamps || []).forEach((mk) => { if (mk.a === 'creature:' + e.id) links.push({ m, mk }); }));
+      p.maps.forEach((m) => stampsOf(m).forEach((mk) => { if (mk.a === 'creature:' + e.id) links.push({ m, mk }); }));
       const habs = habitatsOf(p, e);
       form.appendChild(h('h3', { class: 'form-section' }, '地図'));
       if (habs.length) {
@@ -1042,7 +1044,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         // 「すみか」の欄に、地図にある地名が書いてあれば、そのまわりをすみかにできる
         const where = String(e.fields.habitat || '');
         const cands = [];
-        if (where.trim()) p.maps.forEach((m) => (m.stamps || []).forEach((st) => {
+        if (where.trim()) p.maps.forEach((m) => stampsOf(m).forEach((st) => {
           const nm = st.name || (st.entryId ? entryName(p, st.entryId) : '');
           if (nm && nm.length >= 2 && where.includes(nm) && !cands.some((c) => c.m === m && c.nm === nm)) cands.push({ m, st, nm });
         }));
@@ -1073,7 +1075,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     // 地図との連携（場所）
     if (e.type === 'place') {
       const links = [];
-      p.maps.forEach((m) => (m.stamps || m.markers || []).forEach((mk) => { if (mk.entryId === e.id) links.push({ m, mk }); }));
+      p.maps.forEach((m) => (m.stamps ? stampsOf(m) : m.markers || []).forEach((mk) => { if (mk.entryId === e.id) links.push({ m, mk }); }));
       form.appendChild(h('h3', { class: 'form-section' }, '地図'));
       form.appendChild(links.length
         ? h('div', { class: 'row wrap' }, links.map(({ m, mk }) => btn(`${m.name}で表示`, { icon: 'map', small: true, onClick: () => {

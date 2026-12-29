@@ -205,6 +205,12 @@ async function keep(browser, base) {
   await page.evaluate(async () => { Tsuzuri.App.project.maps[0].name = '自分の国'; Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
   const mymaps = () => page.evaluate(async () => { const out = []; for (const x of await Tsuzuri.Store.listProjects()) { const p = await Tsuzuri.Store.loadProject(x.id); if ((p.maps || []).some((m) => m.name === '自分の国')) out.push(p.title); } return out; });
   assert(await run('real') && (await mymaps()).length === 1 && (await only('現実の世界の地図')).length === 2, '自分で直した地図は、そのまま残る（新しい例は、もう1冊に）');
+  // 地図の拡大：見るたびに、だれも直していない日本の地図から始まる。拡大した所で自分で直したものは残る
+  const wards = () => page.evaluate(() => { const m = Tsuzuri.App.project.maps[0]; return [m.name, Object.values(m.real.edit || {}).map((e) => (e && e.name) || '消した').join('・'), ((m.real.deep || {}).stamps || []).map((s) => s.name).join('・')].join('／'); });
+  const w1 = await run('zoom') && await wards(); const w2 = await run('zoom') && await wards();
+  assert(/霧の宿/.test(w1) && w1 === w2 && (await only('日本の地図を拡大')).length === 1, `地図の拡大の話も、くり返し見られる（はじめの地図から始まる・練習帳は増えない）：${w1}`);
+  await page.evaluate(async () => { const m = Tsuzuri.App.project.maps[0]; m.real.edit = Object.assign({}, m.real.edit, { 'jJ13,J14': 0 }); Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
+  assert(await run('zoom') && (await only('日本の地図を拡大')).length === 2, '拡大した所で自分で直した地図は、そのまま残る（新しい例は、もう1冊に）');
   // アイデアのメモを使う話（技の名前）
   const ideas = () => page.evaluate(() => (Tsuzuri.App.project.ideas || []).map((i) => i.word || i.body));
   assert(await run('skill') && (await ideas()).join() === '紅蓮斬,流星斬' && await run('skill') && (await ideas()).join() === '紅蓮斬,流星斬' && (await only('技の名前')).length === 1, '技の名前の話は、もう一度見ても、はじめの形から始まる（技が重ならない）');
