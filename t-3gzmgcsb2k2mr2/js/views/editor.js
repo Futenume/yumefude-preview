@@ -223,6 +223,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     window.addEventListener('tsuzuri:keyboard', S.onKbd);
     S.textarea.addEventListener('focus', S.onKbd);
     S.textarea.addEventListener('blur', S.onKbd);
+    S.textarea.addEventListener('blur', wrote);
 
     renderChapterList();
     renderStatus();
@@ -818,6 +819,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     // 本文の変わらない input は何もしない（複数行を一度に入れると、ブラウザが行の数だけ input を続けて出すことがある）
     if (text === S.lastText) return;
     if (S.speak) stopSpeak();
+    if (ev) S.typed = true;
     const diff = T.diffRange(S.lastText, text);
     // 一度にたくさん消えたとき（すべて選んで消した・上から打ち替えた など）は、消す前の本文を版の履歴に残す
     // （打つ・貼る・消すなど、本文の欄の操作のときだけ。アプリが書き換えるとき（版に戻す・まとめて直す）は、その前に版を残している）
@@ -846,10 +848,18 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     S.analysisTimer = setTimeout(() => runAnalysisInSteps(), 450);
   }
 
+  /** いま書いている所（打ってから、まだ本文の欄にいるとき）。書いている途中の行に「句点がない」と言わないために使う */
+  function writingAt() { return S.typed && document.activeElement === S.textarea ? S.textarea.selectionStart : null; }
+  /** 書き終わるのを待っていた行から離れたら、確かめ直す */
+  function wrote() {
+    if (!S || !S.waitLine) return; const at = writingAt();
+    if (at == null || at < S.waitLine[0] || at > S.waitLine[1]) { S.waitLine = null; scheduleAnalysis(); }
+  }
   /** 本文 text の添削（校正） */
   function proofOf(text) {
     const p = P();
     const st = App().settings;
+    S.waitLine = null;
     try {
       return NS.Proofread.proofread(text, {
         rules: st.rules, maxSentenceLength: st.maxSentenceLength, maxCommas: st.maxCommas, endingRepeat: st.endingRepeat,
@@ -857,6 +867,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         readings: NS.Readings ? NS.Readings.index(NS.Readings.collect(p)) : null,
         names: p.entries.reduce((a, e) => a.concat([e.name], e.aliases || []), []),
         found: NS.Notes.names(p), // 創作ノートが本文から見つけた名前（オンのときだけ。前に読んだときのもの）
+        title: S.ch.title, writing: writingAt(), onWait: (from, to) => { S.waitLine = [from, to]; },
       });
     } catch (e) { console.error(e); return []; }
   }
@@ -1149,7 +1160,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   function onCaret() {
-    updateSelHint();
+    updateSelHint(); wrote();
     const pos = S.textarea.selectionStart;
     let found = -1;
     let best = 0;

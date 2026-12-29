@@ -631,9 +631,11 @@ https://github.com/nvkelso/natural-earth-vector
 You may use the maps in any manner, including modifying the content and design, electronic dissemination,
 and offset printing. ... No permission is needed to use Natural Earth."
 
-Terrain Tiles（陸の高さと、日本の小さな島の海岸線）
+Terrain Tiles（陸の高さと、小さな島の海岸線）
 https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 使ったタイルの出どころ：
 * Mapzen
+* Canada terrain data contains information licensed under the Open Government Licence – Canada
+* Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers
 * Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration
-* Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey
+* United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey

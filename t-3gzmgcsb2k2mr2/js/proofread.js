@@ -33,6 +33,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       desc: '「」の中でさらに「」を使っている所を検出し、内側を『』にするよう提案します（会話の中の引用など）。' },
     { id: 'bracket-period', name: '閉じ括弧前の句点', category: '記号', severity: 'warning', default: true, fix: true,
       desc: '「〜。」のように閉じ括弧の直前にある句点を検出します（小説では省くのが一般的）。' },
+    { id: 'period', name: '句点の付け忘れ', category: '記号', severity: 'warning', default: true, fix: true,
+      desc: 'かぎかっこの外の文が、「。」を付けないまま行の終わりに来ている所を見つけます。「！」「？」「……」「――」で終わる行、見出し、場面の区切り、歌や詩、いま書いている行は見ません。' },
     { id: 'ellipsis', name: '三点リーダーの作法', category: '記号', severity: 'warning', default: true, fix: true,
       desc: '「…」の単独使用や「・・・」「...」を「……」に揃えます。' },
     { id: 'dash', name: 'ダッシュの作法', category: '記号', severity: 'warning', default: true, fix: true,
@@ -460,6 +462,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       });
     }
 
+    if (enabled('period')) checkPeriod(a, text || '', add, opts);
     if (enabled('indent')) checkIndent(a, add);
 
     if (enabled('style-mix')) checkStyleMix(a, add);
@@ -605,6 +608,113 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       stack.forEach((s) => {
         add('brackets', s.i, s.i + 1, `「${s.c}」が段落内で閉じられていません`, null);
       });
+    });
+  }
+
+  // ---- 句点の付け忘れ ----
+  // 「マルは文の終止にうつ」（文部省『くぎり符号の使ひ方〔句読法〕（案）』）。かぎかっこの外の文が、句点も、ほかの終わりの記号も無いまま、
+  // 行の終わりに来ている所を見つける。見出し・場面の区切り・箇条書き・ひと言の説明（翌朝、王都の外れ …）・歌や詩・次の行へ続く行には、
+  // 句点が無くてよいので、「文が終わっている」と分かる行だけを指摘して、分からない行は、だまっておく
+  /** この字で終わる行は、句点が無くてもよい（！ ？ …… ――、閉じかっこ、読点、記号） */
+  const RE_END_MARK = /[。．.！？!?‼⁇⁈⁉…‥・―─—–\-〜～~、，,：:；;」』）)】〉》〕］\]｝}”’"'〟♪♫♬♡♥☆★◇◆□■○●◎△▲▽▼※＊*＃#＝=＿_／\/＼|｜→←↑↓]$|ー{2,}$|[wWｗＷ]$|\p{Extended_Pictographic}\uFE0F?$/u;
+  const NUM = '[0-9０-９一二三四五六七八九十百千〇零]+';
+  /** 見出し・箇条書き・記録の行（中身が文の形でも、句点を付けない） */
+  const RE_HEADLINE = new RegExp('^(?:第' + NUM + '(?:[話章節部幕回編篇巻場夜](?=$|[\\s　、：:「（])|(?=$|[\\s　：:「（])|の[一-龥]{1,3}$)|' + NUM + '(?:[話章節部幕回編篇巻場](?=$|[\\s　：:「])|[\\s　)）．.:：]|、(?!' + NUM + ')|$)|[（(]' + NUM + '[)）]|[①-⓿❶-➓Ⅰ-ⅿ]|(?:その|其の)' + NUM
+    + '|(?:プロローグ|エピローグ|序章|終章|序幕|終幕|幕間|間章|断章|閑話|番外編|外伝|あとがき|まえがき|前書き|後書き|登場人物|目次|追記|追伸|注)(?=$|[\\s　:：0-9０-９])'
+    + '|[＃#◆◇■□●○◎★☆※＊*▼▽▲△♦♢♣♠♥♡〇・▶▷►→＞>＝=〜～~+＋]|[-－](?![-－])|(?:chapter|act|side|scene|part|episode|ep|no|vol)[\\s　.:：0-9]|[^\\s　、。「」『』（）]{1,12}[：:＝=]'
+    + '|[^、。]{0,14}[へに](?:つづく|続く)$|(?:つづく|続く|おわり|終わり|おしまい|完|終|了|未完)$)', 'i');
+  /** 詩・歌・ほかの行へ続く行（助詞や「〜て」で終わる） */
+  const RE_UNFINISHED = /(?:[はがをにへとでやのもなばずつ]|から|まで|より|ので|て|ながら|たら|なら|など|なんて|または|そして|しかし|だから|でも)$/;
+  /** 言い切りの形（た・だ・る・です・ない …）。漢字の並びは、その漢字で始まる動詞・形容詞 */
+  const RE_DONE = new RegExp('(?:[ただるすぬぶむぐ]|せん|でしょう|ましょう|だろう|だろ|まい|べし|ごとし|けり'
+    + '|[言云思想笑嗤問会合遭逢違戦闘払祓吸買追負失従願歌唄謳迷扱伺窺嫌奪誘救酔雇漂伴拾縫這舞味祝呪誓争補抗競償装庇弔慕請乞構叶敵通添沿揃匂狂襲習繕行]う'
+    + '|(?:向か|しま|もら|ちが|ねが|わら|うた|まよ|おも|ただよ|さそ|つか|使|とい|おそ|なら|うしな|かよ|そろ|にお|くる|賑わ|にぎわ|ふる|振る|とま|戸惑|まと|手伝|てつだ|つた|あ|かろ|たろ|ひろ|すく|うば|くら|食ら|くいちが|むか|した|ゆ|い|そ|ま|さまよ|彷徨|ならわ|やしな|養|見計ら|ためら|はら|ほほえみあ|よう)う'
+    + '|(?:[一-龥][かこごそとのぼもろ]|[いかたこなゆの]こ|かえろ|もどろ|やろ|なろ|あろ|とろ|しよ|みよ|[一-龥ぁ-ん][べせめけげえてれねじちみいび]よ|[見来寝着出居]よ)う'
+    + '|[行往逝聞聴訊書描泣鳴啼歩動続届開引置着付就点吐咲働響輝煌驚頷肯呟囁叩抱磨裂割除覗退招傾築効利解説溶炊焚突衝敷履掃弾轢拭吹噴剥向焼妬沸湧嘆欺導背赴貫巻蒔撒空漉透梳乾渇砕懐頂戴曳轟蠢浮]く'
+    + '|(?:(?:^|[てでとにくきへをはがも、\\s　])い|てゆ|でゆ|てお|でお|気づ|きづ|近づ|ちかづ|つまづ|つまず|うなず|うなづ|つぶや|ささや|たた|うご|ある|つづ|とど|ひら|かがや|ひび|はたら|おどろ|もが|なげ|えが|みちび|まね|かたむ|のぞ|しりぞ|くだ|ふりむ|そむ|あざむ|つらぬ|ざわめ|きらめ|よろめ|ひしめ|うめ|ときめ|はため|うごめ|とりつ|いだ|みが|つ|ひ|ふ|む)く'
+    + '|[立経建発絶断裁待持打撃討放保育勝穿撃]つ|(?:[たうもあなわ]|わか|はな|けな)つ'
+    + '|[早速長高低深浅近遠強弱重軽暗赤青蒼碧紅白黒寒暑熱悪良善怖痛辛甘苦臭眠若古広狭太細厚薄硬固堅丸円鋭鈍遅醜酷凄濃淡尊貴賢渋憎脆緩儚旨巧幼荒粗眩潔狡易難偉酸緩無欲熱]い'
+    + '|(?:明る|明かる|悪る|冷た|温か|暖か|柔らか|軟らか|大き|小さ|少な|危な|汚|黄色|茶色|四角|細か|短|多|重た|平た|な|し|た|ぽ|やす|にく|づら|よ|い|ひど|すご|うま|まず|ずる|うるさ|こわ|つら|ちいさ|おおき|あかる|かわい|可愛|くださ|下さ|なさ|くさ|だる|ゆる|かゆ|ふか|たか|とお|なが|あつ|さむ|おも|かる|つよ|よわ|わる|はや|おそ|えら|もろ|はかな|ぬる|しつこ|みにく|こころよ|快|心地よ|心細|こ|でか|やば|きつ|しんど|ださ|うざ|きも|しぶ|ごつ|けだる|めでた|ありがた|ねむ|くど|あら|ほそ|ふと|まる|せま|ひろ|うす)い'
+    + '|(?:知ら|いら|たまら|あか|わから|分から|なら|いか|じゃ|や|へ|ねえ|でき|すま|くだら|つまら|かまわ|構わ|もら|おら|いるも)ん'
+    + '|(?:[にとをく、]しろ|見ろ|みろ|逃げろ|にげろ|やめろ|止めろ|起きろ|食べろ|覚えろ|考えろ|信じろ|消えろ|生きろ|思い出せ|走れ|急げ|待て|止まれ|黙れ|戦え|守れ)'
+    + '|のよう|[いきしちりびみぎけせてべめれなさ]そう|みたい)$');
+  /** 言い切りの形に見えるけれど、文の終わりではない言葉（あなた・まだ・すぐ・いったい …） */
+  const RE_NOT_DONE = /(?:[あかこひは]なた|彼方|貴方|いまだ|未だ|(?:^|[^まろ])まだ|また|ただ|かた|うた|あした|あいだ|なみだ|はだ|(?:^|[^まか])えだ|からす|すぐ|[直っ]ぐ|ぜんぶ|じょうぶ|しょうぶ|いったい|ぜったい|だいたい|たいてい|くらい|ぐらい|せい|ごちそう|たいそう|いっそう|いっしょう|いよいよ|(?:^|[、\s　のは])(?:ひる|よる|はる|まる|さる|つる|いぬ|きぬ)|(?:^|[、\s　])(?:よう|そう|いう|ある|うむ|ひく|むく|ふく|つく))$/;
+  /** 言い切りの後ろに付く言葉。前が言い切りなら、文が終わっている（〜だよ、〜のか、〜だね）。後ろ半分は、文が続くこともある（〜だけど、〜のに） */
+  const RE_TAIL = /(?:かしら|もんか|ものか|かな|っけ|とも|もの|もん|よね|よな|ねえ|ねぇ|なあ|なぁ|[よねなかさわぞぜのや])$/;
+  const RE_TAIL_OPEN = /(?:けれども|けれど|けども|けど|くせに|のに|ので|から|が|し)$/;
+  /** 言い切りの後ろに付いて、文を結ぶ名詞（〜するはず、〜するばかり） */
+  const RE_TAIL_NOUN = /(?:はず|筈|つもり|わけ|訳|だけ|ばかり|のみ|ところ|こと|くらい|ぐらい)$/;
+  const RE_OUGHT = /(?:なければ|なきゃ|ねば|なくては|なくちゃ|なければならず)$/;
+  /** 「〜は」「〜には、」のように、話の中心を示す言葉のある文（体言止めでも、文と分かる：机の上には、冷めた紅茶） */
+  const RE_TOPIC = /(?:には|では|とは|のは|からは|までは|へは|は、|[一-龥々ァ-ヶーらのれちたさんまで]は(?=[一-龥ァ-ヶ「『]))./;
+  /** 次の行が、この行を引用している（〜と書かれていた） */
+  const RE_QUOTING = /^[\s　]*(?:と(?:[言書叫呟囁思考聞答告返続刻記表示映出読頼命問尋願祈]|い[うっ]|だけ|つぶや|ささや|さけ|あ[っる]|の[^ち])|って|なんて|などと)/;
+
+  /** 行の終わりの文 s は、終わっているか（2：終わっている　1：終わっているが、次の行へ続くこともある　0：分からない） */
+  function doneness(s, depth) {
+    if (!s || (depth || 0) > 3) return 0;
+    if (RE_DONE.test(s) && !RE_NOT_DONE.test(s)) return 2;
+    if (RE_OUGHT.test(s)) return 1;
+    const next = (depth || 0) + 1; let t = s.replace(RE_TAIL, '');
+    if (t !== s && doneness(t, next) === 2 && !RE_NOT_DONE.test(s)) return 2;
+    t = s.replace(RE_TAIL_OPEN, ''); if (t !== s && doneness(t, next) === 2) return 1;
+    t = s.replace(RE_TAIL_NOUN, ''); if (t !== s && s.length >= 8 && doneness(t, next)) return 2;
+    return 0;
+  }
+
+  /**
+   * 句点の付け忘れ。opts.writing は、いま書いている所（その行は、書き終わるまで待つ。待った行は opts.onWait(はじめ, おわり) で知らせる）。
+   * opts.title は、話の題（同じ言葉の行は、見出しと見なす）
+   */
+  function checkPeriod(a, text, add, opts) {
+    const m = a.masked; const ps = a.paragraphs; const plain = (from, to) => m.slice(from, to).split(FILLER).join('');
+    const rows = ps.map((p) => plain(p.start, p.end).trim());
+    const next = (i, step) => { let k = i + step; while (k >= 0 && k < rows.length && !rows[k]) k += step; return k >= 0 && k < rows.length ? k : -1; };
+    const open = (r) => r && !RE_END_MARK.test(r) && !/^[「『（(]/.test(r); const bare = (r) => open(r) && r.length <= 18 && !/[。！？「」]/.test(r) && !RE_HEADLINE.test(r);
+    const last = new Map(); a.sentences.forEach((s, k) => last.set(s.para, k));
+    // 文の途中で行を変える書き方か（「僕は」「君に」のような行が、いくつもある）
+    let broken = 0; rows.forEach((r, i) => { if (open(r) && /(?:[はがをにへの]|[^っん]て)$/.test(r) && rows[i + 1] && !/^[「『（(]/.test(rows[i + 1])) broken++; });
+    // 何行にもわたる会話の中か
+    const inside = new Uint8Array(rows.length); let from = -1; let sign = '';
+    rows.forEach((r, i) => {
+      if (from >= 0 && r.includes(sign === '「' ? '」' : '』')) { if (!r.slice(0, r.indexOf(sign === '「' ? '」' : '』')).includes(sign)) for (let k = from; k < i; k++) inside[k] = 1; from = -1; }
+      const x = /([「『])[^」』]*$/.exec(r); if (x) { from = i; sign = x[1]; } else if (from >= 0 && i - from > 40) from = -1;
+    });
+    // 続いた短い行に、句点が1つも無いところ（歌や詩）
+    const poem = new Uint8Array(rows.length);
+    for (let i = 0; i < rows.length; i++) {
+      let k = i; let n = 0; let told = 0; const at = [];
+      while (k < rows.length && (!rows[k] ? k > i && k + 1 < rows.length && rows[k + 1] : bare(rows[k]) || (rows[k].length <= 18 && /[、♪〜～]$/.test(rows[k])))) { if (rows[k]) { n++; at.push(k); if (/(?:た|だ|です|ます|せん|ない)$/.test(rows[k])) told++; } k++; }
+      if (n >= 3 && told * 2 < n) at.forEach((x) => { poem[x] = 1; }); if (k > i) i = k;
+    }
+    const first = rows.findIndex((r) => r); const gaps = rows.filter((r, i) => i > 0 && i < rows.length - 1 && !r).length;
+    ps.forEach((p, i) => {
+      const r = rows[i]; if (!r || RE_END_MARK.test(r) || !/[ぁ-ん]/.test(r) || inside[i] || poem[i]) return;
+      if (RE_HEADLINE.test(r) || r === String(opts.title || '').trim()) return;
+      const si = last.get(i); if (si == null) return; const s = a.sentences[si]; let end = p.end; while (end > p.start && /[\s　]/.test(m[end - 1])) end--;
+      const line = plain(s.start, end).replace(/^[\s　―─—…]+/, ''); if (/[「『（(【〈《][^」』）)】〉》]*$/.test(line)) return; // かっこが閉じていない（ほかの決まりが見る）
+      const j = next(i, 1); const after = j < 0 ? '' : rows[j]; const near = j === i + 1; const quote = /^[「『]/.test(after); const aside = /^[（(【〈《]/.test(after);
+      if (after && RE_QUOTING.test(after)) return;
+      if (quote) { const q = next(j, 1); if (q >= 0 && /^(?:の|という|といった|って|なる|とかいう)/.test(rows[q]) && /[」』]$/.test(after)) return; }
+      let d = doneness(line);
+      if (!d && line.length >= (/は、/.test(line) ? 6 : 7) && !RE_UNFINISHED.test(line) && RE_TOPIC.test(line)) d = quote ? 0 : 2;
+      const indented = j >= 0 && /^[　 ]/.test(ps[j].text);
+      // 同じ段落に、句点で終わった文がある：見出しや説明の行ではないので、文の終わりの形でなくても（水晶が光った。青、赤、緑）、付け忘れと分かる
+      if (!d && (quote ? line.length >= 14 && !RE_UNFINISHED.test(line) && !RE_NOT_DONE.test(line) : indented || !near || !RE_UNFINISHED.test(line))) for (let k = si - 1; k >= 0 && a.sentences[k].para === i && !d; k--) { const t = a.sentences[k]; if (m[t.end - 1] === '。' && doneness(plain(t.start, t.end - 1)) === 2) d = 2; }
+      if (!d) return;
+      if (near && !quote && !aside && !indented && (d === 1 || broken >= 2)) return; // 次の行へ続いている
+      if (d === 1 && quote) return;
+      if (i === first && j > i + 1 && r.length <= 20 && !/、/.test(r) && gaps * 2 < rows.length - 1) return; // 本文の頭に書いた題
+      if (opts.writing != null && opts.writing >= p.start && opts.writing <= p.end) { if (opts.onWait) opts.onWait(p.start, p.end); return; } // いま書いている行
+      // 印は、文のおわりの、ひとまとまりに付ける
+      let x = end; const ruby = m[x - 1] === FILLER; while (x > s.start && m[x - 1] === FILLER) x--;
+      const same = (c, e) => (/[一-龥々]/.test(c) && /[一-龥々]/.test(e)) || (/[ァ-ヶー]/.test(c) && /[ァ-ヶー]/.test(e));
+      const head = () => x < end && /[一-龥々ァ-ヶー]/.test(m[x]) && !same(m[x - 1], m[x]); // 「魔王だった」のように、言葉の頭から
+      const stop = (n) => n >= 14 || (n >= 4 && head() && (n >= 8 || /[はがをにのへともでや]/.test(m[x - 1])));
+      for (let n = 0; x > s.start && m[x - 1] !== FILLER && !/[、\s　」』]/.test(m[x - 1]) && !stop(n); n++) x--;
+      if (ruby && m[x - 1] === FILLER) x--;
+      add('period', x, end, '文の終わりに「。」がありません', text.slice(x, end) + '。', { tail: '。', ctx: line.slice(-40) }); // 「無視」は、この文だけ
     });
   }
 
@@ -930,7 +1040,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   }
 
   function issueKey(it) {
-    return it.ruleId + '|' + it.text;
+    return it.ruleId + '|' + (it.ctx || it.text);
   }
 
   function finalize(issues, ignore, masked) {
@@ -943,7 +1053,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       seen.add(k);
       it.key = issueKey(it);
       if (ignore && ignore.has && ignore.has(it.key)) return;
-      if (it.ruleId !== 'ruby' && masked && masked.slice(it.start, it.end).indexOf(FILLER) >= 0 && it.suggestion != null) {
+      if (it.ruleId !== 'ruby' && it.ruleId !== 'period' && masked && masked.slice(it.start, it.end).indexOf(FILLER) >= 0 && it.suggestion != null) {
         it.suggestion = null;
         it.fixable = false;
       }
@@ -952,16 +1062,17 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return out;
   }
 
-  /** 修正を一括適用する（後ろから順に） */
+  /** 修正を一括適用する（後ろから順に）。おわりに字を足すだけの直し（tail。「。」など）は、足す所だけで見るので、同じ言葉のほかの直しとぶつからない */
   function applyFixes(text, issues) {
-    const list = issues.filter((it) => it.suggestion != null).sort((x, y) => y.start - x.start);
+    const from = (it) => (it.tail ? it.end : it.start);
+    const list = issues.filter((it) => it.suggestion != null).sort((x, y) => from(y) - from(x) || (x.tail ? 1 : 0) - (y.tail ? 1 : 0));
     let out = text;
     let lastStart = Infinity;
     list.forEach((it) => {
       if (it.end > lastStart) return; // 重なる修正は飛ばす
       if (out.slice(it.start, it.end) !== it.text) return;
-      out = out.slice(0, it.start) + it.suggestion + out.slice(it.end);
-      lastStart = it.start;
+      out = out.slice(0, from(it)) + (it.tail || it.suggestion) + out.slice(it.end);
+      lastStart = from(it);
     });
     return out;
   }

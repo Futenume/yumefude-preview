@@ -9,7 +9,7 @@ let ok = 0; let ng = 0;
 const assert = (c, m) => { if (c) { ok++; console.log('  ✓ ' + m); } else { ng++; console.log('  ✗ ' + m); } };
 const SORRY = /練習帳だけ/;
 /** 新しいところへ行けるボタン：上に並ぶボタン（tries）か、「動かして見る」の話に付く「自分でさわる」（題は title にある） */
-const OWN = { proof: 'proof', rights: 'rights', nations: 'nations', real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
+const OWN = { period: 'period', proof: 'proof', rights: 'rights', nations: 'nations', real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
 const has = (pv, key) => pv.evaluate(([k, s]) => (OTAMESHI_INFO.tries || []).includes(k) || (OTAMESHI_INFO.shows || []).includes(s), [key, OWN[key] || '']);
 const button = (pv, label) => pv.locator('.otameshi-note .btn', { hasText: label }).or(pv.locator(`.otameshi-note .show-own[title="${label}"]`)).first();
 
@@ -161,6 +161,16 @@ async function main(browser, base, dev, name) {
     const c = await open(); const left = await pv.evaluate(async (id) => { const p = await Tsuzuri.Store.loadProject(id); return new Set(p.maps[0].areas.map((r) => r.group || r.id)).size; }, a.id);
     assert(c.id !== a.id && c.n === 8 && c.list === a.list + 1 && left === 7, '直したあとに押しても、はじめの形の地図が出る。直したほうは残る');
     await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('国の範囲の例を見て、直した');
+  }
+  if (await has(pv, 'period')) {
+    // 句点の付け忘れ：例の練習帳にだけ波線が付き、押すと直せる。もう一度開くと、はじめの形で出る（直したほうは残る）
+    const open = async () => { await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, '句点の付け忘れを直してみる').click(); await pv.waitForSelector('.editor-backdrop .mk'); await pv.waitForTimeout(300); return pv.evaluate(async () => ({ id: Tsuzuri.App.project.id, title: Tsuzuri.App.project.title, marks: [...document.querySelectorAll('.editor-backdrop .mk')].map((e) => e.textContent).join(), list: (await Tsuzuri.Store.listProjects()).length })); };
+    const a = await open(); assert(/^練習帳：句点の付け忘れ/.test(a.title) && a.marks === '見上げた,何かが光った', `「句点の付け忘れを直してみる」で、例の練習帳が開き、「。」のない2つの行に波線が付く（${a.marks}）`);
+    await pv.evaluate(() => { const t = document.querySelector('.editor-input'); const i = t.value.indexOf('見上げた'); t.setSelectionRange(i + 1, i + 1); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    await pv.locator('.issue-bar button', { hasText: '。」にする' }).click(); await pv.waitForFunction(() => document.querySelectorAll('.editor-backdrop .mk').length === 1); await pv.evaluate(() => Tsuzuri.App.saveNow());
+    const body = await pv.evaluate(async (id) => (await Tsuzuri.Store.loadProject(id)).chapters[0].body, a.id); const b = await open();
+    assert(/空を見上げた。\n「日が……消えた？」/.test(body) && b.id !== a.id && b.marks === a.marks && b.list === a.list + 1, '波線から「。」を足せて、保存される。もう一度開くと、はじめの形で出て、直したほうは残る');
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('句点の付け忘れの例を直した');
   }
   if (await has(pv, 'proof')) {
     // 書いた日の証拠：案内は、見本を出すだけで、外へ何も送らない（見本は消える）。自分で始めたときは、記号だけを送り、記録はお試し版の中だけに残る

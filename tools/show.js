@@ -190,6 +190,7 @@
 
   // ───── 指の印 ─────
   async function moveTo(x, y, size, t) {
+    if (!S || S.token !== t) return false; // 話の途中で終わったあとに、押そうとしたとき
     const { hand } = S.el;
     const from = S.at || [innerWidth / 2, innerHeight * 0.6]; S.at = [x, y];
     const d = Math.hypot(x - from[0], y - from[1]);
@@ -213,6 +214,7 @@
   }
   /** 欄に、1字ずつ書いて見せる */
   async function type(el, text, t) {
+    if (!S || S.token !== t) return false;
     const set = Object.getOwnPropertyDescriptor(el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set;
     let s = ''; for (const c of Array.from(text)) { s += c; set.call(el, s); el.dispatchEvent(new Event('input', { bubbles: true })); if (!(await rest(110, t))) return false; }
     el.dispatchEvent(new Event('change', { bubbles: true }));

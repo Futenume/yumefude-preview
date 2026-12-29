@@ -178,6 +178,10 @@
   ];
   function exampleNotes(p) { p.chapters = STORY.map(([title, body]) => ({ id: UI.uid('c'), title, body })); p.entries = []; p.ideas = []; delete p.free; }
 
+  /** 「。」を付け忘れた行が2つある、例の文（かぎかっこの中と、「――」で終わる行には、付けなくてよい） */
+  const FORGOT = '　空が、昼なのに黒くなった。\n　リオは足を止めて、空を見上げた\n「日が……消えた？」\n　だれかが、小さくつぶやいた。\n　森の奥で、何かが光った\n　そして――';
+  function examplePeriod(p) { p.chapters = [{ id: UI.uid('c'), title: '第一話　黒い空', body: FORGOT }]; }
+
   // ───── 例の入った練習帳（ふだんの練習帳には、手を付けない）─────
   /** 長い文字の並び（地図の高さ）を、短い印にする（同じ中身なら同じ印。そのまま覚えると、保存の場所を使いすぎる） */
   const mark = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return s.length + ':' + (h >>> 0).toString(36); };
@@ -286,6 +290,9 @@
   };
   const SKILL = ['skill', '練習帳：技の名前', exampleSkills];
   const NOTE = ['notes', '練習帳：設定を書かずに始めた小説', exampleNotes];
+  const PERIOD = ['period', '練習帳：句点の付け忘れ', examplePeriod];
+  /** 執筆の画面を開いて、波線が付くのを待つ */
+  const toMarks = () => { App.navigate('write'); return until(() => document.querySelector('.editor-backdrop .mk')); };
   /** 一覧から抜いておく、例の作品（水曜の点検が見つけて、一覧に戻す） */
   function exampleLost(p) { p.chapters = [{ id: UI.uid('c'), title: '第一話　夜明けの郵便局', body: '　夜明け前の郵便局に、あかりがひとつ灯っていた。\n　配達員のトワは、宛名のない手紙を、もう一度すかして見た。\n「これは、どこへ届ければいいんだろう」' }]; }
   const LOST = ['lost', '練習帳：夜明けの郵便局', exampleLost];
@@ -384,6 +391,7 @@
     skill: ['技の名前をためてみる', 'sword', () => openExample(...SKILL, toIdeas, '例の技を1つ入れた練習帳です。種類で「技名」を選んで、書いてみてください')],
     prize: ['新人賞の一覧を開く', 'trophy', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PrizeDialog.open(); })],
     sites: ['投稿サイト用の書き出しを開く', 'upload', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open(); })],
+    period: ['句点の付け忘れを直してみる', 'pen', () => openExample(...PERIOD, toMarks, '「。」を忘れた行が2つあります。波線を押すと、その場で直せます。下に、自分でも書いてみてください')],
     proof: ['書いた日の証拠を、ほんとうに残してみる', 'shield', () => openExample(...PROOF, () => { App.navigate('write'); return NS.DateProofDialog.open(); })],
     rights: ['権利と、使うときの決まりを読む', 'book', () => NS.Rights.open()],
     real: ['現実の世界から地図を作ってみる', 'globe', () => openExample(...REAL, toEmptyMap, '地図がまだない練習帳です。「現実の世界から作る」を押して、好きな国や島を選んでみてください')],
@@ -409,6 +417,7 @@
     skill: () => openExample(...SKILL, toIdeas),
     prize: () => openExample(...NOVEL, () => { App.navigate('write'); return until(() => document.querySelector('.editor-input')); }),
     sites: () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open({ format: 'narou' }); return until(() => document.querySelector('.modal .publish-go')); }),
+    period: () => openExample(...PERIOD, toMarks),
     proof,
     rights: () => { App.navigate('home'); return until(() => document.querySelector('.home-rights')); },
     island: () => openExample(...ISLAND, toMap),

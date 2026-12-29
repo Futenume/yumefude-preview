@@ -77,6 +77,23 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const proof = (word) => [...document.querySelectorAll('.modal .dp .btn')].find((b) => b.textContent.trim() === word && seen(b)) || null;
   const firm = () => [...document.querySelectorAll('.modal .dp-item')].find((e) => e.querySelector('.dp-chip.is-done')) || null;
 
+  // ───── 句点の付け忘れ ─────
+  /** 本文の、その言葉に付いた波線（下線の写しの中のしるし） */
+  const wave = (word) => [...document.querySelectorAll('.editor-backdrop .mk')].find((e) => e.textContent === word) || null;
+  /** 本文の、その言葉がある行（下線の写しの、同じ行） */
+  const row = (word) => { const b = q('.editor-backdrop'); return b && [...b.children].find((e) => e.textContent.includes(word)) || null; };
+  /** 本文の、その言葉だけの所 */
+  const words = (word) => { const e = row(word); const n = e && document.createTreeWalker(e, NodeFilter.SHOW_TEXT).nextNode(); const i = n ? n.data.indexOf(word) : -1; if (i < 0) return null; const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + word.length); return spot(() => r.getBoundingClientRect()); };
+  /** その波線を押す（本文の欄に入らずに、押した所だけを伝える。スマホで、キーボードを出さないため） */
+  const poke = async (el, a) => {
+    if (!(await a.press(el))) return false;
+    const t = q('.editor-input'); const i = t.value.indexOf(el.textContent); if (i < 0) return false;
+    t.setSelectionRange(i + 1, i + 1); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); return true;
+  };
+  const hint = () => seen(q('.issue-bar'));
+  const mend = () => { const b = hint(); return b && [...b.querySelectorAll('button')].find((e) => e.textContent.includes('。」にする')) || null; };
+  const FORGOT = '見上げた';
+
   // ───── 技名 ─────
   const SK = { name: '紅蓮斬', yomi: 'クリムゾンスラッシュ', by: 'リオ' };
   const line = (word) => { const l = all('.quick-add .idea-line').find((e) => e.textContent.trim().startsWith(word)); return l && l.querySelector('input'); };
@@ -205,6 +222,18 @@ window.OTAMESHI_CHAPTERS = function (ex) {
       ],
     },
     {
+      key: 'period', name: '句点の付け忘れ', title: '添削：「。」の付け忘れを知らせる', icon: 'pen', own: 'period',
+      what: 'かぎかっこの外の文で、終わりの「。」を忘れると、波線で知らせます。押すと、その場で足せます。',
+      open: () => ex.period(), close: () => ex.seal('period'),
+      steps: [
+        { say: 'かぎかっこの外の文で、終わりの「。」を忘れた所に、波線が付きます。', at: () => wave(FORGOT), wait: 1200, ok: () => !!wave(FORGOT) && !!wave('何かが光った') && document.querySelectorAll('.editor-backdrop .mk').length === 2 },
+        { say: '波線を押すと、理由と直し方が出ます。', at: () => wave(FORGOT), act: poke, then: hint, wait: 2400, ok: () => /句点の付け忘れ/.test(hint().textContent) && !!mend() },
+        { say: '「見上げた。」にする、を押すと、その場で「。」が足されます。', at: mend, act: 'tap', then: () => row(FORGOT), wait: 1600, ok: () => novel().includes('見上げた。\n') && !wave(FORGOT) },
+        { say: '「！」「？」「……」「――」で終わる行や、かぎかっこの中には、付きません。', at: () => words('そして――'), ok: () => !row('そして――').querySelector('.mk') && !row('日が……').querySelector('.mk') },
+        { say: 'いま書いている行は、次の行へ移るまで待ちます。書いているときに、じゃまをしません。', at: () => q('.editor-input'), ring: false, ok: () => true },
+      ],
+    },
+    {
       key: 'proof', name: '書いた日の証拠', title: '書いた日の証拠：先に書いたことを残す', icon: 'shield', own: 'proof',
       what: '「この日に、この文章があった」ことを、あとから示せるように残します。はじめはオフで、本文は外へ送りません。',
       open: () => ex.proof.open(), close: () => ex.proof.end(),
@@ -254,7 +283,7 @@ window.OTAMESHI_CHAPTERS = function (ex) {
     },
     {
       key: 'real', name: '現実の世界の地図', title: '地図：現実の国や島の形から作る', icon: 'globe', own: 'real',
-      what: '日本・外国・島・大陸の本物の形から、地図を作れます。地名も地形も、あとから直せます。',
+      what: '日本・外国・島・大陸の本物の形から、地図を作れます。モルディブやツバルのような、小さな島の国も入りました。',
       open: () => ex.real(), close: () => ex.seal('real'),
       steps: [
         { say: '地図の画面に「現実の世界から作る」ができました。', at: () => q('.map-empty-btns .btn', '現実の世界から作る'), act: 'tap', then: () => place('c:JPN'), wait: 1600, ok: () => !!place('c:JPN') },
