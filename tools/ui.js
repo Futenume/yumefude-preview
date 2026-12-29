@@ -250,6 +250,40 @@
   const DAYS = ['days', '練習帳：何日かおきの年表', exampleDays];
   const MONTHS = ['months', '練習帳：月日のある世界と、ない世界', exampleMonths];
   const NOVEL = ['novel', '練習帳：星降る王国の見習い騎士', exampleNovel];
+  // ───── 書いた日の証拠 ─────
+  const PROOF = ['proof', '練習帳：書いた日の証拠', exampleNovel];
+  /**
+   * 案内の間だけ出す、見本の証拠。外へは何も送らず、見せ終わったら消す。
+   * 本人がほんとうに残したものと混ざらないように、案内は「（見本）」の練習帳でだけ動かす。本人がそこで始めていたら、その練習帳は残して、新しく作る
+   */
+  const proof = {
+    KEY: 'tsuzuri.otameshiExample.proofshow', MARK: 'sample',
+    doc: async (id) => (id ? NS.DateProof.load(id).catch(() => null) : null),
+    async clear(id) {
+      const pid = id || (App.project && App.project.id); const d = await proof.doc(pid); if (!d) return;
+      for (const x of d.items) if (x.id.startsWith(proof.MARK)) await NS.DateProof.remove(pid, x.id);
+    },
+    async open() {
+      const rec = UI.lsGet(proof.KEY, null);
+      if (rec && rec.id) { await proof.clear(rec.id); const d = await proof.doc(rec.id); if (d && (d.on || d.items.length)) UI.lsSet(proof.KEY, null); }
+      await openExample('proofshow', '練習帳：書いた日の証拠（見本）', exampleNovel, () => App.navigate('write'));
+      return until(() => document.querySelector('.editor-input'));
+    },
+    /** 見本を3つ（確定2つ・確定待ち1つ）入れる。どれも、この練習帳の本文から作る */
+    async sample() {
+      const p = App.project; const T = NS.DateProof._t; const now = Date.now(); const HOUR = 3600000; const texts = {};
+      const make = async (n, at, auto, done, len) => {
+        const parts = []; let chars = 0;
+        for (const c of p.chapters.slice(0, len)) { const k = await T.keyOf(c.body); texts[k] = c.body; parts.push([c.title, k]); chars += NS.Text.countChars ? NS.Text.countChars(c.body) : c.body.length; }
+        const digest = T.hex(await T.sha256(T.file1(p.title, p.author, p.chapters.slice(0, len).map((c) => [c.title, c.body]))));
+        return { id: proof.MARK + n, at, auto, fmt: 1, title: p.title, author: p.author, parts, chars, digest, nonce: String(n).repeat(32).slice(0, 32), ots: 'AAAA', from: [0, 1, 2], sent: at, asked: at,
+          block: done || 0, blockAt: done ? at + 5 * HOUR : 0, seen: !!done };
+      };
+      const items = [await make(3, now - 2 * HOUR, false, 0, 3), await make(2, now - 50 * HOUR, true, 975420, 2), await make(1, now - 170 * HOUR, true, 974700, 1)];
+      return NS.DateProof.unpack(p.id, { v: 1, on: false, since: 0, items, texts });
+    },
+    async end() { await proof.clear(); await seal('proofshow'); },
+  };
   const SKILL = ['skill', '練習帳：技の名前', exampleSkills];
   const NOTE = ['notes', '練習帳：設定を書かずに始めた小説', exampleNotes];
   /** 一覧から抜いておく、例の作品（水曜の点検が見つけて、一覧に戻す） */
@@ -350,6 +384,8 @@
     skill: ['技の名前をためてみる', 'sword', () => openExample(...SKILL, toIdeas, '例の技を1つ入れた練習帳です。種類で「技名」を選んで、書いてみてください')],
     prize: ['新人賞の一覧を開く', 'trophy', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PrizeDialog.open(); })],
     sites: ['投稿サイト用の書き出しを開く', 'upload', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open(); })],
+    proof: ['書いた日の証拠を、ほんとうに残してみる', 'shield', () => openExample(...PROOF, () => { App.navigate('write'); return NS.DateProofDialog.open(); })],
+    rights: ['権利と、使うときの決まりを読む', 'book', () => NS.Rights.open()],
     real: ['現実の世界から地図を作ってみる', 'globe', () => openExample(...REAL, toEmptyMap, '地図がまだない練習帳です。「現実の世界から作る」を押して、好きな国や島を選んでみてください')],
     nations: ['国の範囲を見て、直してみる', 'polygon', slowly(() => openExample(...NATIONS, toLook, '国が8つある地図を、別の練習帳に作りました。国の中を押すと、範囲が光ります。「広げる」「分ける」も試せます'))],
     erase: ['地図の「消す」を試す', 'eraser', slowly(() => openExample(...ISLAND, toMap, '島の地図を、別の練習帳に作りました。「消す」と「海・湖」でなぞって、ちがいを試せます'))],
@@ -373,6 +409,8 @@
     skill: () => openExample(...SKILL, toIdeas),
     prize: () => openExample(...NOVEL, () => { App.navigate('write'); return until(() => document.querySelector('.editor-input')); }),
     sites: () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open({ format: 'narou' }); return until(() => document.querySelector('.modal .publish-go')); }),
+    proof,
+    rights: () => { App.navigate('home'); return until(() => document.querySelector('.home-rights')); },
     island: () => openExample(...ISLAND, toMap),
     real: () => openExample(...REAL, toEmptyMap),
     nations: () => openExample(...NATIONS, toLook),
@@ -380,24 +418,26 @@
     ai: () => { App.navigate('home'); App.openSettings('ai'); return until(() => document.querySelector('.modal .ai-bill')); },
   }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key)); // 今回の新しいものを、先に
   const FRESH = CHAPTERS.some((c) => !LIVE.includes(c.key)); // まだ本番に出していないものがあるか
+  /** 続けて見せる組：お試し版にだけあるものと、もう本番に出したものは、分ける（新しいものだけを、短く見てもらえるように） */
+  const group = (c) => CHAPTERS.filter((x) => LIVE.includes(x.key) === LIVE.includes(c.key));
   const many = (n) => (n < 10 ? `${n}つ` : `${n}個`);
   /** 今回の新しいところの一覧：1つずつ「動かして見る」「自分でさわる」を選べる */
   function chapterList() {
-    const seen = SHOW.seen(); const sum = CHAPTERS.reduce((n, c) => n + SHOW.length(c), 0);
-    const next = Math.max(0, CHAPTERS.findIndex((c) => !seen.includes(c.key))); const some = seen.length && CHAPTERS.some((c) => seen.includes(c.key)) && CHAPTERS.some((c) => !seen.includes(c.key));
+    const main = group(CHAPTERS[0]); const seen = SHOW.seen(); const sum = main.reduce((n, c) => n + SHOW.length(c), 0);
+    const next = Math.max(0, main.findIndex((c) => !seen.includes(c.key))); const some = seen.length && main.some((c) => seen.includes(c.key)) && main.some((c) => !seen.includes(c.key));
     return [
       FRESH ? null : h('p', { class: 'show-none' }, 'いま、お試し版だけにあるものはありません。下に並ぶものは、いつもの夢筆でも、もう使えます。次の新しいものができたら、いちばん上に入ります。'),
       h('p', null, '画面がひとりでに動いて、使い方を見せます。動くのは、例の練習帳の中だけです。'),
-      btn(some ? `つづきから、動かして見る` : `${FRESH ? '変わった所を、順番に' : '使い方を、順番に'}動かして見る（${many(CHAPTERS.length)}・${SHOW.span(sum)}）`, { icon: 'play', primary: true, class: 'show-all', onClick: () => SHOW.start(CHAPTERS, next) }),
+      btn(some ? `つづきから、動かして見る` : `${FRESH ? '変わった所を、順番に' : '使い方を、順番に'}動かして見る（${many(main.length)}・${SHOW.span(sum)}）`, { icon: 'play', primary: true, class: 'show-all', onClick: () => SHOW.start(main, next) }),
       ...[false, true].flatMap((live) => { const some = CHAPTERS.filter((c) => LIVE.includes(c.key) === live); return some.length ? [live && FRESH ? h('p', { class: 'show-live' }, 'ここから下は、いつもの夢筆でも、もう使えます') : null, h('ol', { class: 'show-list' }, some.map(item))] : []; }),
     ];
     function item(c) {
-      const i = CHAPTERS.indexOf(c);
+      const list = group(c); const i = list.indexOf(c);
       return h('li', { 'data-show': c.key },
         h('p', { class: 'show-name' }, UI.icon(c.icon, 17), h('strong', null, c.title), seen.includes(c.key) ? h('span', { class: 'show-seen' }, UI.icon('check', 13), '見ました') : h('span', { class: 'show-seen' }, SHOW.span(SHOW.length(c)))),
         h('p', { class: 'show-what' }, c.what),
         h('div', { class: 'row wrap' },
-          btn('動かして見る', { icon: 'play', small: true, class: 'show-go', onClick: () => SHOW.start(CHAPTERS, i) }),
+          btn('動かして見る', { icon: 'play', small: true, class: 'show-go', onClick: () => SHOW.start(list, i) }),
           TRY[c.own] ? btn('自分でさわる', { icon: 'pen', small: true, ghost: true, class: 'show-own', title: TRY[c.own][0], onClick: TRY[c.own][2] }) : null));
     }
   }

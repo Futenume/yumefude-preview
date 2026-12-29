@@ -143,7 +143,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (!AB.handle || AB.state !== 'on' || !p) return false;
     if (!force && AB.pending && AB.pending !== p.id) return false;
     try {
-      let text = JSON.stringify({ app: 'tsuzuri', version: 1, project: p }, null, 1);
+      let text = JSON.stringify(await app.backupOf({ project: p }, [p.id]), null, 1);
       if (AB.lock) text = JSON.stringify({ app: 'tsuzuri', version: 1, encrypted: await NS.Secure.seal(text, AB.lock, 'backup') });
       const base = dayName(p.title);
       await writeFile(AB.handle, `${base}.tsuzuri.json`, text);

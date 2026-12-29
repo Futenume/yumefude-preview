@@ -81,6 +81,20 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     ];
   }
 
+  /** AI を使ったときに、投稿先へどう知らせるか（くわしい所はたたんでおく）。決まりは js/publish.js の ai */
+  function aiGuide(ai, name) {
+    return [
+      h('p', { class: 'publish-ai-say' }, ai.tell),
+      h('details', { class: 'publish-ai' },
+        h('summary', null, 'AI を使ったときは、どうする？'),
+        ai.lead ? h('p', null, ai.lead) : null,
+        h('ul', null, ai.rows.map(([when, what]) => h('li', null, h('b', null, when + '：'), what))),
+        h('p', null, ai.own, '波線の添削・採点・創作ノートは、AI ではありません。'),
+        h('a', { href: ai.url, target: '_blank', rel: 'noopener noreferrer' }, `${name}の、公式の決まり`, icon('external', 13), h('span', { class: 'visually-hidden' }, '（新しいタブで開きます）')),
+        h('p', { class: 'publish-ai-when' }, `${PB.AI_CHECKED}に確かめた決まりです。変わることがあるので、投稿の前に、公式の決まりを見てください。`)),
+    ];
+  }
+
   /**
    * 投稿サイト用に書き出す窓を開く。
    * opts: { chapterId（'*' なら全話）, format（この窓でだけ、はじめに選んでおく書き出し先）,
@@ -131,7 +145,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       // 投稿サイトを選んでいるときは、そこへ移るボタンが主役。サイトでない書き方では、「コピー」が主役
       clear(guide);
       guide.hidden = !f.site;
-      if (f.site) guide.append(...siteGuide(f.site, f.label));
+      if (f.site) guide.append(...siteGuide(f.site, f.label), ...aiGuide(f.site.ai, f.label));
       const next = f.site ? siteLink(f.site, out) : null;
       if (go) go.remove();
       if (next) copyBtn.after(next);
@@ -151,10 +165,10 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       info.appendChild(h('span', null, `${PB.visibleLength(res.text, format).toLocaleString('ja-JP')}字（記号・空白を除く）`));
       PB.siteNotes(res.text, format, target === '*' ? p.chapters.length : 1, guest).forEach((x) => info.appendChild(h('span', { class: x.warn ? 'warn' : null }, x.text)));
       if (st.emphasis && (format === 'narou' || format === 'alphapolis')) info.appendChild(h('span', { class: 'muted' }, `傍点 ${st.emphasis}か所を1字ずつルビの「・」に変換（句読点・括弧には打ちません）`));
-      if (st.parenGuard) info.appendChild(h('span', { class: 'muted' }, `「漢字（かな）」${st.parenGuard}か所がルビにならないよう「|」を追加（なろうでは｜が消え、括弧はそのまま出ます）`));
+      if (st.parenGuard) info.appendChild(h('span', { class: 'muted' }, `「漢字（かな）」${st.parenGuard}か所がルビにならないよう「|」を追加（小説家になろうでは｜が消え、括弧はそのまま出ます）`));
       if (st.escapes) info.appendChild(h('span', { class: 'muted' }, `「《」${st.escapes}か所がルビにならないよう「|《」に`));
       if (st.longRuby.length) {
-        info.appendChild(h('span', { class: 'warn' }, `なろうでは表示されないルビがあります（親文字は10字、読みは20字・かな以外を含むと10字まで）：${st.longRuby.slice(0, 3).join('、')}${st.longRuby.length > 3 ? ' ほか' : ''}`));
+        info.appendChild(h('span', { class: 'warn' }, `小説家になろうでは表示されないルビがあります（親文字は10字、読みは20字・かな以外を含むと10字まで）：${st.longRuby.slice(0, 3).join('、')}${st.longRuby.length > 3 ? ' ほか' : ''}`));
       }
     }
 
@@ -172,7 +186,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         check('blankLines', '段落の間に空行を入れる（Web向け）'),
         check('fullwidthMarks', '半角の ! ? を全角に')),
       out,
-      info);
+      info,
+      guest ? '' : h('p', { class: 'publish-notice small' }, PB.NOTICE.join('')));
     UI.modal({
       title: guest ? `${guest.name}用に書き出す` : '投稿サイト用に書き出す',
       body,

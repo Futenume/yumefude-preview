@@ -71,6 +71,12 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const prize = (sel) => q('.modal .prize-one ' + sel);
   const PEN = '夢野 筆';
 
+  /** 投稿サイトの札（「カクヨム」など） */
+  const siteChip = (word) => [...document.querySelectorAll('.modal .publish .chip, .modal .chips .chip')].find((b) => b.textContent.trim() === word);
+  // ───── 書いた日の証拠 ─────
+  const proof = (word) => [...document.querySelectorAll('.modal .dp .btn')].find((b) => b.textContent.trim() === word && seen(b)) || null;
+  const firm = () => [...document.querySelectorAll('.modal .dp-item')].find((e) => e.querySelector('.dp-chip.is-done')) || null;
+
   // ───── 技名 ─────
   const SK = { name: '紅蓮斬', yomi: 'クリムゾンスラッシュ', by: 'リオ' };
   const line = (word) => { const l = all('.quick-add .idea-line').find((e) => e.textContent.trim().startsWith(word)); return l && l.querySelector('input'); };
@@ -192,10 +198,45 @@ window.OTAMESHI_CHAPTERS = function (ex) {
       what: '小説家になろう・カクヨム・アルファポリス・pixiv の、投稿の画面を開くボタンを足しました。',
       open: () => ex.sites(), close: () => ex.seal('novel'),
       steps: [
-        { say: '右上の「↓」→「投稿サイト用に書き出す」の画面です。下に、新しいボタンがあります。', at: () => q('.modal .publish-go'), ok: () => /なろうを開く/.test(q('.modal .publish-go').textContent) },
-        { say: 'サイトを選ぶと、ボタンも変わります。「カクヨム」を押してみます。', at: () => [...document.querySelectorAll('.modal .publish .chip, .modal .chips .chip')].find((b) => b.textContent.trim() === 'カクヨム'), act: 'tap', then: () => q('.modal .publish-go'), ok: () => /カクヨムを開く/.test(q('.modal .publish-go').textContent) },
+        { say: '右上の「↓」→「投稿サイト用に書き出す」の画面です。下に、新しいボタンがあります。', at: () => q('.modal .publish-go'), ok: () => /小説家になろうを開く/.test(q('.modal .publish-go').textContent) },
+        { say: 'サイトを選ぶと、ボタンも変わります。「カクヨム」を押してみます。', at: () => siteChip('カクヨム'), act: 'tap', then: () => q('.modal .publish-go'), ok: () => /カクヨムを開く/.test(q('.modal .publish-go').textContent) },
         { say: '押すと、文章がコピーされて、カクヨムの画面が新しいタブで開きます（いまは押しません）。', at: () => q('.modal .publish-go') },
         { say: '開いたあとにどこを押すかは、ここで読めます。貼り付けと投稿は、自分で行います。', at: () => q('.modal .publish-guide summary'), act: 'tap', then: () => q('.modal .publish-guide ul'), wait: 3000, ok: () => q('.modal .publish-guide details').open },
+      ],
+    },
+    {
+      key: 'proof', name: '書いた日の証拠', title: '書いた日の証拠：先に書いたことを残す', icon: 'shield', own: 'proof',
+      what: '「この日に、この文章があった」ことを、あとから示せるように残します。はじめはオフで、本文は外へ送りません。',
+      open: () => ex.proof.open(), close: () => ex.proof.end(),
+      steps: [
+        { say: '作品を開いて、右上の「↓」を押すと、いちばん下に、新しいボタンがあります。', at: () => q('#top-actions button[title="書き出し・バックアップ"]'), act: 'tap', then: () => menuItem('書いた日の証拠'), ok: () => !!menuItem('書いた日の証拠を残す・見せる') },
+        { say: '押すと、何を残して、何を外へ送るかが、先に読めます。送るのは、短い記号だけです。', at: () => menuItem('書いた日の証拠'), act: 'tap', then: () => q('.modal .dp-box'), wait: 3000, ok: () => /本文・題名・作者名は送りません/.test(q('.modal .dp').textContent) },
+        { say: '「この作品で始める」を押すまで、何も送りません。ここでは、代わりに見本を出します。', at: () => proof('この作品で始める'), act: async (el, a) => { a.clear(); return !!(await ex.proof.sample()) && !!(await a.find(firm)); }, then: () => q('.modal .dp-list'), wait: 2000, ok: () => document.querySelectorAll('.modal .dp-item').length === 3 },
+        { say: '残してから、数時間〜1日ほどで「確定待ち」が「確定」に変わります。', at: firm, wait: 1200, ok: () => /公開の記録に入りました/.test(firm().textContent) },
+        { say: '「書き出す」を押すと、その時の本文と証明が、1つの zip になります。相手に渡せます。', at: () => { const e = firm(); return e && [...e.querySelectorAll('.btn')].find((b) => b.textContent.trim() === '書き出す'); }, ok: () => !!firm() },
+        { say: '見せ方は「証拠の使い方」で読めます。裁判での保証ではないことも、書いてあります。', at: () => proof('証拠の使い方'), act: async (el, a) => { if (!(await a.press(el)) || !(await a.find(() => q('.modal .dp-guide')))) return false; await ex.proof.clear(); return true; }, then: () => q('.modal .dp-guide'), wait: 3000, ok: () => !!q('.modal .dp-guide') && !document.querySelector('.modal .dp-item') },
+      ],
+    },
+    {
+      key: 'declare', name: 'AI の知らせ方', title: '投稿サイト：AI を使ったときの知らせ方', icon: 'info', own: 'sites',
+      what: 'AI を使った作品を、投稿サイトにどう知らせるかを、サイトごとに出します。公式の決まりへのリンクもあります。',
+      open: () => ex.sites(), close: () => ex.seal('novel'),
+      steps: [
+        { say: '「投稿サイト用に書き出す」の画面です。AI を使ったときの知らせ方が、1行で出ます。', at: () => q('.modal .publish-ai-say'), ok: () => /自分で選びます/.test(q('.modal .publish-ai-say').textContent) },
+        { say: '「カクヨム」を押すと、カクヨムの決まりに変わります。', at: () => siteChip('カクヨム'), act: 'tap', then: () => q('.modal .publish-ai-say'), wait: 1800, ok: () => /タグを付ける/.test(q('.modal .publish-ai-say').textContent) },
+        { say: '「AI を使ったときは、どうする？」を押すと、どれを選ぶかの目安が読めます。', at: () => q('.modal .publish-ai summary'), act: 'tap', then: () => q('.modal .publish-ai ul'), wait: 3400, ok: () => q('.modal .publish-ai').open },
+        { say: 'いちばん下には、夢筆が投稿サイトの公式アプリではないことを書きました。', at: () => q('.modal .publish-notice'), ok: () => /公式アプリではありません/.test(q('.modal .publish-notice').textContent) },
+      ],
+    },
+    {
+      key: 'rights', name: '権利', title: '権利：© と、使うときの決まり', icon: 'book', own: 'rights',
+      what: '「© 2026 不貞腐ヌメラ 無断での複製・再配布はご遠慮ください」と、使うときの決まりを入れました。',
+      open: () => ex.rights(),
+      steps: [
+        { say: '作品の一覧のいちばん下に、© の文を入れました。', at: () => q('.home-rights .rights-line'), ok: () => /不貞腐ヌメラ/.test(q('.home-rights .rights-line').textContent) },
+        { say: '「権利と、使うときの決まり」を押すと、短い説明が開きます。', at: () => q('.home-rights .link-btn'), act: 'tap', then: () => q('.modal .rights-list'), wait: 1600, ok: () => !!q('.modal .rights-list') },
+        { say: '書いた作品は、書いた人のものです。夢筆への連絡も、お金も要りません。', at: () => q('.modal .rights-list > div'), ok: () => /あなたのものです/.test(q('.modal .rights-list > div').textContent) },
+        { say: '夢筆の写しを、人に配ったり、別のサイトに置いたりするのは、ご遠慮ください、と書きました。', at: () => q('.modal .rights-list > div:nth-child(2)'), ok: () => /ご遠慮ください/.test(q('.modal .rights-list > div:nth-child(2)').textContent) },
       ],
     },
     {

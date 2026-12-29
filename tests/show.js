@@ -68,17 +68,20 @@ async function walk(browser, base, dev, name) {
   await prod.waitForTimeout(500); await prod.close(); const before = await settled(t.ctx, base); await page.bringToFront();
   const list = await page.evaluate(() => ({ all: document.querySelector('.show-all').textContent, li: [...document.querySelectorAll('.show-list li')].map((l) => ({ key: l.dataset.show, h: Math.min(...[...l.querySelectorAll('.btn')].map((b) => b.getBoundingClientRect().height)), n: l.querySelectorAll('.btn').length, what: l.querySelector('.show-what').textContent })), live: OTAMESHI_INFO.live || [], shows: OTAMESHI_INFO.shows, wide: document.documentElement.scrollWidth <= innerWidth }));
   const keys = list.li.map((l) => l.key);
-  assert(keys.length === list.shows.length && list.li.every((l) => l.n === 2 && l.h >= 44 && l.what) && list.wide && list.all.includes(keys.length + (keys.length < 10 ? 'つ' : '個')), `一覧に ${keys.length} 個の話が並び、どれも「動かして見る」「自分でさわる」が選べる（${list.all}）`);
+  assert(keys.length === list.shows.length && list.li.every((l) => l.n === 2 && l.h >= 44 && l.what) && list.wide, `一覧に ${keys.length} 個の話が並び、どれも「動かして見る」「自分でさわる」が選べる`);
   const first = keys.findIndex((k) => list.live.includes(k));
+  const head = first > 0 ? keys.slice(0, first) : keys; const tail = first > 0 ? keys.slice(first) : []; // 新しいもの → もう本番に出たもの（別の組）
+  assert(list.all.includes(`（${head.length}${head.length < 10 ? 'つ' : '個'}・`), `上のボタンは、新しいものだけを続けて見せる（${list.all}）`);
   const none = await page.locator('.show-none').count();
   if (first === 0) assert(none === 1 && keys.every((k) => list.live.includes(k)) && await page.locator('.show-live').count() === 0 && !/変わった所/.test(list.all), '新しいものがないときは、「お試し版だけにあるものはありません」と書いてある');
   else assert(!none && (first < 0 || keys.slice(first).every((k) => list.live.includes(k)) && await page.locator('.show-live').count() === 1), '今回の新しいものが先・もう本番に出たものは、分けて下に並ぶ');
   await watch(page); await t.press('.show-all');
   for (const [i, key] of keys.entries()) {
+    if (tail[0] === key) { await t.press('.show-home'); await page.waitForSelector('.show-list'); await t.press(`.show-list li[data-show=${key}] .show-go`); }
     const done = await t.until((k) => { const s = OTAMESHI_SHOW.state(); return !s || (s.key === k && s.done); }, key, 90000); const s = await t.state();
     assert(done && s && s.done && s.key === key && s.log.length === s.n && s.log.every(Boolean), `「${key}」が、最後まで、言ったとおりに動く（${s ? s.log.map((x) => (x ? '○' : '×')).join('') : '途中で終わった'}）`);
     if (!s) break;
-    const next = page.locator('.show-next'); if (i < keys.length - 1) await t.press(next); else assert(await next.count() === 0, '最後の話には「次」が出ない');
+    const next = page.locator('.show-next'); if (i < keys.length - 1 && i !== head.length - 1) await t.press(next); else assert(await next.count() === 0, `「${key}」で終わり。「次」は出ない`);
   }
   const w = await page.evaluate(() => { clearInterval(window.__t); return window.__w; }); const uniq = (a) => [...new Set(a)];
   assert(!w.out.length, '説明の札は、いつも画面の中にある ' + uniq(w.out).slice(0, 4).join(' / '));

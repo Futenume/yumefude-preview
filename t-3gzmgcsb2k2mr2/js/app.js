@@ -419,7 +419,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       exportBtn.addEventListener('click', () => UI.menu(exportBtn, [
         { label: '表示中の話をテキストで書き出す', icon: 'file', onClick: () => App.exportChapterTxt() },
         { label: '全話をテキストで書き出す', icon: 'book', onClick: () => App.exportAllTxt() },
-        { label: '投稿サイト用に書き出す（なろう・カクヨム・アルファポリス・pixiv）', icon: 'upload', onClick: () => NS.PublishDialog.open({ chapterId: (App.currentChapter() || {}).id }) },
+        { label: '投稿サイト用に書き出す（小説家になろう・カクヨム・アルファポリス・pixiv）', icon: 'upload', onClick: () => NS.PublishDialog.open({ chapterId: (App.currentChapter() || {}).id }) },
         { label: '新人賞に応募する（公募の一覧・応募の形）', icon: 'trophy', onClick: () => NS.PrizeDialog.open() },
         { label: '電子書籍（EPUB）で書き出す', icon: 'book2', onClick: () => NS.PublishDialog.openEpub({ chapterId: (App.currentChapter() || {}).id }) },
         { label: 'Word（.docx）で書き出す（応募書式）', icon: 'file', onClick: () => NS.PublishDialog.openDocx({ chapterId: (App.currentChapter() || {}).id }) },
@@ -429,6 +429,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         { label: 'プレビュー・印刷（PDF）', icon: 'printer', onClick: () => NS.Preview.open({ chapterId: (App.currentChapter() || {}).id }) },
         null,
         { label: '作品のバックアップ（.json）', icon: 'save', onClick: () => App.exportBackup() },
+        { label: '書いた日の証拠を残す・見せる', icon: 'shield', onClick: () => NS.DateProofDialog.open() },
       ]));
       actions.appendChild(exportBtn);
     }
@@ -507,9 +508,18 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     UI.download(name, JSON.stringify({ app: 'tsuzuri', version: 1, encrypted: box }), 'application/json');
     return backupDone(name, count || 1, true, left);
   };
+  /** バックアップの中身。「書いた日の証拠」（js/dateproof.js）を残している作品があれば、いっしょに入れる（なければ、これまでと同じ形） */
+  App.backupOf = async function (what, ids) {
+    const data = Object.assign({ app: 'tsuzuri', version: 1 }, what);
+    try {
+      const proofs = NS.DateProof ? await NS.DateProof.pack(ids) : null;
+      if (proofs) data.proofs = proofs;
+    } catch (e) { if (e && e.code === 'LOCKED') throw e; console.warn(e); }
+    return data;
+  };
   App.exportBackup = async function () {
     const p = App.project;
-    if (!await App.writeBackup(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, project: p })) return;
+    if (!await App.writeBackup(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', await App.backupOf({ project: p }, [p.id]))) return;
     App.markBackup([p.id]);
   };
 
@@ -832,6 +842,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           h('ul', { class: 'small' },
             host('api.anthropic.com', 'AI（AIのボタンを押したときだけ。本文と設定資料）'),
             host('ja.wikipedia.org・ja.wiktionary.org・upload.wikimedia.org', 'ネット辞書（調べた言葉だけ）'),
+            host('opentimestamps.org・eternitywall.com の記録所', '書いた日の証拠（始めた作品だけ。本文から作った短い記号だけ）'),
+            host('blockstream.info・mempool.space', '書いた日の証拠の、確定した日時を確かめるとき（公開の記録の番号だけ）'),
             host('fonts.googleapis.com・fonts.gstatic.com', '文字の形（フォント）')),
           h('label', { class: 'rule-row' },
             h('input', { type: 'checkbox', checked: s.netDict !== false, onchange: (e) => { s.netDict = e.target.checked; changed(); } }),
@@ -886,6 +898,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
               btn('バックアップから読み込む', { icon: 'upload', onClick: App.importBackup })),
             guide && guide.more),
           abBox,
+          NS.DateProofDialog.section(),
           h('h3', { class: 'form-section' }, 'アプリとして使う'),
           h('p', { class: 'muted small' }, appInfo),
           App.canInstall() ? h('div', { class: 'row' }, btn('アプリとして入れる', { icon: 'download', primary: true, onClick: App.install })) : null,
@@ -895,7 +908,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           h('p', { class: 'small' },
             // 別のタブで開く（書いている画面はそのまま）。1ファイル版（ファイルを直接開いた状態）では、公開しているサイトのページを開く
             h('a', { href: /^https?:$/.test(location.protocol) ? 'privacy.html' : 'https://futenume.github.io/1843/privacy.html', target: '_blank', rel: 'noopener', class: 'privacy-link' }, 'プライバシーポリシー（データの扱い）'),
-            h('span', { class: 'muted' }, '　どこに何を保存し、何を外へ送るのかをまとめています。')));
+            h('span', { class: 'muted' }, '　どこに何を保存し、何を外へ送るのかをまとめています。')),
+          NS.Rights.section());
       },
     };
     modal({ title: '設定', body, wide: true });
@@ -917,7 +931,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (p) projects.push(p); else left.push(m.title || '無題');
     }
     if (left.length && !projects.length) { toast('作品を読めないので、バックアップできませんでした', 'error'); return; }
-    if (!await App.writeBackup('yumefude_all_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, projects }, projects.length, left)) return;
+    if (!await App.writeBackup('yumefude_all_' + UI.today() + '.tsuzuri.json', await App.backupOf({ projects }, projects.map((x) => x.id)), projects.length, left)) return;
     App.markBackup(projects.map((x) => x.id));
     if (App.route === 'home') render('home', {});
   };
@@ -961,9 +975,15 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       if (!data || typeof data !== 'object') throw new Error('作品データが見つかりません');
       const projects = data.projects || (data.project ? [data.project] : (data.chapters ? [data] : []));
       if (!projects.length) throw new Error('作品データが見つかりません');
-      let last = null;
-      for (const p of projects) last = await Store.importProject(p);
-      toast(projects.length + '件の作品を読み込みました');
+      const proofs = data.proofs && typeof data.proofs === 'object' ? data.proofs : {};
+      let last = null, kept = 0;
+      for (const p of projects) {
+        const from = p && typeof p === 'object' ? p.id : '';
+        last = await Store.importProject(p);
+        // 「書いた日の証拠」も戻す（戻せなくても、作品は読み込めている）
+        if (NS.DateProof && last && Object.prototype.hasOwnProperty.call(proofs, from)) { try { kept += await NS.DateProof.unpack(last.id, proofs[from]); } catch (e) { console.warn(e); } }
+      }
+      toast(projects.length + '件の作品を読み込みました' + (kept ? `（書いた日の証拠 ${kept}件も）` : ''));
       if (App.route === 'home') render('home', {});
       if (projects.length === 1 && last) App.openProject(last.id);
     } catch (e) {
@@ -1073,7 +1093,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
             { label: 'バックアップを書き出す', icon: 'save', onClick: async () => {
               const p = await readWork(m.id);
               if (!p) return;
-              if (!await App.writeBackup(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', { app: 'tsuzuri', version: 1, project: p })) return;
+              if (!await App.writeBackup(UI.safeFilename(p.title) + '_' + UI.today() + '.tsuzuri.json', await App.backupOf({ project: p }, [p.id]))) return;
               App.markBackup([p.id]);
               render('home', {});
             } },
@@ -1081,6 +1101,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
             { label: '削除（ごみ箱へ）', icon: 'trash', danger: true, onClick: async () => {
               // 中身がもうない作品は、ごみ箱に入れて戻すことができないので、そう伝えてから、一覧の行だけを外す
               if (await Store.isGone(m.id)) {
+                // 「書いた日の証拠」に、その時の本文が残っていれば、先に取り出せるようにする
+                const kept = NS.DateProof ? await NS.DateProof.lastText(m.id) : null;
+                if (kept && await UI.confirm(`「${m.title}」のデータはなくなっていますが、「書いた日の証拠」に、${UI.fmtDate(kept.at, true)} の本文が残っています。テキストで書き出しますか？`, { okLabel: '書き出す' })) {
+                  UI.download(UI.safeFilename(m.title) + '_証拠に残っていた本文.txt', new Blob([kept.text], { type: 'text/plain;charset=utf-8' }));
+                }
                 if (!(await UI.confirm(`「${m.title}」は、この端末の中でデータがなくなっていて、読めません。一覧から外しますか？ バックアップのファイルがあるときは、外さずに「バックアップから読み込む」を使うと、元に戻せます。`, { danger: true, okLabel: '一覧から外す' }))) return;
                 if (App.project && App.project.id === m.id) { App.project = null; renderChrome(); }
                 await Store.dropGone(m.id);
@@ -1132,7 +1157,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
                 render('home', {}); toast(`「${t.title}」を戻しました`);
               } }),
               btn('', { icon: 'trash', small: true, ghost: true, title: '完全に削除', onClick: async () => {
-                if (!(await UI.confirm(`「${t.title}」を完全に削除します。元に戻せません。`, { danger: true, okLabel: '完全に削除' }))) return;
+                const n = NS.DateProof ? await NS.DateProof.count(t.id) : 0;
+                if (!(await UI.confirm(`「${t.title}」を完全に削除します。元に戻せません。` + (n ? `この作品の「書いた日の証拠」${n}件も消えます。取っておきたいときは、先に「戻す」を押して、証拠を書き出してください。` : ''), { danger: true, okLabel: '完全に削除' }))) return;
                 await Store.purgeProject(t.id);
                 render('home', {});
               } }));
@@ -1144,6 +1170,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           h('p', { class: 'small' }, '使いやすかった所、困った所、ほしい機能など、ひとことでも助かります。夢筆をよくするための参考にします。'),
           h('p', { class: 'small muted' }, 'Google フォームが、新しいタブで開きます。作品の中身は送りません。')),
         App.feedbackLink()));
+      wrap.appendChild(NS.Rights.footer());
     },
   };
 
@@ -1290,7 +1317,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       const projects = await Store.rawProjects();
       if (!projects.length) { status.textContent = '書き出せる作品が見つかりませんでした'; return; }
       const name = 'yumefude_all_' + UI.today() + '.tsuzuri.json';
-      const payload = { app: 'tsuzuri', version: 1, projects };
+      const payload = await App.backupOf({ projects }, projects.map((x) => x.id));
       let done = false;
       try { done = await App.writeBackup(name, payload, projects.length); } catch (e) {
         // パスワードを聞く画面も出せないとき：そのまま書き出す
@@ -1407,6 +1434,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
    */
   async function open(safe) {
     if (NS.AutoBackup) NS.AutoBackup.init().then(() => { if (App.route === 'home') render('home', {}); });
+    if (NS.DateProof && !safe) NS.DateProof.start(); // 書いた日の証拠：使っている作品があるときだけ動く
     window.addEventListener('popstate', () => {
       const r = parseHash();
       render(r.route, r.params);

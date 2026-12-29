@@ -193,6 +193,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
   const care = {
     /** 作品（project:）と、ごみ箱の作品（trash:）の、保存の名前。一覧からではなく、保存してあるものから探す */
     async keys() { return (await rawKeys()).filter((k) => typeof k === 'string' && /^(project|trash):/.test(k)); },
+    /** 頭がその文字の、保存の名前（「書いた日の証拠」js/dateproof.js で使う） */
+    async named(head) { return (await rawKeys()).filter((k) => typeof k === 'string' && k.startsWith(head)); },
     /** 1つ読む。raw は、あとで swap に渡す（読んでから変わっていないかを見分けるため）。value は raw そのもののことがあるので、書き換えるなら写しを作る */
     async read(key) { const raw = await rawGet(key); return { raw, value: raw === undefined ? undefined : await openValue(key, raw) }; },
     /**
@@ -741,6 +743,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     if (!(await isGone(id))) return false;
     await del('project:' + id);
     await care.amend('projects', (list) => list.filter((x) => x.id !== id));
+    await dropProofs(id);
     return true;
   }
 
@@ -779,7 +782,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     const old = new Set();
     for (const t of tl) {
       if (!t || typeof t !== 'object' || !okId(t.id)) continue;
-      if ((+t.deletedAt || 0) < limit) { await del('trash:' + t.id); old.add(t.id); } else keep.push(t);
+      if ((+t.deletedAt || 0) < limit) { await del('trash:' + t.id); await dropProofs(t.id); old.add(t.id); } else keep.push(t);
     }
     if (keep.length !== tl.length) await care.amend('trashProjects', (list) => list.filter((t) => okId(t.id) && !old.has(t.id)));
     return keep.slice().sort((a, b) => b.deletedAt - a.deletedAt);
@@ -796,8 +799,19 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return p;
   }
 
+  /**
+   * その作品の「書いた日の証拠」（js/dateproof.js。その時の本文も入っている）を消す。
+   * 作品がまだあるとき（ごみ箱から戻したときも、ここを通る）は、何もしない
+   */
+  async function dropProofs(id) {
+    const keys = await rawKeys();
+    if (keys.includes('project:' + id) || keys.includes('trash:' + id)) return;
+    for (const k of keys) if (k === 'dateproof:' + id || (typeof k === 'string' && k.startsWith(`dateproofText:${id}:`))) await del(k);
+  }
+
   async function purgeProject(id) {
     await del('trash:' + id);
+    await dropProofs(id);
     await care.amend('trashProjects', (list) => list.filter((x) => x.id !== id));
   }
 

@@ -1587,7 +1587,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           if (pushSnapshot(c, label, false)) toast('保存しました'); else toast('前回の版から変更がありません');
           render();
         } })),
-        list),
+        list,
+        h('div', { class: 'dp-from' }, h('p', { class: 'small' }, '「この日に、この文章があった」ことを、ほかの人にも示せるように残すこともできます。'),
+          h('button', { type: 'button', class: 'link-btn', onclick: () => NS.DateProofDialog.open() }, icon('shield', 15), '書いた日の証拠を開く'))),
     });
   }
 

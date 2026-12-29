@@ -27,24 +27,52 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   const FORMATS = {
     narou: { label: '小説家になろう', note: 'ルビは |漢字《かんじ》、傍点はルビの「・」で代用します。「漢字（かな）」などが勝手にルビになるのを |（ で防ぎます。親文字は10字、読みは20字（かな以外を含むと10字）までです。',
-      site: { short: 'なろう', url: 'https://syosetu.com/usernovel/list/', page: '小説家になろうの「作品の作成・編集」', each: true, max: 70000, emoji: true,
+      site: { short: '小説家になろう', url: 'https://syosetu.com/usernovel/list/', page: '小説家になろうの「作品の作成・編集」', each: true, max: 70000, emoji: true,
         how: [['はじめての作品', '「新しい作品を作成」→「保存して本文を書く」'], ['続きの話', '作品を選んで、「新しいエピソードを追加」']],
-        help: 'https://syosetu.com/helpcenter/helppage/helppageid/31' } },
+        help: 'https://syosetu.com/helpcenter/helppage/helppageid/31',
+        ai: { tell: 'AI を使ったかどうかは、投稿のときに、自分で選びます（使っていないときも）。',
+          rows: [['AI を使っていない', '「AI不使用」'], ['アイデア出し・調べもの・誤字のチェックにだけ使った', '「AI補助的利用」'], ['AI が作った筋書きをもとに書いた。AI の文を材料にして、全体を自分で書き直した', '「AI間接利用」'], ['AI の文を、ほとんどそのまま使った所がある', '「AI直接使用」']],
+          lead: '作品の「設定」→「作品設定」の「AI利用状況」で、いちばん近いものを選びます。選ばないと、投稿できません。',
+          own: '夢筆の AI で、誤字を直したり、案を聞いたりしただけなら、「AI補助的利用」が目安です。AI が書いた文や筋書きを作品に入れたときは、「AI間接利用」か「AI直接使用」になります。',
+          url: 'https://syosetu.com/site/ai/' } } },
     kakuyomu: { label: 'カクヨム', note: 'ルビ |漢字《かんじ》 と傍点 《《傍点》》 をそのまま使えます（親文字20字・ルビ50字まで）。「《」そのものは |《 にします。',
       site: { short: 'カクヨム', url: 'https://kakuyomu.jp/my', page: 'カクヨムの「ワークスペース」', each: true,
         how: [['はじめての作品', '「新しい小説を作成」→「新しいエピソードを書く」'], ['続きの話', '小説を選んで、「次のエピソードを執筆」']],
-        help: 'https://kakuyomu.jp/help/entry/works_new' } },
+        help: 'https://kakuyomu.jp/help/entry/works_new',
+        ai: { tell: 'AI を使った作品には、決まったタグを付けることが、すすめられています。',
+          rows: [['本文の半分以上が、AI の文', '「AI本文利用」'], ['本文の一部が、AI の文', '「AI本文一部利用」'], ['AI の案や資料をもとに、自分で書いた。校正を、AI に任せた', '「AI補助利用」']],
+          lead: '作品のタグに、近いものを付けます。カクヨムコンテストに出す作品では、かならず付けます。',
+          own: '夢筆の AI で、誤字を直したり、案を聞いたりしただけなら、「AI補助利用」が目安です。AI が書いた文を本文に入れたときは、ほかの2つから選びます。',
+          url: 'https://kakuyomu.jp/legal/guideline' } } },
     alphapolis: { label: 'アルファポリス', note: 'ルビは #漢字__かんじ__#（ルビ設定ボタンと同じ形）、傍点は1字ずつ #字__・__# にします。',
       site: { short: 'アルファポリス', url: 'https://www.alphapolis.co.jp/mypage/content', page: 'アルファポリスの「マイページ」', each: true, max: 100000,
         how: [['はじめての作品', '「小説・漫画の投稿」→「小説を投稿する」→「新しい話を追加する」'], ['続きの話', '作品を選んで、「新しい話を追加する」']],
-        help: 'https://www.alphapolis.co.jp/novel/guide' } },
+        help: 'https://www.alphapolis.co.jp/novel/guide',
+        ai: { tell: '文章をおもに AI で作った作品には、できないことがあります。',
+          rows: [['文章を、おもに AI で作った', 'コンテストへの応募と、出版申請ができません'], ['話の案の相談や、文の校正にだけ使った', 'AI で作った作品には、当たりません']],
+          lead: '',
+          own: '夢筆の AI で、誤字を直したり、案を聞いたりしただけなら、AI で作った作品には当たりません。',
+          url: 'https://www.alphapolis.co.jp/guidelines' } } },
     pixiv: { label: 'pixiv', note: 'ルビは [[rb:漢字 > かんじ]]、傍点は [[emphasismark:傍点 > ﹅]]、話の題は [chapter:題]、話の区切りは [newpage] にします。',
       site: { short: 'pixiv', url: 'https://www.pixiv.net/novel/upload.php', page: 'pixiv の、小説を投稿する画面',
         how: [['本文', '開いた画面の、本文の欄に貼り付ける'], ['続きもの', '投稿の形で「シリーズ」を選ぶ']],
-        help: 'https://www.pixiv.help/hc/ja/articles/235584228' } },
+        help: 'https://www.pixiv.help/hc/ja/articles/235584228',
+        ai: { tell: 'おもに AI で作った作品は、投稿の画面の「AI生成作品」を「はい」にします。',
+          rows: [['作る作業のすべて、またはほとんどを、AI が行った', '「はい」'], ['さし絵だけに使ったなど、手伝いに使った', '「はい」にしなくてよい']],
+          lead: '投稿の画面のいちばん下に、選ぶ所があります。',
+          own: '夢筆の AI で、誤字を直したり、案を聞いたりしただけなら、「はい」にしなくてよいほうに入ります。',
+          url: 'https://www.pixiv.help/hc/ja/articles/11866194231577' } } },
     paren: { label: 'ルビを（）書き', note: '漢字（かんじ）の形にします。傍点の記号は外します。メールや、ルビが使えない場所向け。' },
     plain: { label: 'ルビなし', note: 'ルビと傍点の記号を外した本文だけにします。' },
   };
+
+  /** 投稿サイトとの関係（「投稿サイト用に書き出す」の終わりと、「権利」に出す）。登録商標の書き方は、2つの会社の、商標の決まりのとおり */
+  const NOTICE = [
+    '夢筆は、投稿サイトの公式アプリではありません。小説家になろう・カクヨム・アルファポリス・pixiv の会社が、作ったり配ったりしているものではありません。',
+    '「小説家になろう」は、株式会社ヒナプロジェクトの登録商標です。「pixiv」は、ピクシブ株式会社の登録商標です。',
+  ];
+  /** 上の ai（AI を使った作品の決まり）を確かめた月。決まりは変わるので、いつの決まりかも出す */
+  const AI_CHECKED = '2026年12月';
 
   /** 1行をテキスト・ルビ・傍点に分ける（Text.tokenizeRuby と同じ） */
   function tokenize(line) {
@@ -199,5 +227,5 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return out;
   }
 
-  NS.Publish = { FORMATS, tokenize, convert, convertChapters, visibleLength, narouRubyOk, siteNotes };
+  NS.Publish = { FORMATS, NOTICE, AI_CHECKED, tokenize, convert, convertChapters, visibleLength, narouRubyOk, siteNotes };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

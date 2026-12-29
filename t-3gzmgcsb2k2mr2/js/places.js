@@ -26,6 +26,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     news: { path: '「お知らせ」', go: () => NS.News.open() },
     help: { path: '「使い方」', go: () => NS.Tour.menu() },
     ask: { path: '「質問する」', go: () => NS.AskView.open() },
+    rights: { path: '「権利と、使うときの決まり」', go: () => NS.Rights.open() },
     rename: { path: '名前のこと', label: '名前のことをくわしく', go: () => A().showRenameHelp() },
     import: { path: '「テキストを取り込む」', go: () => NS.ImportDialog.open({ mode: 'new' }) },
 
@@ -78,6 +79,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     epub: { path: '「電子書籍（EPUB）で書き出す」', work: true, go: () => NS.PublishDialog.openEpub(chapter()) },
     manuscript: { path: '「原稿用紙・応募書式で印刷」', work: true, go: () => NS.Manuscript.open() },
     prize: { path: '「新人賞に応募する」', go: () => NS.PrizeDialog.open() },
+    dateproof: { path: '「書いた日の証拠」', work: true, go: () => NS.DateProofDialog.open() },
 
     // 設定
     view: { path: '設定の「表示・入力」', go: settings('view') },

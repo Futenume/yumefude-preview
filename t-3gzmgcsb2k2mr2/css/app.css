@@ -1689,6 +1689,9 @@ html.kbd-up .rm { min-height: 0; }
 .publish-guide summary { padding: 6px 0 2px; font-weight: 600; cursor: pointer; }
 .publish-guide ul { margin: 4px 0 6px; padding-left: 1.3em; display: grid; gap: 4px; }
 .publish-guide a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+.publish-ai-say { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-strong); }
+.publish-ai-when { margin-top: 6px; color: var(--ink-2); }
+.publish-notice { padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-2); line-height: 1.75; }
 .publish-go { position: relative; text-decoration: none; }
 .publish-go .icon { opacity: .8; }
 .publish-go-say > span { display: inline-block; }
@@ -2217,9 +2220,57 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .home-feedback h2 { font-size: 15px; }
 .feedback-link { position: relative; text-decoration: none; }
 .feedback-link .icon:last-of-type { opacity: .65; }
+/* © と、使うときの決まり（作品の一覧のいちばん下・設定の「データ」。js/rights.js） */
+.rights-line { color: var(--ink-2); }
+.rights-line > span { display: inline-block; }
+.home-rights { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 14px; margin-top: 20px; font-size: 12.5px; line-height: 1.7; text-align: center; }
+.rights-list { display: grid; gap: 12px; margin: 0; font-size: 13.5px; line-height: 1.8; }
+.rights-list dt { font-weight: 600; }
+.rights-list dd { margin: 0; color: var(--ink-2); }
+.rights-say { display: block; }
+.rights-say + .rights-say { margin-top: 6px; }
+.rights-more { display: block; }
+.rights-more a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+.rights:focus { outline: none; }
+.rights-parts { margin: 0; font: 12px/1.6 var(--font-mono, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 書いた日の証拠（js/views/dateproof-dialog.js） */
+.dp { line-height: 1.75; word-break: auto-phrase; }
+.dp:focus { outline: none; }
+.dp p { margin: 0; }
+.dp .small { color: var(--ink-2); }
+.dp-lead { font-size: 15px; }
+.dp-box { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); }
+.dp-box h3, .dp-title { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 14.5px; }
+.dp-box h3 .icon { color: var(--accent); }
+.dp-go { display: grid; gap: 8px; justify-items: start; }
+.dp-auto { cursor: pointer; }
+.dp-warn { padding: 8px 10px; border: 1px solid var(--danger); border-radius: 8px; }
+.dp .dp-warn { color: var(--ink); }
+.dp-limit { padding-left: 10px; border-left: 3px solid var(--line-strong); }
+.dp-list { display: grid; gap: 8px; }
+.dp-item { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.dp-item.is-hit { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.dp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-variant-numeric: tabular-nums; }
+.dp-item .row { margin-top: 4px; }
+/* 状態は、色だけでなく、言葉と印でも分ける */
+.dp-chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; line-height: 1.8; color: var(--ink-2); }
+.dp-chip.is-done { border-color: transparent; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.dp-chip.is-wait { border-style: dashed; }
+.dp-link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+.dp-guide h4 { margin: 8px 0 0; font-size: 14.5px; }
+.dp-from { padding-top: 12px; border-top: 1px solid var(--line); }
+.dp-from p { margin: 0; color: var(--ink-2); line-height: 1.7; }
+@media (pointer: coarse) {
+  .dp .btn { min-height: 44px; }
+  .dp .btn-icon, .dp-item .btn:not(:has(span)) { min-width: 44px; }
+  .dp-link, .dp-from .link-btn { min-height: 44px; }
+}
 .tour-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
 .tour-feedback p { flex: 1 1 240px; }
-@media (max-width: 759px), (pointer: coarse) { .feedback-link { min-height: 44px; } }
+@media (max-width: 759px), (pointer: coarse) {
+  .feedback-link { min-height: 44px; }
+  .home-rights .link-btn, .rights-more .link-btn, .rights-more a { min-height: 44px; }
+}
 
 /* ───── 名前を考える ───── */
 .name-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 12px; }

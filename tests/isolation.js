@@ -9,7 +9,7 @@ let ok = 0; let ng = 0;
 const assert = (c, m) => { if (c) { ok++; console.log('  ✓ ' + m); } else { ng++; console.log('  ✗ ' + m); } };
 const SORRY = /練習帳だけ/;
 /** 新しいところへ行けるボタン：上に並ぶボタン（tries）か、「動かして見る」の話に付く「自分でさわる」（題は title にある） */
-const OWN = { nations: 'nations', real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
+const OWN = { proof: 'proof', rights: 'rights', nations: 'nations', real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
 const has = (pv, key) => pv.evaluate(([k, s]) => (OTAMESHI_INFO.tries || []).includes(k) || (OTAMESHI_INFO.shows || []).includes(s), [key, OWN[key] || '']);
 const button = (pv, label) => pv.locator('.otameshi-note .btn', { hasText: label }).or(pv.locator(`.otameshi-note .show-own[title="${label}"]`)).first();
 
@@ -161,6 +161,28 @@ async function main(browser, base, dev, name) {
     const c = await open(); const left = await pv.evaluate(async (id) => { const p = await Tsuzuri.Store.loadProject(id); return new Set(p.maps[0].areas.map((r) => r.group || r.id)).size; }, a.id);
     assert(c.id !== a.id && c.n === 8 && c.list === a.list + 1 && left === 7, '直したあとに押しても、はじめの形の地図が出る。直したほうは残る');
     await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('国の範囲の例を見て、直した');
+  }
+  if (await has(pv, 'proof')) {
+    // 書いた日の証拠：案内は、見本を出すだけで、外へ何も送らない（見本は消える）。自分で始めたときは、記号だけを送り、記録はお試し版の中だけに残る
+    const POOLS = ['a.pool.opentimestamps.org', 'b.pool.opentimestamps.org', 'a.pool.eternitywall.com']; const sent = []; const HOSTS = /opentimestamps\.org|eternitywall\.com|blockstream\.info|mempool\.space/;
+    const uri = Buffer.from('https://alice.btc.calendar.opentimestamps.org'); // 記録所のまね：「受け取った。あとで、ここに聞きに来て」という返事
+    const reply = Buffer.concat([Buffer.from([0xf0, 4, 1, 2, 3, 4, 0x08, 0x00]), Buffer.from('83dfe30d2ef90c8e', 'hex'), Buffer.from([uri.length + 1, uri.length]), uri]);
+    await pv.route(HOSTS, (r) => { const q = r.request(); sent.push({ host: new URL(q.url()).hostname, n: (q.postDataBuffer() || '').length }); return r.fulfill({ status: 200, body: reply, headers: { 'Access-Control-Allow-Origin': '*' } }); });
+    const all = () => pv.evaluate(async () => { const T = Tsuzuri; const o = []; for (const m of await T.Store.listProjects()) { const d = await T.DateProof.load(m.id); if (d) o.push([m.title, d.on, d.items.length, d.items.filter((x) => x.sent).length].join()); } return o; });
+    await pv.evaluate(() => { window.OTAMESHI_SHOW_RATE = 0.05; Tsuzuri.App.navigate('home'); }); await pv.locator('.show-list li[data-show=proof] .show-go').click();
+    const good = await pv.waitForFunction(() => { const s = OTAMESHI_SHOW.state(); return s && s.key === 'proof' && s.done; }, null, { timeout: 60000 }).then(() => pv.evaluate(() => OTAMESHI_SHOW.state().log.every(Boolean)), () => false);
+    await pv.locator('.show-home').click(); await pv.waitForSelector('.show-list'); await pv.waitForTimeout(300);
+    const left = await all(); assert(good && !sent.length && left.every((x) => /,false,0,0$/.test(x)), `証拠の案内は、外へ何も送らない。見本は、終わると消える（送った数 ${sent.length}・残り ${left.join(' / ') || 'なし'}）`);
+    await pv.evaluate(() => { delete window.OTAMESHI_SHOW_RATE; Tsuzuri.App.navigate('home'); }); await button(pv, '書いた日の証拠を、ほんとうに残してみる').click(); await pv.waitForSelector('.modal .dp-go'); await pv.waitForTimeout(300);
+    const quiet = sent.length; await pv.locator('.modal .dp-go .btn').click(); await pv.waitForSelector('.modal .dp-item', { timeout: 20000 }); await pv.waitForTimeout(300);
+    const got = await all(); const mine = got.filter((x) => !/,false,0,0$/.test(x));
+    assert(!quiet && sent.length === 3 && POOLS.every((h) => sent.some((x) => x.host === h)) && sent.every((x) => x.n === 32) && mine.length === 1 && /^練習帳：書いた日の証拠,true,1,1$/.test(mine[0]) && /確定待ち/.test(await pv.locator('.modal .dp-item').textContent()),
+      `「この作品で始める」を押したときだけ、32バイトの記号を3か所へ送り、「確定待ち」で残る（${sent.map((x) => x.host + ' ' + x.n).join('・')}・${mine.join(' / ')}）`);
+    await pv.locator('.modal-header button[title="閉じる"]').last().click(); await pv.evaluate(async () => { await Tsuzuri.DateProof.turn(Tsuzuri.App.project.id, false); Tsuzuri.App.navigate('home'); }); await pv.unroute(HOSTS); await same('書いた日の証拠を残した');
+  }
+  if (await has(pv, 'rights')) {
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, '権利と、使うときの決まりを読む').click(); const say = await pv.locator('.modal .rights-list').textContent();
+    assert(/あなたのものです/.test(say) && /公式アプリではありません/.test(say), '「権利と、使うときの決まりを読む」で、決まりの画面が開く'); await pv.locator('.modal-header button[title="閉じる"]').last().click();
   }
   if (await has(pv, 'aicost')) {
     // AI の料金の画面：キーを入れていなければ「いまは 0円」。本番のキーは見えない・変わらない
