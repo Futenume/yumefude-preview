@@ -31,7 +31,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     lore: ['person', 'relmap', 'gift', 'names', 'timeline', 'world'],
     ideas: ['idea', 'idea-find', 'foreshadow', 'reading', 'idea-lore', 'plot'],
     plot: ['plot', 'plot-ch', 'outline', 'foreshadow', 'ch-order', 'idea-lore'],
-    map: ['map-new', 'map-land', 'map-stamp', 'map-road', 'map-nation', 'map-dist'],
+    map: ['map-new', 'map-land', 'map-stamp', 'map-range', 'map-road', 'map-dist'],
   };
   const TL = ['tl-rows', 'tl-months', 'tl-pace', 'tl-same', 'tl-kind', 'age']; // 設定資料の年表を開いているとき
   function examples() {

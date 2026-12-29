@@ -260,9 +260,17 @@
   const ISLAND = ['island', '練習帳：小さな島の地図', exampleIsland];
   /** 地図がまだない例（「現実の世界から作る」を試す） */
   const REAL = ['real', '練習帳：現実の世界の地図', (p) => { p.maps = []; }];
+  /** 国が8つある、例の地図（国の範囲を見る・直す）。新しく作る地図と同じように、はじめから中まで塗る */
+  function exampleNations(p, dry) {
+    if (dry) { p.maps = ['エルデの大陸']; return; }
+    const m = NS.MapEngine.newMap('エルデの大陸', { preset: 'continent', size: 's', seed: 12, countries: true, towns: true, names: true }); m.style.areaStyle = 'fill'; p.maps = [m];
+  }
+  const NATIONS = ['nations', '練習帳：国が8つある大陸の地図', exampleNations];
   const toEmptyMap = () => { App.navigate('map'); return until(() => document.querySelector('.map-empty-btns')); };
   /** 地図を描き終わるまで待つ（道具は「選択」、下の「詳細」は閉じた形から始める） */
   const toMap = async () => { App.navigate('map'); for (let i = 0; i < 200; i++) { const m = document.querySelector('.map-progress'); if (document.querySelector('.map-stage canvas') && (!m || m.hidden || !m.getClientRects().length)) return; await new Promise((r) => setTimeout(r, 50)); } };
+  /** 地図を開いて、道具を「選択」にする（前に使った道具が残っていることがある） */
+  const toLook = async () => { await toMap(); const b = document.querySelector('.map-tool[data-tool="select"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); };
   /** 地図のある例は、作るのに少し時間がかかる。押したボタンに「用意しています…」と出してから作る */
   const slowly = (run) => async (e) => {
     const b = e && e.currentTarget; const t = b && b.querySelector('span'); const was = t && t.textContent;
@@ -343,6 +351,7 @@
     prize: ['新人賞の一覧を開く', 'trophy', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PrizeDialog.open(); })],
     sites: ['投稿サイト用の書き出しを開く', 'upload', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open(); })],
     real: ['現実の世界から地図を作ってみる', 'globe', () => openExample(...REAL, toEmptyMap, '地図がまだない練習帳です。「現実の世界から作る」を押して、好きな国や島を選んでみてください')],
+    nations: ['国の範囲を見て、直してみる', 'polygon', slowly(() => openExample(...NATIONS, toLook, '国が8つある地図を、別の練習帳に作りました。国の中を押すと、範囲が光ります。「広げる」「分ける」も試せます'))],
     erase: ['地図の「消す」を試す', 'eraser', slowly(() => openExample(...ISLAND, toMap, '島の地図を、別の練習帳に作りました。「消す」と「海・湖」でなぞって、ちがいを試せます'))],
     ask: ['質問してみる', 'ask', () => NS.AskView.open()],
     aicost: ['AI の料金の画面を見る', 'yen', () => App.openSettings('ai')],
@@ -366,6 +375,7 @@
     sites: () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open({ format: 'narou' }); return until(() => document.querySelector('.modal .publish-go')); }),
     island: () => openExample(...ISLAND, toMap),
     real: () => openExample(...REAL, toEmptyMap),
+    nations: () => openExample(...NATIONS, toLook),
     ask: () => openExample(...ROWS, () => { App.navigate('home'); return until(() => document.querySelector('.home-ask')); }), // 作品を開いておくと、答えの下に「〇〇を開く」が出る
     ai: () => { App.navigate('home'); App.openSettings('ai'); return until(() => document.querySelector('.modal .ai-bill')); },
   }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key)); // 今回の新しいものを、先に

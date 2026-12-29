@@ -5662,13 +5662,20 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     });
     // 領域（国の塗りなど）は範囲で切り抜く
     (src.areas || []).forEach((ar) => {
-      const clipped = clipPolygon(ar.points || [], x0, y0, x1, y1);
-      if (clipped.length < 3) return;
-      const pts = clipped.map(tf);
-      let a2 = 0;
-      for (let i = 0; i < pts.length; i++) { const p = pts[i]; const q = pts[(i + 1) % pts.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
-      if (Math.abs(a2) / 2 < cell * cell * 4) return;
-      map.areas.push(Object.assign({}, ar, { id: 'ar' + sid(), points: pts, nameLabel: ar.nameLabel ? (labelId.get(ar.nameLabel) || '') : ar.nameLabel, _a: Math.abs(a2) / 2 }));
+      const cut = (list) => { // 切り抜いた輪と、その広さ（小さすぎれば null）
+        const clipped = clipPolygon(list || [], x0, y0, x1, y1);
+        if (clipped.length < 3) return null;
+        const pts = clipped.map(tf);
+        let a2 = 0;
+        for (let i = 0; i < pts.length; i++) { const p = pts[i]; const q = pts[(i + 1) % pts.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
+        return Math.abs(a2) / 2 < cell * cell * 4 ? null : { pts, size: Math.abs(a2) / 2 };
+      };
+      const outer = cut(ar.points);
+      if (!outer) return;
+      const next = Object.assign({}, ar, { id: 'ar' + sid(), points: outer.pts, nameLabel: ar.nameLabel ? (labelId.get(ar.nameLabel) || '') : ar.nameLabel, _a: outer.size });
+      const holes = (ar.holes || []).map(cut).filter(Boolean); // 国の中にある別の国などの分の穴
+      if (holes.length) next.holes = holes.map((q) => q.pts); else delete next.holes;
+      map.areas.push(next);
     });
     // いちばん広く写っている国（この地図の主役）は淡く塗り、まわりの国は色を残す（地図帳の「地方図」の見せ方）
     if (map.areas.length) {
@@ -5707,9 +5714,9 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   /**
    * 範囲の番号の表（lab。gw×gh マス）から、番号 r の範囲の外周をたどって、間引いた輪にする（マスの角の座標）。
-   * 穴（内側の輪）と、min マスより小さいかけらは除く。戻り値：[{ pts, area }]
+   * min マスより小さいかけらは除く。穴（内側の輪）も除くが、holes が真なら、穴も返す（area が負）。戻り値：[{ pts, area }]
    */
-  function traceRegion(lab, gw, gh, r, min, eps, box) {
+  function traceRegion(lab, gw, gh, r, min, eps, box, holes) {
     const [bx0, by0, bx1, by1] = box || [0, 0, gw - 1, gh - 1]; // 調べる所（分かっていれば、範囲を囲む箱）
     const W1 = gw + 1;
     const inR = (x, y) => x >= 0 && y >= 0 && x < gw && y < gh && lab[y * gw + x] === r;
@@ -5759,7 +5766,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     loops.forEach((lp) => {
       let a2 = 0;
       for (let i = 0; i < lp.length; i++) { const p = lp[i]; const q = lp[(i + 1) % lp.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
-      if (a2 <= 0 || a2 / 2 < min) return; // 穴（内側の輪）や小さすぎる島は除く
+      if ((a2 <= 0 && !holes) || Math.abs(a2) / 2 < min) return; // 穴（内側の輪）や小さすぎる島は除く
       // 閉じた輪は、始点から一番遠い点で2つに分けて間引く（始点と終点が同じだと間引けないため）
       let far = 0; let fd = -1;
       lp.forEach((p, i) => { const d = Math.hypot(p[0] - lp[0][0], p[1] - lp[0][1]); if (d > fd) { fd = d; far = i; } });
@@ -5769,8 +5776,34 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     return out;
   }
 
+  /**
+   * 長い辺の途中に点を足して、となり合う辺の長さを2倍までにそろえる。地図は点をなめらかな曲線（Catmull–Rom）でつないで描くので、
+   * 長い辺のすぐ隣に短い辺があると、角が外へふくらんでしまう。closed：輪（最後の点と最初の点もつながる）
+   */
+  function evenEdges(pts, closed) {
+    const n = pts.length;
+    if (n < 3) return pts;
+    const segs = closed ? n : n - 1;
+    const L = [];
+    for (let i = 0; i < segs; i++) { const a = pts[i]; const b = pts[(i + 1) % n]; L.push(Math.hypot(b[0] - a[0], b[1] - a[1])); }
+    const at = (i) => (closed ? L[(i + segs) % segs] : i < 0 || i >= segs ? Infinity : L[i]);
+    const out = [];
+    for (let i = 0; i < segs; i++) {
+      const a = pts[i]; const b = pts[(i + 1) % n]; const l = L[i];
+      out.push(a);
+      const cut = [];
+      const back = [];
+      for (let d = Math.max(1.5, at(i - 1)) * 2, s = d; s < l / 2; d *= 2, s += d) cut.push(s);
+      for (let d = Math.max(1.5, at(i + 1)) * 2, s = d; s < l / 2; d *= 2, s += d) back.push(l - s);
+      cut.concat(back.reverse()).forEach((t) => out.push([a[0] + (b[0] - a[0]) * t / l, a[1] + (b[1] - a[1]) * t / l]));
+    }
+    if (!closed) out.push(pts[n - 1]);
+    return out;
+  }
+
   /** 範囲の番号の表から、陸（land(k) が真のマス）の上で違う範囲どうしが接する辺をつないで、間引いた線にする（マスの角の座標） */
-  function traceBorders(lab, gw, gh, land, eps) {
+  function traceBorders(lab, gw, gh, land, eps, box) {
+    const [bx0, by0, bx1, by1] = box || [0, 0, gw - 1, gh - 1];
     const W1 = gw + 1;
     const adjV = new Map();
     const addU = (a, b) => {
@@ -5779,8 +5812,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       adjV.get(a).push(b);
       adjV.get(b).push(a);
     };
-    for (let y = 0; y < gh; y++) {
-      for (let x = 0; x < gw; x++) {
+    for (let y = by0; y <= by1; y++) {
+      for (let x = bx0; x <= bx1; x++) {
         const k = y * gw + x;
         if (!land(k) || lab[k] < 0) continue;
         if (x + 1 < gw && land(k + 1) && lab[k + 1] >= 0 && lab[k + 1] !== lab[k]) addU(y * W1 + x + 1, (y + 1) * W1 + x + 1);
@@ -5809,14 +5842,21 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     };
     adjV.forEach((nb, v) => { if (nb.length !== 2) nb.forEach((w) => { if (!usedE.has(ek(v, w))) chains.push(walk(v, w)); }); });
     adjV.forEach((nb, v) => { nb.forEach((w) => { if (!usedE.has(ek(v, w))) chains.push(walk(v, w)); }); });
-    return chains.filter((ch) => ch.length >= 3).map((ch) => rdp(ch.map((v) => [v % W1, (v / W1) | 0]), eps)).filter((pts) => pts.length >= 2);
+    return chains.filter((ch) => ch.length >= 3).map((ch) => {
+      const pts = ch.map((v) => [v % W1, (v / W1) | 0]);
+      if (ch[0] !== ch[ch.length - 1]) return rdp(pts, eps);
+      // ほかの国の中にすっぽり入った国の境（閉じた輪）は、いちばん遠い点で2つに分けて間引く
+      let far = 0; let fd = -1;
+      pts.forEach((p, i) => { const d = Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]); if (d > fd) { fd = d; far = i; } });
+      return rdp(pts.slice(0, far + 1), eps).concat(rdp(pts.slice(far), eps).slice(1));
+    }).filter((pts) => pts.length >= 2);
   }
 
   /**
    * 国などの範囲の名前の置き場所を決める。lab：範囲の番号の表、names・size：番号ごとの名前と陸のマス数、obstacles：先に置いた町など。
    * 戻り値：{ inner（範囲の縁からの距離）, bestAt（いちばんよいマス）, posOf（番号ごとの { x, y, fs, halfW, rot, box }） }
    */
-  function placeRegionNames(map, H, lab, names, size, obstacles) {
+  function placeRegionNames(map, H, lab, names, size, obstacles, strict) {
     const { gw, gh, cell } = map;
     const N = gw * gh;
     const n = names.length;
@@ -5914,6 +5954,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         const y = Math.max(ey + cell * 3, Math.min(gh * cell - ey - cell * 3, (((k / gw) | 0) + 0.5) * cell));
         return { x, y, fs, halfW, rot, box: { x0: x - ex, x1: x + ex, y0: y - ey, y1: y + ey } };
       };
+      // strict：名前の真ん中が、自分の国の中にある所だけ（地図の端の国は、名前を端から離すと、となりの国の上に出てしまうことがある）
+      const outside = (q) => strict && lab[Math.floor(q.y / cell) * gw + Math.floor(q.x / cell)] !== r;
       let pick = null;
       for (const w of [true, false]) {
         wide = w;
@@ -5922,7 +5964,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
           for (const c of list) {
             if (c.sc < bestSc[r] - 6) break;
             const q = at(c.k, fs);
-            if (!hit(q.box) && !(avoidPeaks && onPeaks(q.box))) { pick = q; break; }
+            if (!hit(q.box) && !(avoidPeaks && onPeaks(q.box)) && !outside(q)) { pick = q; break; }
           }
           if (pick) break;
         }
@@ -5933,10 +5975,11 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
         wide = false;
         for (const c of list) {
           const q = at(c.k, 11);
-          if (!hit(q.box)) { pick = q; break; }
+          if (!hit(q.box) && !outside(q)) { pick = q; break; }
         }
       }
       wide = true;
+      if (!pick && strict) { const c = list.find((v) => !outside(at(v.k, 11))); if (c) pick = at(c.k, 11); }
       if (!pick) pick = at(bestAt[r], Math.max(11, Math.round(fs0 * 0.72)));
       boxes.push(Object.assign({ country: true }, pick.box));
       posOf[r] = pick;
@@ -6421,6 +6464,6 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
 
   NS.MapEngine = {
     BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, FIELD_REACH, autoStamps, thinTrees, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
-    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, placeRegionNames, autoFeatureNames, regionMap, mapGeo, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
+    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, evenEdges, rdp, placeRegionNames, autoFeatureNames, regionMap, mapGeo, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

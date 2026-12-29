@@ -133,6 +133,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       text: () => '{{plus:新しい地図}} で、大陸や島を自動で作ります。地形・大きさ・気候は、あとから変えられます。',
     },
     {
+      id: 'map-nation', route: 'map', title: '国の範囲を見る',
+      at: () => q('.map-tool[data-tool="select"]'),
+      when: () => { const V = NS.Views && NS.Views.map; const m = V && V.current && V.current(); return !!m && m.areas.some((a) => !a.creature); },
+      used: () => !!UI.lsGet('tsuzuri.map.lit', false),
+      text: () => `{{cursor:選択}} のまま国を${touch() ? '押す' : 'クリックする'}と、その国の範囲が光ります。範囲を広げる・分けるなども、${drawers() ? '下' : '右'}に出るボタンでできます。`,
+    },
+    {
       id: 'map-move', route: 'map', title: '地図を動かす',
       at: () => q('.map-tool[data-tool="pan"]'),
       used: () => false,

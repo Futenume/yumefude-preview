@@ -116,6 +116,20 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const closer = (name) => { const s = town(name); if (s) NS.Views.map.revealStamp(s.id, { minPx: 24 }); };
   const nameBox = () => { const f = [...document.querySelectorAll('.map-inspector .field')].find((e) => { const l = e.querySelector('.field-label'); return l && l.textContent.trim().startsWith('名前（地図に'); }); return f && seen(f.querySelector('input')); };
 
+  // ───── 国の範囲 ─────
+  const REALM = 'ターン王国'; const NEXT = 'ボソド帝国';
+  const nation = () => NS.Views.map.nation();
+  const realm = (name) => { const a = NS.Views.map.current().areas.find((x) => x.name === name); return a && NS.Areas.keyOf(a); };
+  /** その国の広さ（升の数） */
+  const wide = (name) => { const m = NS.Views.map.current(); const E = NS.MapEngine; const t = NS.Areas.table(m, E.decodeHeights(m.height, m.gw * m.gh)); return NS.Areas.counts(t)[t.list.findIndex((g) => g.name === name)]; };
+  // 例の大陸（seed 12）の、ターン王国の何もない所と、南の国境を内から外へなぞる点（地図の中の位置）
+  const INSIDE = [340, 356]; const EDGE = [[348, 376], [345, 410], [338, 442], [318, 452], [318, 424], [316, 398], [296, 402], [296, 430], [290, 450], [272, 440], [272, 412]]; // 筆が細いパソコンでも、真ん中に穴が残らないように往復する
+  /** 地図の中の点の並びを囲む四角 */
+  const around = (pts, pad) => (drawn() ? spot(() => { const p = pts.map(onMap()); const [xs, ys] = [0, 1].map((d) => p.map((v) => v[d])); const [left, top, right, bottom] = [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad]; return { left, top, right, bottom, width: right - left, height: bottom - top }; }, true) : null);
+  const tile = (word) => seen([...document.querySelectorAll('.map-inspector .nat-tile')].find((b) => b.textContent.trim() === word));
+  const nationTab = () => seen(q('.map-inspector .insp-tabs .tab[data-tab="nation"]'));
+  let wideWas = 0; // 広げる前の広さ
+
   /** 質問を打って、「調べる」を押す */
   const wonder = async (el, a, text) => (await a.type(el, text)) && a.press(q('.modal .ask-submit'));
 
@@ -182,6 +196,19 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: 'サイトを選ぶと、ボタンも変わります。「カクヨム」を押してみます。', at: () => [...document.querySelectorAll('.modal .publish .chip, .modal .chips .chip')].find((b) => b.textContent.trim() === 'カクヨム'), act: 'tap', then: () => q('.modal .publish-go'), ok: () => /カクヨムを開く/.test(q('.modal .publish-go').textContent) },
         { say: '押すと、文章がコピーされて、カクヨムの画面が新しいタブで開きます（いまは押しません）。', at: () => q('.modal .publish-go') },
         { say: '開いたあとにどこを押すかは、ここで読めます。貼り付けと投稿は、自分で行います。', at: () => q('.modal .publish-guide summary'), act: 'tap', then: () => q('.modal .publish-guide ul'), wait: 3000, ok: () => q('.modal .publish-guide details').open },
+      ],
+    },
+    {
+      key: 'nations', name: '国の範囲', title: '地図：国の範囲を見る・直す', icon: 'polygon', own: 'nations',
+      what: '国を押すと、どこからどこまでがその国かが光ります。国境も、なぞって直せます。',
+      open: () => ex.nations(), close: () => ex.seal('nations'),
+      steps: [
+        { say: '国の中か、国の名前を押すと、その国の範囲だけが、明るく光ります。', at: () => around([INSIDE], 26), slow: 30000, act: (s, a) => { const p = onMap()(INSIDE); return a.trace(q('.map-canvas'), [p, p]); }, wait: 3400, ok: () => nation().lit === realm(REALM) },
+        { say: '広さも出ます。範囲を直すときは、下のボタンを押します。「広げる」を押してみます。', at: () => tile('広げる'), act: 'tap', wait: 1200, ok: () => nation().mode === 'grow' && /km²/.test(q('.map-inspector').textContent) },
+        { say: '国の中から外へ、国境をなぞります。なぞった所が、この国になります。', at: () => around(EDGE, 14), more: 3000, act: async (s, a) => { wideWas = wide(REALM); return a.trace(q('.map-canvas'), fine(EDGE).map(onMap())); }, wait: 3000, ok: () => wide(REALM) > wideWas * 1.05 },
+        { say: '国境の線と広さも、いっしょに直ります。やりすぎても、「元に戻す」で戻せます。', at: () => q('.map-topbar button[title^="元に戻す"]'), act: 'tap', wait: 2200, ok: () => wide(REALM) === wideWas },
+        { say: '「地図の設定」は、名前つきで、上に置きました。「国・領域」には、国の一覧もあります。', at: () => q('.map-topbar .map-set'), act: async (el, a) => { if (!(await a.press(el))) return false; a.clear(); const t = await a.find(nationTab); return !!t && a.press(t); }, then: () => seen(q('.map-inspector .nat-list')), wait: 2400, ok: () => document.querySelectorAll('.map-inspector .nat-row').length === 8 },
+        { say: `一覧から選んでも、光ります。「${NEXT}」を押してみます。`, at: () => [...document.querySelectorAll('.map-inspector .nat-row')].find((b) => b.textContent.includes(NEXT)), act: 'tap', wait: 3000, ok: () => nation().lit === realm(NEXT) },
       ],
     },
     {
@@ -278,7 +305,8 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: 'ミオの国籍は、まだ空です。「地図で国を足す」を押すと、地図が開きます。', at: () => by('.field-cell[data-field="nation"] .btn', '地図で国を足す'), act: 'tap', wait: 1500, ok: () => NS.App.route === 'map' },
         { say: '国にしたい所を、指でぐるっと囲みます。ここでは、東の半島を囲みます。', at: peninsula, slow: 30000, more: 3500, act: (s, a) => a.trace(q('.map-canvas'), fine(COAST).map(onMap())), wait: 1500, ok: () => !!q('.area-new input') },
         { say: `囲むと、名前を書く欄が出ます。「${LAND}」と書いてみます。`, at: () => q('.area-new input'), more: 800, act: (el, a) => a.type(el, LAND), ok: () => q('.area-new input').value === LAND },
-        { say: 'このボタンを押すと、国籍に入って、人物の画面に戻ります。', at: () => q('.area-new .btn-primary'), act: 'tap', then: () => cell('nation'), wait: 1500, ok: () => written('nation') === LAND },
+        { say: '下に、ほかの国があると、こう聞かれます。「独立した国にする」を押します。', at: () => by('.area-new .btn', '独立した国にする'), act: 'tap', then: () => by('.area-new .btn', `「${LAND}」を国籍に`), ok: () => !!by('.area-new .btn', `「${LAND}」を国籍に`) && !by('.area-new .btn', '独立した国にする') },
+        { say: 'このボタンを押すと、国籍に入って、人物の画面に戻ります。', at: () => by('.area-new .btn', `「${LAND}」を国籍に`), act: 'tap', then: () => cell('nation'), wait: 1500, ok: () => written('nation') === LAND },
         { say: 'ミオの国籍に入りました。ほかの人物も、この国を札で選べるようになっています。', at: () => cell('nation'), ok: () => !!chip('nation', LAND) },
       ],
     },

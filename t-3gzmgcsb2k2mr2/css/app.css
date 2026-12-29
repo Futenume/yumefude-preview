@@ -1492,6 +1492,7 @@ ruby rt { font-size: 0.5em; }
 .marker-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
 .marker-row { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: center; text-align: left; border: 0; background: none; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
 .marker-row:hover { background: var(--surface-2); }
+@media (pointer: coarse) { .marker-row { min-height: 44px; font-size: 14px; } }
 .hint-list { margin: 6px 0 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
 .hint-details summary { cursor: pointer; color: var(--ink-2); }
 .map-empty { height: 100%; display: grid; place-items: center; overflow: auto; }
@@ -1626,6 +1627,7 @@ html.kbd-up .rm { min-height: 0; }
   }
   .sheet-handle { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 0 14px; position: sticky; top: 0; background: var(--surface); z-index: 1; }
   .map-topbar .map-select { max-width: 150px; }
+  .insp-tabs { top: 40px; } /* 上の「詳細」の帯の下に */
   .gen-dialog { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 759px) {
@@ -3083,8 +3085,15 @@ html.touring * { scroll-margin: 64px 0 72px; }
   #toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
 /* 地図の道具の列が下にあるとき：知らせは、道具の上に出す（知らせの中で「〇〇を使って」と案内した道具を、隠さないため） */
-@media (max-width: 899px) { html.on-map #toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
-@media (max-width: 759px) { html.on-map #toast { bottom: calc(134px + env(safe-area-inset-bottom)); } }
+@media (max-width: 899px) { html.on-map #toast { bottom: calc(80px + var(--sheet-h, 0px) + env(safe-area-inset-bottom)); } } /* --sheet-h：開いている「詳細」の高さ（js/views/map.js） */
+@media (max-width: 759px) {
+  html.on-map #toast { bottom: calc(134px + var(--sheet-h, 0px) + env(safe-area-inset-bottom)); }
+  /* スマートフォンの地図の上の帯：1段目に地図の名前・元に戻す・「地図の設定」、2段目に残り（2段に収めて、地図を広く） */
+  .map-topbar { gap: 4px 8px; }
+  .map-topbar .map-select { flex: 1 1 90px; min-width: 0; max-width: none; }
+  .map-topbar .toolbar-group .btn-sm:has(.icon):has(span) .icon { display: none; } /* 「レイヤー」「書き出し」は文字だけに */
+}
+@media (hover: none) and (pointer: coarse) { .map-keys { display: none; } } /* 指だけの端末では、キー操作の一覧は出さない */
 
 /* ───── 画面のキーボードが出ている間（スマートフォン。js/keyboard.js が html に kbd-up を付ける） ─────
    キーボードの上に残る見えている所（上から --vv-top、高さ --vv-h）にアプリを合わせ、文字を書く所を広く取る。
@@ -3119,12 +3128,13 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .write-layout.typing-body .kbd-close { display: inline-flex; color: var(--accent); font-weight: 700; }
 }
 
-/* スマートフォン・タブレット：地図の下の「詳細」は、ふだん低く出して地図を広く見せる（「広げる」で高く。Apple HIG「Sheets」の detent） */
+/* スマートフォン・タブレット：地図の下の「詳細」は、ふだん低く出して地図を広く見せる（「大きくする」で高く。Apple HIG「Sheets」の detent） */
 .sheet-grow { display: none; }
 @media (max-width: 899px), (max-height: 500px) and (min-width: 560px) and (any-pointer: coarse) and (not (width: 980px)) {
   .map-inspector:not(.sheet-full) { max-height: min(170px, 32%); }
-  /* 低いときは、道具の説明（地図の下の案内と同じ文）を省いて、素材の一覧や大きさなど、すぐ使う物を先に見せる。「広げる」と出る */
+  /* 低いときは、道具の説明（地図の下の案内と同じ文）を省いて、素材の一覧や大きさなど、すぐ使う物を先に見せる。「大きくする」と出る */
   .map-inspector:not(.sheet-full) .tool-hint, .map-inspector:not(.sheet-full) .insp-ask > h3 { display: none; }
+  .map-inspector.sheet-tool:not(.sheet-full) { max-height: min(212px, 42%); }
   .map-inspector.sheet-ask:not(.sheet-full) { max-height: min(236px, 46%); }
   .sheet-grow { display: inline-flex; margin-left: auto; min-height: 36px; }
 }
@@ -3541,6 +3551,55 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .area-new .errand { padding: 0; background: none; }
 .area-new { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--accent); border-radius: 10px; }
 .area-new .field-label { color: var(--ink); font-weight: 700; }
+.area-new-cut { display: flex; flex-direction: column; gap: 6px; }
+.area-new-cut p { margin: 0; }
+
+/* 地図の「領域」（国などの範囲）：選んだ国の箱・直し方の切り替え・国の一覧（js/views/map-nation.js） */
+/* 「地図の設定」を押したとき、もう開いていたら、ここだと分かるように一度だけ囲む */
+@keyframes insp-here { 0%, 55% { outline-color: var(--accent); } 100% { outline-color: transparent; } }
+.map-inspector.here { outline: 3px solid transparent; outline-offset: -3px; animation: insp-here 1.1s ease-out; }
+.insp-tabs { position: sticky; top: 0; z-index: 1; padding: 4px 10px 0; border-bottom: 1px solid var(--line); background: var(--surface); }
+.insp-tabs .tab { flex: 1 1 auto; justify-content: center; text-align: center; padding-left: 6px; padding-right: 6px; }
+.insp-tabs + .insp-section > h3 { display: none; } /* タブの名前と同じ見出し */
+.insp-tabs + .insp-section .marker-list { max-height: none; overflow: visible; } /* 一覧だけが別に動かないように、「詳細」ごと送る */
+.nat-head { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.nat-head p, .nat-now { margin: 0; }
+.nat-now { line-height: 1.6; }
+.nat-now .nat-dot { display: inline-block; margin: 0 7px 0 2px; vertical-align: -3px; }
+.nat-size-row { display: flex; align-items: center; gap: 10px; }
+.nat-size-row > .row { flex: 1; }
+.nat-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.nat-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; line-height: 1.2; cursor: pointer; word-break: keep-all; }
+.nat-tile:hover { background: var(--surface-2); }
+.nat-tile .icon { color: var(--accent); }
+.nat-back { margin-left: auto; }
+.nat-look2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.nat-pick { min-height: 36px; padding: 4px 6px; border: 0; border-radius: 9px; background: none; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+.nat-pick.active { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: var(--shadow); }
+.nat-title { display: flex; align-items: center; gap: 8px; min-width: 0; line-height: 1.4; }
+.nat-title strong { font-size: 16px; overflow-wrap: anywhere; }
+.nat-size { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.nat-lit { color: var(--ink-2); }
+.nat-dot { flex: none; width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1px var(--surface), 0 0 0 2px var(--line-strong, var(--ink-2)); }
+.nat-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.nat-acts .btn { flex: 1 1 auto; justify-content: center; white-space: nowrap; }
+.nat-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.nat-mode { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0; border-radius: 9px; background: none; color: var(--ink-2); font: inherit; font-size: 12px; line-height: 1.25; cursor: pointer; word-break: keep-all; }
+.nat-mode:hover { color: var(--ink); }
+.nat-mode.active { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.nat-list { display: flex; flex-direction: column; gap: 2px; }
+.nat-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nat-row:hover { background: var(--surface-2); }
+.nat-row.active { background: var(--accent-soft); font-weight: 700; }
+.nat-name { overflow-wrap: anywhere; }
+.nat-km { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.nat-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.nat-chip { display: inline-flex; align-items: center; gap: 7px; }
+.nat-more > summary, .nat-look > summary { cursor: pointer; padding: 6px 0; }
+.nat-more > .nat-chips { padding-top: 6px; }
+.nat-intro { padding: 12px; border-radius: 10px; background: var(--accent-soft); }
+.nat-intro ol { margin: 6px 0 10px; padding-left: 1.5em; line-height: 1.7; }
+@media (any-pointer: coarse) { .nat-row, .nat-chip, .nat-pick, .insp-tabs .tab, .nat-acts .btn, .nat-intro .btn, .area-new-cut .btn, .nat-more > summary, .nat-look > summary { min-height: 44px; } .nat-more > summary, .nat-look > summary { display: flex; align-items: center; } }
 @media (pointer: coarse) {
   .residents .chip, .residents .btn, .residents-list .check, .errand .btn { min-height: 44px; }
 }
@@ -3641,9 +3700,11 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .map-tools { grid-row: 1; grid-column: 1; flex-direction: column; overflow-x: hidden; overflow-y: auto; border-top: 0; border-right: 1px solid var(--line); scrollbar-width: none; }
   .map-tool { flex: 0 0 44px; }
   .map-stage { grid-column: 2; }
-  .map-inspector, .map-inspector:not(.sheet-full), .map-inspector.sheet-ask:not(.sheet-full) { position: static; grid-column: 3; max-height: none; border-top: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+  .map-inspector, .map-inspector:not(.sheet-full), .map-inspector.sheet-tool:not(.sheet-full), .map-inspector.sheet-ask:not(.sheet-full) { position: static; grid-column: 3; max-height: none; border-top: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
   .sheet-grow { display: none; }
   .map-hint { padding: 4px 10px; font-size: 11.5px; line-height: 1.45; }
+  .map-layout.sheet-open.nat-on .map-hint { display: none; } /* 同じことが「詳細」に出ている。光っている範囲を隠さない */
+  .nat-mode, .nat-tile { padding: 4px 0; font-size: 11px; }
   /* プロット：見出しの説明は省き、進み具合・絞り込みを2段に収めて、カードの列を広く */
   .plot { padding-top: 6px; gap: 6px; }
   .plot-head { gap: 4px 14px; justify-content: flex-start; }

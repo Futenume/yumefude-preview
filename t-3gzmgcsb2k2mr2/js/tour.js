@@ -355,7 +355,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
     'プロット': '物語の流れ（どの順に、何が起きるか）を考える所です。場面を1枚ずつカードにして、列に並べます。',
     '素材': '地図に置く絵です（城・町・木・山など）。',
     '道具': '地図を描くときに選ぶ、働きの決まったボタンです（陸・素材・選択など）。選んだ道具で、地図を押したときに起きることが変わります。',
-    '詳細': '選んだ物の名前などを書く欄です。',
+    '詳細': '選んだ物の名前などを書く所です。何も選んでいないときは、国や地名の一覧と、地図の設定が出ます。',
     'バックアップ': '作品をまるごと1つのファイルにして、別に取っておくことです。もしもの時に、そのファイルから元に戻せます。',
     '書き出し': '作品を、ほかのアプリや投稿サイトで使える形のファイルにすることです。',
     '採点': '作品の面白さなどに、10点満点で目安の点を付ける機能です。',
@@ -981,7 +981,7 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
             const V = MAPV();
             c.s.selId = null;
             // 置いた素材が画面の外や「詳細」の下に隠れていたら、見える所へ動かす。指で押しにくいほど小さければ、拡大する
-            if (V && V.revealStamp) V.revealStamp(c.s.stampId, { minPx: touch() ? 40 : 0 });
+            if (V && V.revealStamp) V.revealStamp(c.s.stampId, { minPx: touch() ? 40 : 30 });
           },
           ops: [
             {
@@ -997,13 +997,13 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
               after: (c) => { const x = mapSel().find((y) => y.k === 'stamp'); c.s.selId = x ? x.id : null; },
               nudge: () => (mapSel().some((x) => x.k === 'label')
                 ? `地名の文字が選ばれました。同じ所をもう一度${tapWord()}ます。下の素材を選べます。`
-                : null),
+                : mapSel().some((x) => x.k === 'area') ? `国が選ばれました。同じ所をもう一度${tapWord()}ます。そこの素材を選べます。` : null),
               demo: (c) => { if (MAPV() && MAPV().selectStamps) MAPV().selectStamps([c.s.stampId]); },
               hint: '素材の真ん中あたりを押すと選べます。',
             },
             opTap(() => mapNameInput() || byTitle('パネルを表示/隠す'), () => (mapNameInput()
               ? `${drawers() ? '下に出た' : '右の'}「名前」の欄を押します。`
-              : '上の {{panel:パネル}} を押して、「詳細」を開きます。'), {
+              : '上の {{詳細}} を押して、「詳細」を開きます。'), {
               list: () => `${drawers() ? '下に出る' : '右の'}「名前」の欄を押します。`,
               screen: 'map', needs: (c) => !!stampOf(c.s.selId), back: 0, goal: () => entered(mapNameInput()), keep: (c) => [placedRect(mapStage(), c.s.stampId)],
             }),
@@ -1137,8 +1137,8 @@ if (!window.OTAMESHI) { if (!window.__otameshiStop) { window.__otameshiStop = 1;
       title: '見学：地図のくわしい機能', minutes: 2, mode: 'sample',
       desc: 'サンプル作品で、領域・詳細・到達圏（何日で行けるか）・地図の書き出しを見ます。',
       steps: [
-        { route: 'map', at: () => q('.map-tool[data-tool="area"]'), title: '領域', text: '{{polygon:領域}} は、国や地方を囲んで色を塗る道具です。\n設定資料の生物を選ぶと、その生き物の「すみか」として網かけで描きます。' },
-        { route: 'map', reveal: 'mapSheet', prep: () => { if (MAPV() && MAPV().selectStamps) MAPV().selectStamps([]); }, at: () => q('.map-inspector'), title: '詳細パネル', text: () => `${drawers() ? '下から出る' : ''}「詳細」には、次のものが出ます。\n・選んだものの設定\n・地名の一覧と「道のり表」（地名どうしが何日かかるか）\n・地図の設定（物語の足どり・年表の出来事・凡例・マス目の番地・「時代」など）` },
+        { route: 'map', at: () => q('.map-tool[data-tool="area"]'), title: '領域', text: '「領域」は、国や領地の範囲のことです。\n・{{polygon:領域}} の道具でなぞると、国の範囲が広がります。けずる・分ける・新しく作る、もここで選べます。\n・{{cursor:選択}} のまま国を押すと、その国の範囲が光ります。\n・設定資料の生物の「すみか」も、囲んで描けます。' },
+        { route: 'map', reveal: 'mapSheet', prep: () => { if (MAPV() && MAPV().selectStamps) MAPV().selectStamps([]); }, at: () => q('.map-inspector'), title: '詳細パネル', text: () => `${drawers() ? '下から出る' : ''}「詳細」には、選んだ物の設定が出ます。何も選んでいないときは、3つに分かれています。\n・国・領域：国の一覧。押すと、その範囲が光ります。\n・地名：地名の一覧と「道のり表」（地名どうしが何日かかるか）\n・地図の設定：縮尺・物語の足どり・年表の出来事・凡例・「時代」など。上の {{sliders:地図の設定}} からも開けます。` },
         { route: 'map', reveal: 'mapSheet', prep: () => {
           const p = P(); const m = p && p.maps[0]; const rune = sampleEntry('王都ルーネ');
           const st = m && rune ? m.stamps.find((s) => s.entryId === rune.id) : null;

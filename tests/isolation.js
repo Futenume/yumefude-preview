@@ -9,7 +9,7 @@ let ok = 0; let ng = 0;
 const assert = (c, m) => { if (c) { ok++; console.log('  ✓ ' + m); } else { ng++; console.log('  ✗ ' + m); } };
 const SORRY = /練習帳だけ/;
 /** 新しいところへ行けるボタン：上に並ぶボタン（tries）か、「動かして見る」の話に付く「自分でさわる」（題は title にある） */
-const OWN = { real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
+const OWN = { nations: 'nations', real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
 const has = (pv, key) => pv.evaluate(([k, s]) => (OTAMESHI_INFO.tries || []).includes(k) || (OTAMESHI_INFO.shows || []).includes(s), [key, OWN[key] || '']);
 const button = (pv, label) => pv.locator('.otameshi-note .btn', { hasText: label }).or(pv.locator(`.otameshi-note .show-own[title="${label}"]`)).first();
 
@@ -143,6 +143,24 @@ async function main(browser, base, dev, name) {
     const w = await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); const m = Tsuzuri.Views.map.current(); return { name: m.name, towns: m.stamps.filter((s) => s.name).length, practice: Tsuzuri.App.project.practice === true, over: document.documentElement.scrollWidth - innerWidth }; });
     assert(w.name === '北海道' && w.towns >= 10 && w.practice && w.over <= 1 && asked.length === 2 && asked.every((u) => u.startsWith(PREFIX)), `「現実の世界から地図を作ってみる」で、町の名前からさがして地図を作れる（${w.name}・町${w.towns}・読んだデータ${asked.length}つは、お試し版の中のもの）`);
     pv.off('request', hear); await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('現実の世界の地図を作った');
+  }
+  if (await has(pv, 'nations')) {
+    // 国の範囲：国が8つある例の地図。国を選ぶと、範囲が光る。直した地図は残して、もう一度押すと、はじめの形の例が出る
+    const open = async () => {
+      await pv.evaluate(() => Tsuzuri.App.navigate('home')); await button(pv, '国の範囲を見て、直してみる').click();
+      await pv.waitForFunction(() => Tsuzuri.App.route === 'map' && Tsuzuri.Views.map.current() && /^練習帳：国が8つ/.test(Tsuzuri.App.project.title) && document.querySelector('.map-stage canvas'), null, { timeout: 60000 }); await pv.waitForTimeout(700);
+      return pv.evaluate(async () => { await Tsuzuri.App.saveNow(); const m = Tsuzuri.Views.map.current(); return { id: Tsuzuri.App.project.id, title: Tsuzuri.App.project.title, n: new Set(m.areas.map((r) => r.group || r.id)).size, look: m.style.areaStyle, tool: (document.querySelector('.map-tool[aria-pressed="true"]') || { dataset: {} }).dataset.tool, practice: Tsuzuri.App.project.practice === true, list: (await Tsuzuri.Store.listProjects()).length, over: document.documentElement.scrollWidth - innerWidth }; });
+    };
+    const was = await pv.evaluate(async () => (await Tsuzuri.Store.listProjects()).length); const a = await open();
+    assert(a.n === 8 && a.look === 'fill' && a.tool === 'select' && a.practice && a.list === was + 1 && a.over <= 1, `「国の範囲を見て、直してみる」で、国が${a.n}つある地図が、別の練習帳に開く（はじめから中まで塗ってある・道具は「選択」）`);
+    await pv.locator('.map-topbar .map-set').click(); await pv.locator('.insp-tabs .tab[data-tab="nation"]').click(); await pv.locator('.nat-row').first().click();
+    await pv.waitForFunction(() => Tsuzuri.Views.map.nation().lit, null, { timeout: 15000 });
+    assert(/光っている所が範囲です/.test(await pv.locator('.nat-lit').first().textContent()), '国を選ぶと、範囲が光る');
+    const b = await open(); assert(b.id === a.id && b.list === a.list, '何も変えずにもう一度押すと、同じ地図が開く（練習帳は増えない）');
+    await pv.evaluate(async () => { const m = Tsuzuri.Views.map.current(); const k = (r) => r.group || r.id; const last = k(m.areas[m.areas.length - 1]); m.areas = m.areas.filter((r) => k(r) !== last); Tsuzuri.App.touch(); await Tsuzuri.App.saveNow(); });
+    const c = await open(); const left = await pv.evaluate(async (id) => { const p = await Tsuzuri.Store.loadProject(id); return new Set(p.maps[0].areas.map((r) => r.group || r.id)).size; }, a.id);
+    assert(c.id !== a.id && c.n === 8 && c.list === a.list + 1 && left === 7, '直したあとに押しても、はじめの形の地図が出る。直したほうは残る');
+    await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('国の範囲の例を見て、直した');
   }
   if (await has(pv, 'aicost')) {
     // AI の料金の画面：キーを入れていなければ「いまは 0円」。本番のキーは見えない・変わらない
