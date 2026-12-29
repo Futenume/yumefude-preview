@@ -324,6 +324,7 @@
    * 見せる範囲を決める。範囲の箱が決まっているものは、その中の形で。無ければ、いちばん大きな陸と、その近くの島で
    * （とても離れた島まで入れると、本体が小さくなるため）
    */
+  const WIDER = 1.15; // 切れる島を入れるために、枠を広げてよい割合
   function windowOf(it, rings, opts) {
     if (it.kind === 'world') return { world: true, gw: 420, gh: 210, km: 40030 / 420, lon0: 0, lat0: 0 };
     let use = rings; let box = it.box || null;
@@ -369,16 +370,44 @@
       lat0 = clamp(o[1], -85, 85);
     }
     // まわりに余白をあけて、細長すぎない形に
-    const w = x1 - x0; const h = y1 - y0; const pad = Math.max(w, h) * 0.05 + 0.5;
-    let W = w + pad * 2; let H = h + pad * 2;
-    if (W / H > 1.75) H = W / 1.75; else if (W / H < 0.68) W = H * 0.68;
-    // こまかすぎると、もとの形の粗さが目立つ。小さな島は、マスを少なめに
-    const big = Math.max(W, H); const side = clamp(Math.round(big / 0.16), 240, MAX_SIDE) * (opts.fine || 1);
-    let km = big / side;
-    if (W * H / (km * km) > MAX_CELLS) km = Math.sqrt(W * H / MAX_CELLS);
-    const gw = Math.round(W / km); const gh = Math.round(H / km);
-    const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2;
-    return { P, near: P.near, gw, gh, km, left: cx - gw * km / 2, top: cy + gh * km / 2, lon0, lat0, box };
+    let W; let H;
+    const done = () => {
+      // こまかすぎると、もとの形の粗さが目立つ。小さな島は、マスを少なめに
+      const big = Math.max(W, H); const side = clamp(Math.round(big / 0.16), 240, MAX_SIDE) * (opts.fine || 1);
+      let km = big / side;
+      if (W * H / (km * km) > MAX_CELLS) km = Math.sqrt(W * H / MAX_CELLS);
+      const gw = Math.round(W / km); const gh = Math.round(H / km);
+      const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2;
+      return { P, near: P.near, gw, gh, km, left: cx - gw * km / 2, top: cy + gh * km / 2, lon0, lat0, box };
+    };
+    const frame = () => {
+      const w = x1 - x0; const h = y1 - y0; const pad = Math.max(w, h) * 0.05 + 0.5; W = w + pad * 2; H = h + pad * 2;
+      if (W / H > 1.75) H = W / 1.75; else if (W / H < 0.68) W = H * 0.68;
+    };
+    frame();
+    // 枠の線で切れてしまう島（日本の択捉島など）は、少し広げれば入るなら、丸ごと入れる
+    if (!polar && !opts.tight) {
+      const lands = rings.map(([i, k]) => ({ i, k, q: info(i, k) })).filter((l) => !l.q.hole && P.near((l.q.box[0] + l.q.box[2]) / 2, (l.q.box[1] + l.q.box[3]) / 2) > 0.2).sort((a, b) => b.q.area - a.q.area);
+      const w = (x1 - x0) * WIDER; const h = (y1 - y0) * WIDER;
+      for (let more = true; more;) {
+        more = false; const cx = (x0 + x1) / 2; const cy = (y0 + y1) / 2; const a0 = cx - W / 2; const a1 = cx + W / 2; const b0 = cy - H / 2; const b1 = cy + H / 2; let main = true;
+        for (const l of lands) {
+          let inn = 0; let all = 0; let u0 = 1e9; let u1 = -1e9; let t0 = 1e9; let t1 = -1e9;
+          eachPoint(D.rings[l.i][l.k], (x, y) => {
+            P.to(x, y, o); all++; if (o[0] > a0 && o[0] < a1 && o[1] > b0 && o[1] < b1) inn++;
+            if (o[0] < u0) u0 = o[0]; if (o[0] > u1) u1 = o[0]; if (o[1] < t0) t0 = o[1]; if (o[1] > t1) t1 = o[1];
+          });
+          if (!inn) continue; const cut = inn < all;
+          if (main && cut) return done(); main = false; // 大きな陸の一部だけを見せる地図（ヨーロッパ・スコットランドなど）は、そのまま
+          if (!cut || l.q.area < 2 * (Math.max(W, H) / MAX_SIDE) ** 2) continue; // もう入っているか、点にもならない小さな島
+          const n0 = Math.min(x0, u0); const n1 = Math.max(x1, u1); const m0 = Math.min(y0, t0); const m1 = Math.max(y1, t1);
+          if (n1 - n0 > w || m1 - m0 > h) continue; // 入れると、本体が小さくなる
+          if (n0 < x0 || n1 > x1 || m0 < y0 || m1 > y1) more = true; x0 = n0; x1 = n1; y0 = m0; y1 = m1;
+        }
+        if (more) frame();
+      }
+    }
+    return done();
   }
   /** 経度・緯度 ⇔ マスの座標（左上が 0, 0） */
   function mapper(v) {

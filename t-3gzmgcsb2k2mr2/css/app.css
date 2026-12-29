@@ -3152,8 +3152,9 @@ html.touring * { scroll-margin: 64px 0 72px; }
   /* スマートフォンの地図の上の帯：1段目に地図の名前・元に戻す・「地図の設定」、2段目に残り（2段に収めて、地図を広く） */
   .map-topbar { gap: 4px 8px; }
   .map-topbar .map-select { flex: 1 1 90px; min-width: 0; max-width: none; }
-  .map-topbar .toolbar-group .btn-sm:has(.icon):has(span) .icon { display: none; } /* 「レイヤー」「書き出し」は文字だけに */
+  .map-topbar .toolbar-group .btn-sm:has(.icon):has(span) .icon { display: none; } /* 「レイヤー」「画像で保存」は文字だけに */
 }
+@media (max-width: 345px) { .map-topbar { gap: 4px; padding: 6px 8px; } .map-topbar .toolbar-group .btn-sm { padding-left: 6px; padding-right: 6px; } } /* とても細い画面でも、2段に収める */
 @media (hover: none) and (pointer: coarse) { .map-keys { display: none; } } /* 指だけの端末では、キー操作の一覧は出さない */
 
 /* ───── 画面のキーボードが出ている間（スマートフォン。js/keyboard.js が html に kbd-up を付ける） ─────
@@ -3756,6 +3757,7 @@ html.touring * { scroll-margin: 64px 0 72px; }
   /* 地図：道具は左に縦、「詳細」は右に（下に開くと、地図が見えなくなる） */
   .map-topbar { flex-wrap: nowrap; padding: 2px 8px; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .map-topbar > * { flex: none; }
+  @media (max-width: 700px) { .map-topbar { gap: 3px; padding: 2px 6px; } .map-topbar .map-select { min-width: 74px; } .map-topbar .btn-sm { padding-left: 6px; padding-right: 6px; } } /* 地図の名前が読める幅を残す */
   .map-layout { grid-template-columns: 60px minmax(0, 1fr) 0; grid-template-rows: minmax(0, 1fr); }
   .map-layout.sheet-open { grid-template-columns: 60px minmax(0, 1fr) min(300px, 38vw); }
   .map-tools { grid-row: 1; grid-column: 1; flex-direction: column; overflow-x: hidden; overflow-y: auto; border-top: 0; border-right: 1px solid var(--line); scrollbar-width: none; }

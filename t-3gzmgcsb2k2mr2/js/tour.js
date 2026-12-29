@@ -1135,7 +1135,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     },
     'tour-map': {
       title: '見学：地図のくわしい機能', minutes: 2, mode: 'sample',
-      desc: 'サンプル作品で、領域・詳細・到達圏（何日で行けるか）・地図の書き出しを見ます。',
+      desc: 'サンプル作品で、領域・詳細・到達圏（何日で行けるか）・地図を画像で保存するボタンを見ます。',
       steps: [
         { route: 'map', at: () => q('.map-tool[data-tool="area"]'), title: '領域', text: '「領域」は、国や領地の範囲のことです。\n・{{polygon:領域}} の道具でなぞると、国の範囲が広がります。けずる・分ける・新しく作る、もここで選べます。\n・{{cursor:選択}} のまま国を押すと、その国の範囲が光ります。\n・設定資料の生物の「すみか」も、囲んで描けます。' },
         { route: 'map', reveal: 'mapSheet', prep: () => { if (MAPV() && MAPV().selectStamps) MAPV().selectStamps([]); }, at: () => q('.map-inspector'), title: '詳細パネル', text: () => `${drawers() ? '下から出る' : ''}「詳細」には、選んだ物の設定が出ます。何も選んでいないときは、3つに分かれています。\n・国・領域：国の一覧。押すと、その範囲が光ります。\n・地名：地名の一覧と「道のり表」（地名どうしが何日かかるか）\n・地図の設定：縮尺・物語の足どり・年表の出来事・凡例・「時代」など。上の {{sliders:地図の設定}} からも開けます。` },
@@ -1144,7 +1144,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           const st = m && rune ? m.stamps.find((s) => s.entryId === rune.id) : null;
           if (st && MAPV() && MAPV().selectStamps) MAPV().selectStamps([st.id]);
         }, at: () => q('.reach-pane'), title: '到達圏（ここから何日で行けるか）', text: '町や城を選んで「到達圏を表示」を押すと、徒歩・馬・馬車で何日で行ける範囲かを描きます。\nその中の地名を、日数つきで並べます。' },
-        { route: 'map', at: () => byText('.map-topbar button', '書き出し') || byText('button', '書き出し'), title: '書き出し', text: '地図を、PNG・JPEG の画像にして保存します。\n凡例・縮尺・題名も入ります。印刷に使える大きさも選べます。' },
+        { route: 'map', at: () => byText('.map-topbar button', '画像で保存') || byText('button', '画像で保存'), title: '画像で保存', text: '地図を、PNG・JPEG の画像にして保存します。\n凡例・縮尺・題名も入ります。印刷に使える大きさも選べます。' },
       ],
     },
   };

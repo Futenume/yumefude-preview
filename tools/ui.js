@@ -302,9 +302,9 @@
   const ISLAND = ['island', '練習帳：小さな島の地図', exampleIsland];
   /** 地図がまだない例（「現実の世界から作る」を試す） */
   const REAL = ['real', '練習帳：現実の世界の地図', (p) => { p.maps = []; }];
-  /** 日本の本物の地図（拡大して見る）。作るのに、データを読む時間と、計算の時間がかかる */
+  /** 日本の本物の地図（拡大して見る）。作るのに、データを読む時間と、計算の時間がかかる。前に作った例は、枠が少しせまい（右上の島が切れる）ので、印を変えて作り直す */
   const ZOOM = ['zoom', '練習帳：日本の地図を拡大する', async (p, dry) => {
-    if (dry) { p.maps = ['日本']; return; }
+    if (dry) { p.maps = ['日本（枠を広げた）']; return; }
     await NS.MapReal.load(); const r = await NS.RealMap.makeSoftly('c:JPN', { seed: 5 }, { wait: () => new Promise((k) => setTimeout(k, 0)), say() {}, stop: () => false }); p.maps = [r.map || r];
   }];
   /** 国が8つある、例の地図（国の範囲を見る・直す）。新しく作る地図と同じように、はじめから中まで塗る */

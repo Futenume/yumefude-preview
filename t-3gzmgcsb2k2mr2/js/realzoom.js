@@ -34,7 +34,8 @@
     const it = R.item(q.id); let v = null;
     if (q.world) v = { world: true, gw: map.gw, gh: map.gh, km: 40030 / map.gw, lon0: 0, lat0: 0 };
     else {
-      if (it) { v = K.windowOf(it, it.rings(), {}); if (v.gw !== map.gw || v.gh !== map.gh || Math.abs(v.km - q.km) > q.km * 1e-6 || Math.abs(v.left - q.left) > 0.06 || Math.abs(v.top - q.top) > 0.06) v = null; }
+      // tight … 枠で切れる島を入れるようにする前の、枠の決め方（そのころに作った地図のため）
+      for (const o of it ? [{}, { tight: true }] : []) { v = K.windowOf(it, it.rings(), o); if (v.gw === map.gw && v.gh === map.gh && Math.abs(v.km - q.km) <= q.km * 1e-6 && Math.abs(v.left - q.left) <= 0.06 && Math.abs(v.top - q.top) <= 0.06) break; v = null; }
       if (!v) { const P = K.laea(q.lon0, q.lat0); v = { P, near: P.near, gw: map.gw, gh: map.gh, km: q.km, left: q.left, top: q.top, lon0: q.lon0, lat0: q.lat0 }; }
     }
     v.it = it || { id: q.id, name: q.name, g: '', kind: '' }; v.target = it ? it.rings() : []; v.M = K.mapper(v);
