@@ -265,7 +265,7 @@ window.OTAMESHI_CHAPTERS = function (ex) {
       open: () => ex.rights(),
       steps: [
         { say: '作品の一覧のいちばん下の「権利と、使うときの決まり」を押します。', at: () => q('.home-rights .link-btn'), act: 'tap', then: () => q('.modal .rights-list'), wait: 1600, ok: () => !!q('.modal .rights-list') },
-        { say: '「責任について」が、ここに入りました。読みやすいように、1文ずつ分けています。', at: () => rule('責任について'), wait: 4200, ok: () => /作者は写しを持っていません/.test(rule('責任について').textContent) && /損害の責任を負いかねます/.test(rule('責任について').textContent) },
+        { say: '「責任について」が、ここに入りました。読みやすいように、1文ずつ分けています。', at: () => rule('責任について'), wait: 4200, ok: () => /端末に保存していて、作者は写しを持っていません/.test(rule('責任について').textContent) && /損害の責任を負いかねます/.test(rule('責任について').textContent) },
       ],
     },
     {
