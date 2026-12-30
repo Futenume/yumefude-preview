@@ -7,11 +7,12 @@
  *   画面から … { t: 'map', rev, map, H, B } もとの地図（変わったときだけ）
  *              { t: 'sheet', no, rev, plan, hide } 紙を1枚（形・川・町など。地形の絵は、下の base で）。前の頼みは、とりやめる
  *              { t: 'adopt', rev } 控えのない地図に、控えを付ける
+ *              { t: 'renew', rev } 前の版で作った地図の、国の色を新しい形に取りかえる
  *              { t: 'warm' } 部品とデータを、先に読んでおく（はじめて拡大したときに、待たせない）
  *              { t: 'land', key, map, H, B, drop } 地形（もとの地図か、紙）。drop … もう使わない地形
  *              { t: 'base', no, key, w, h, res, x, y, y0, y1, mask, raw } 地形の絵（w×h 画素。左上が、地図の x, y）の、y0〜y1 の行（js/views/map-land.js）
  *              { t: 'fields', no, key } 地形の、傾きや海岸からの距離
- *   こちらから … { t: 'say', no, what } いま何をしているか　{ t: 'sheet', no, rev, sheet, H, B }　{ t: 'adopt', rev, real, ids }
+ *   こちらから … { t: 'say', no, what } いま何をしているか　{ t: 'sheet', no, rev, sheet, H, B }　{ t: 'adopt', rev, real, ids }　{ t: 'renew', rev, areas, own, ver }
  *                { t: 'base', no, y0, y1, img, mask }　{ t: 'fields', no, fields }　{ t: 'error', no, message }
  * 作品の文章や設定は、ここには来ない（来るのは、地図の形と、地図に置いた物だけ）。通信は、地図のデータ（data/realmap.bin）を読むときだけ
  */
@@ -60,6 +61,13 @@ self.Tsuzuri = self.Tsuzuri || {};
     self.postMessage({ t: 'fields', no: q.no, fields }, move);
   }
 
+  /** 前の版で作った地図の、国の色を、新しい形に取りかえる */
+  async function renew(q) {
+    const Z = parts(); await NS.RealMap.load(); if (!root || root.rev !== q.rev) return;
+    const r = Z.recolor(root.map, root.H, root.B);
+    self.postMessage({ t: 'renew', rev: q.rev, areas: r && r.areas, own: r && r.own, ver: (r && r.ver) || 0 });
+  }
+
   async function adopt(q) {
     const Z = parts(); await NS.RealMap.load(); if (!root || root.rev !== q.rev) return;
     const r = Z.adopt(root.map, root.H, root.B); self.postMessage({ t: 'adopt', rev: q.rev, real: r && r.real, ids: r && r.ids });
@@ -75,6 +83,7 @@ self.Tsuzuri = self.Tsuzuri || {};
     else if (q.t === 'base') makeBase(q).catch(bad);
     else if (q.t === 'fields') { try { giveFields(q); } catch (err) { bad(err); } }
     else if (q.t === 'adopt') adopt(q).catch(bad);
+    else if (q.t === 'renew') renew(q).catch(bad);
     else if (q.t === 'warm') { parts(); NS.RealMap.load().catch(() => {}); } // 読めなくても、使うときに、もう一度読む
   };
 })(self.Tsuzuri);

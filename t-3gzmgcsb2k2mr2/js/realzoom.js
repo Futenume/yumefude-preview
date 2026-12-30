@@ -680,6 +680,36 @@
 
   // ───────────────── この仕組みより前に作った地図 ─────────────────
   /**
+   * 前の版（作り方1）で作った地図の、自動で作った国の色だけを、新しい形に取りかえる。
+   * 国境の点線はそのまま（作り方は変わっていない）。取りかえるのは、国の帯の形だけ。
+   * 本人が足した物・動かした物・消した物・名前や色を変えた所には、いっさいさわらない
+   * （国の持ち主を変えた所は、拡大したときと同じやり方で、ちゃんと反映する）。
+   * 返り値：{ areas（新しい areas の全部）, own（新しい控え）, ver }。何もしなくてよければ null
+   */
+  function recolor(map, H0, B0) {
+    const real = map.real; if (!real || !real.own) return null;
+    if ((real.ver || 0) >= K.SHAPE_VER) return null;
+    const own0 = real.own; const mine = (a) => !(own0[a.id] && own0[a.id][0][0] === 'c');
+    if (!map.areas.some((a) => !mine(a))) return { areas: map.areas, own: own0, ver: K.SHAPE_VER }; // 国の色が無い地図
+    // 国の範囲や陸の形を、本人が変えている地図（国の帯を動かした・消した・自分で国を描いた・筆で陸を変えた）は、
+    // 引いて見たときの形を、そのままにする（取りかえると、さわっていない国の形まで、本人の直しに合わせて変わるため。
+    // 拡大したときは、いままでどおり、本人の直しを入れた新しい形で見える）
+    if (sortOut(map, { k: 0, f: 1, X0: 0, Y0: 0, gw: map.gw, gh: map.gh }).redo) return { areas: map.areas, own: own0, ver: K.SHAPE_VER };
+    const sheet = make(map, H0, B0, { k: 0, X0: 0, Y0: 0, gw: map.gw, gh: map.gh }); // 倍率1：もとの地図と同じ広さ・同じ座標
+    const src = sheet.sheet.src || {}; const keyOf = (o) => (src[o.id] && src[o.id][0]) || '';
+    const fresh = sheet.areas.filter((a) => keyOf(a)[0] === 'c');
+    if (!fresh.length) return null; // 作れなかった（データが読めないなど）：次に開いたときに、もう一度
+    const own = {}; for (const id in own0) if (own0[id][0][0] !== 'c') own[id] = own0[id];
+    const areas = []; const gone = new Set(map.areas.filter((a) => !mine(a)).map((a) => a.id));
+    fresh.forEach((a) => {
+      const q = {}; for (const p in a) if (p !== 'key' && p !== 'lv' && p !== 'only') q[p] = a[p];
+      own[q.id] = [keyOf(a), sigOf.areas(q)]; areas.push(q); gone.delete(q.id);
+    });
+    map.areas.forEach((a) => { if (mine(a)) areas.push(a); }); // 本人の物は、そのまま後ろへ（国の色は下に敷く）
+    return { areas, own, ver: K.SHAPE_VER, gone: [...gone] };
+  }
+
+  /**
    * 控えのない地図に、控えを付ける。同じ作り方でもう一度作って、同じ場所の同じ物を見つける。
    * 返り値：{ real（足す控え）, ids: [[木や山の、前の id, 新しい id] …] }。作り方が分からなければ null
    */
@@ -702,5 +732,5 @@
 
   const make = (map, H0, B0, plan, o) => { const g = derive(map, H0, B0, plan, o); for (;;) { const r = g.next(); if (r.done) return r.value; } };
 
-  NS.RealZoom = { baseOf, ground, deepest, windowAt, inJapan, sortOut, plant, derive, make, photo, back, isDeep, depth, touched, replanted, adopt, keyOf, sigOf, idOf, isLand, TEXT, GEN };
+  NS.RealZoom = { SHAPE_VER: K.SHAPE_VER, recolor, baseOf, ground, deepest, windowAt, inJapan, sortOut, plant, derive, make, photo, back, isDeep, depth, touched, replanted, adopt, keyOf, sigOf, idOf, isLand, TEXT, GEN };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

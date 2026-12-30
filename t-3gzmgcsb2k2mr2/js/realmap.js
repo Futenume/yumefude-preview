@@ -24,6 +24,12 @@
   const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const r1 = (v) => Math.round(v * 10) / 10;
   const COAST_GROW = 2; // 国の色の帯を、岸の側だけ外へふくらませる幅（マス）
+  /**
+   * 国の色の帯の、作り方の番号。
+   * 1（〜2026-12-30）… 持ち主の表をたどって作っていた（国境の線とは別の作り方なので、拡大するとずれて見えた）
+   * 2（2026-12-31〜）… 国境の線と同じ線から作る。前に作った地図は、開いたときに取りかえる（js/realzoom.js の recolor）
+   */
+  const SHAPE_VER = 2;
 
   // ───────────────── データを読む ─────────────────
   let D = null; // 読み込んだデータ
@@ -1473,7 +1479,7 @@
     map.areas.forEach((a) => { if (a._k) own[a.id] = [a._k, sig(a.points)]; delete a._k; });
     map.labels.forEach((l) => { own[l.id] = ['l' + l.text, labelSig(l)]; });
     map.real.opts = {}; for (const k of ['around', 'borders', 'prefs', 'towns', 'rivers', 'names']) map.real.opts[k] = !!opts[k];
-    map.real.own = own; map.real.wild = pack(wildBlocks(map).bits);
+    map.real.own = own; map.real.wild = pack(wildBlocks(map).bits); map.real.ver = SHAPE_VER;
   }
 
   function make(id, o) { const g = steps(id, o); for (;;) { const r = g.next(); if (r.done) return r.value; } }
@@ -1538,6 +1544,6 @@
   }
 
   // 拡大した紙を作る部品（js/realzoom.js）が使う
-  const KIT = { laea, windowOf, mapper, raster, terrain, useReliefs, reliefAt, reliefStep, coverAt, metres, masses, isNear, limOf, iceRidges, lakesOf, riversOf, simplify, toCells, scan, rnd, regionsOf, join, clip, board, townsOf, putTown, TOWN, areaKm, seasOf, areaName, isleNames, mainIsles, squeeze, lakeName, peaksOf, widen, inRing, inRing2, defaults, sig, labelSig, wildId, isWild, LANDY, wildBlocks, pack, unpack, mark, placeKey, riverKey, segDist, EARTH, CELL };
+  const KIT = { SHAPE_VER, laea, windowOf, mapper, raster, terrain, useReliefs, reliefAt, reliefStep, coverAt, metres, masses, isNear, limOf, iceRidges, lakesOf, riversOf, simplify, toCells, scan, rnd, regionsOf, join, clip, board, townsOf, putTown, TOWN, areaKm, seasOf, areaName, isleNames, mainIsles, squeeze, lakeName, peaksOf, widen, inRing, inRing2, defaults, sig, labelSig, wildId, isWild, LANDY, wildBlocks, pack, unpack, mark, placeKey, riverKey, segDist, EARTH, CELL };
   NS.RealMap = { KIT, load, open, gunzip, inflate, list, item, search, norm, byTown, defaults, make, makeSoftly, sketch, GROUPS, loaded: () => !!D, _t: { windowOf, mapper, raster, near4, spread, laea, scan, toCells, info, widen, shapeAt, points: (i, k, fn) => eachPoint(D.rings[i][k], fn), data: () => D } };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

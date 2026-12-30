@@ -198,6 +198,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const a = Q.asked; if (a && a.rev === rev(m) && covers(a.plan, w, 1)) return; // もう頼んである
       const hand = m.navigating || m.drag || m.pinch; if ((hand && !early(m, w)) || m.job || m.tpart || !(m.low || m).scene || Q.wait > performance.now()) { again(hand ? 90 : 200); return; }
       if (!root(m).real.own) { adopt(m); return; }
+      if (older(m)) { renew(m); return; }
       ask(m, w);
     }
     /**
@@ -264,11 +265,23 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (helper()) Q.worker.postMessage({ t: 'adopt', rev: send(m) });
       else { const q = Q; NS.RealMap.load().then(() => { if (Q === q) { const d = m.low || m; const r = NS.RealZoom.adopt(d.map, d.H, d.B); got({ t: 'adopt', rev: rev(m), real: r && r.real, ids: r && r.ids }); } }).catch((e) => { if (Q === q) got({ t: 'error', of: 'adopt', no: 0, message: String(e) }); }); }
     }
+    /** 前の版（国境の線とは別の作り方）で作った地図か。国の色の帯を、新しい形に取りかえたい */
+    const older = (m) => { if (!Q || Q.noRenew) return false; const r = root(m).real; return !!r.own && !((r.ver || 0) >= (NS.RealZoom.SHAPE_VER || 0)); };
+    /**
+     * 前の版で作った地図の、自動で作った国の色の帯を、新しい形（国境の線とぴったり同じ形）に取りかえる。
+     * 本人が足した物・動かした物・消した物には、さわらない（地図を開いたときに、一度だけ）
+     */
+    function renew(m) {
+      if (Q.renewing) return; Q.renewing = true; note('国の形を、新しくしています…');
+      if (helper()) Q.worker.postMessage({ t: 'renew', rev: send(m) });
+      else { const q = Q; NS.RealMap.load().then(() => { if (Q === q) { const d = m.low || m; const r = NS.RealZoom.recolor(d.map, d.H, d.B); got({ t: 'renew', rev: rev(m), areas: r && r.areas, own: r && r.own, ver: (r && r.ver) || 0 }); } }).catch((e) => { if (Q === q) got({ t: 'error', of: 'renew', no: 0, message: String((e && e.message) || e) }); }); }
+    }
     /** 作業場を開けて、もとの地図とデータを、先に渡しておく（はじめて拡大したときに、待たせない）。地図を開いて、手が止まっているときに */
     function warm(q) {
       if (Q !== q || q.worker || q.slow || q.off) return; const m = M();
       if (!m || !m.map || m.low || m.job || !m.scene || m.sceneJob || kit.handOn(700) || document.hidden) { setTimeout(() => warm(q), 400); return; }
       if (root(m).real.own && helper()) { send(m); q.worker.postMessage({ t: 'warm' }); FAR.warm(); }
+      if (older(m) && helper()) renew(m); // 前の版で作った地図は、ここで国の形を取りかえる
     }
     let count = 0; // 紙の番号（地図を替えても、重ならないように）
     /** 頼んでいた紙は、もう待たない */
@@ -281,9 +294,23 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         // データが取り寄せられなかった（通信のない所で、はじめて拡大した）など。少しおいて、もう一度やってみる
         console.warn('くわしい地図：' + d.message);
         if (d.of === 'sheet' && (!Q.asked || Q.asked.no !== d.no)) return;
-        Q.adopting = false; unask(); Q.bad = (Q.bad || 0) + 1; if (!m.low) kit.draw(true); note(navigator.onLine === false ? 'くわしい地図は、通信できる所で出ます' : 'くわしい地図を作れませんでした', 5000);
+        Q.adopting = false; Q.renewing = false; unask(); Q.bad = (Q.bad || 0) + 1; if (!m.low) kit.draw(true); note(navigator.onLine === false ? 'くわしい地図は、通信できる所で出ます' : 'くわしい地図を作れませんでした', 5000);
         if (Q.bad >= 4) { Q.off = true; return; } // 何度やっても作れない：もとの地図を大きくした絵のまま（通信が戻ったら、また試す）
         Q.wait = performance.now() + 5000 * Q.bad; again(5000 * Q.bad + 100); return;
+      }
+      if (d.t === 'renew') {
+        Q.renewing = false; note('');
+        if (d.rev !== rev(m)) { again(0); return; } // その間に地図が変わった：次に開いたときに、もう一度
+        const r = root(m);
+        if (d.areas && d.own) {
+          const was = new Set(r.areas.map((a) => a.id)); const now = new Set(d.areas.map((a) => a.id));
+          r.areas = d.areas; r.real.own = d.own;
+          if (m.sel.some((q) => was.has(q.id) && !now.has(q.id))) { m.sel.length = 0; kit.renderInspector(); } // 選んでいた帯が入れ替わった
+          else if (m.sel.length) { m.sel.forEach((q, i) => { const a = d.areas.find((x) => x.id === q.id); if (a) m.sel[i] = a; }); kit.renderInspector(); }
+        }
+        if (d.ver) { r.real.ver = d.ver; NS.App.touch(); Q.sent = ''; if (!m.low) kit.draw(true); }
+        else Q.noRenew = true; // 作れなかった：この地図を開いている間は、もう試さない（次に開いたときに、もう一度）
+        again(0); return;
       }
       if (d.t === 'adopt') {
         Q.adopting = false; if (d.rev !== rev(m)) { again(0); return; }
