@@ -2318,6 +2318,24 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .dp-chip.is-wait { border-style: dashed; }
 .dp-link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
 .dp-guide h4 { margin: 8px 0 0; font-size: 14.5px; }
+.dp-who { display: grid; gap: 6px; justify-items: start; }
+.dp-who strong, .dp-sub, .pen-now, .dp-book-name { overflow-wrap: anywhere; }
+.dp-book .dp-lead > strong { margin-right: 14px; }
+.dp-book-name { display: inline-block; max-width: 100%; }
+/* 書き進めた記録：1行が、残した証拠1つ。下の線の長さが、その時の文字数 */
+.dp-bars { margin: 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.dp-bar { display: grid; grid-template-columns: 1fr auto minmax(58px, auto) 74px; align-items: baseline; gap: 0 10px; padding: 7px 0 9px; border-bottom: 1px solid var(--line); }
+.dp-bar-time { margin-left: 7px; font-size: 12.5px; color: var(--ink-2); }
+.dp-bar-gain { text-align: right; font-size: 13px; color: var(--ink-2); }
+.dp-bar-state { display: inline-flex; align-items: center; justify-self: end; gap: 2px; font-size: 12.5px; color: var(--ink-2); }
+.dp-bar-state .icon { color: var(--accent); }
+.dp-bar-line, .dp-bar-note { grid-column: 1 / -1; }
+.dp-bar-line { height: 6px; margin-top: 5px; }
+.dp-bar-line > span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.pen-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.pen-now { font-size: 16px; }
+.pen-edit .bk-notes { line-height: 1.7; }
+@media (pointer: coarse) { .pen-go, .pen-edit :is(.input, label.check) { min-height: 44px; } }
 .dp-from { padding-top: 12px; border-top: 1px solid var(--line); }
 .dp-from p { margin: 0; color: var(--ink-2); line-height: 1.7; }
 @media (pointer: coarse) {

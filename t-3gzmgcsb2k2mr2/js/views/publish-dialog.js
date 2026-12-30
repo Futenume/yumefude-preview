@@ -217,7 +217,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
     const EP = Object.assign({ vertical: true }, UI.lsGet('tsuzuri.epubPref', {}));
     const title = h('input', { class: 'input', type: 'text', value: p.title, 'aria-label': '本の題' });
-    const author = h('input', { class: 'input', type: 'text', value: p.author || '', placeholder: '例：筆名', 'aria-label': '著者名' });
+    const author = h('input', { class: 'input', type: 'text', value: NS.PenName.of(p), placeholder: '例：筆名', 'aria-label': '著者名' });
     const dir = h('select', { class: 'input', 'aria-label': '組み方' },
       h('option', { value: 'v', selected: EP.vertical }, '縦書き（右から左へめくる）'),
       h('option', { value: 'h', selected: !EP.vertical }, '横書き（左から右へめくる）'));
@@ -228,7 +228,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       title: '電子書籍（EPUB）で書き出す',
       body: h('div', { class: 'stack' },
         h('p', { class: 'small muted' }, 'Kindle・Apple Books・楽天Kobo・BOOTH などで読める EPUB 3 の本にします。ルビ・傍点・縦中横（!? や2桁の数字）、目次と扉が付きます。'),
-        h('div', { class: 'grid-2' }, UI.field('本の題', title), UI.field('著者名', author)),
+        h('div', { class: 'grid-2' }, UI.field('本の題', title), UI.field('著者名', author, NS.PenName.hint())),
         h('div', { class: 'grid-2' }, UI.field('組み方', dir), UI.field('書き出す範囲', range)),
         h('p', { class: 'small muted' }, 'Kindle で出版するときは、この EPUB を Kindle ダイレクト・パブリッシングにそのまま登録できます（表紙の画像は登録の画面で別に付けます）。')),
       actions: [
@@ -236,7 +236,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         { label: '書き出す', primary: true, onClick: () => {
           EP.vertical = dir.value === 'v';
           UI.lsSet('tsuzuri.epubPref', EP);
-          if (!p.author && author.value.trim()) { p.author = author.value.trim(); NS.App.touch(); }
+          NS.PenName.learn(p, author.value);
           const chapters = range.value === '*' ? p.chapters : p.chapters.filter((c) => c.id === range.value);
           const r = NS.Epub.build(p, { vertical: EP.vertical, title: title.value.trim() || p.title, author: author.value.trim(), chapters });
           UI.download(UI.safeFilename(title.value.trim() || p.title) + '.epub', new Blob([r.data], { type: 'application/epub+zip' }));
@@ -272,7 +272,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
     const DP = Object.assign({ preset: 'a4v40x34', vertical: true, chars: 40, lines: 34, ruby: 'word', font: 'mincho', titlePage: true, chapterBreak: true, pageNumbers: true }, UI.lsGet('tsuzuri.docxPref', {}));
     const title = h('input', { class: 'input', type: 'text', value: p.title, 'aria-label': '題' });
-    const author = h('input', { class: 'input', type: 'text', value: p.author || '', placeholder: '例：筆名', 'aria-label': '名前' });
+    const author = h('input', { class: 'input', type: 'text', value: NS.PenName.of(p), placeholder: '例：筆名', 'aria-label': '名前' });
     const preset = h('select', { class: 'input', 'aria-label': '書式' }, DOCX_PRESETS.map((x) => h('option', { value: x.id, selected: DP.preset === x.id }, x.label)));
     const dir = h('select', { class: 'input', 'aria-label': '組み方' }, h('option', { value: 'v', selected: DP.vertical }, '縦書き（A4横）'), h('option', { value: 'h', selected: !DP.vertical }, '横書き（A4縦）'));
     const chars = h('input', { class: 'input', type: 'number', min: 10, max: 60, value: DP.chars, 'aria-label': '1行の字数' });
@@ -308,7 +308,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       title: 'Word（.docx）で書き出す',
       body: h('div', { class: 'stack' },
         h('p', { class: 'small muted' }, '新人賞などの応募でよく指定される書式（A4・縦書き・40字×34行 など）に合わせた Word の文書にします。ルビ・傍点・縦中横（!? や2桁の数字）も Word の書き方で入ります。Word・Pages・Googleドキュメント・LibreOffice で開けます。'),
-        h('div', { class: 'grid-2' }, UI.field('題', title), UI.field('名前', author)),
+        h('div', { class: 'grid-2' }, UI.field('題', title), UI.field('名前', author, NS.PenName.hint())),
         UI.field('書式', preset), custom,
         h('div', { class: 'grid-3' }, UI.field('ルビ', ruby), UI.field('書体', font), UI.field('書き出す範囲', range)),
         h('div', { class: 'stack-sm' }, tp.el, cb.el, pn.el),
@@ -320,7 +320,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           const c = cur();
           Object.assign(DP, { preset: preset.value, vertical: c.vertical, chars: c.chars, lines: c.lines, ruby: ruby.value, font: font.value, titlePage: tp.i.checked, chapterBreak: cb.i.checked, pageNumbers: pn.i.checked });
           UI.lsSet('tsuzuri.docxPref', DP);
-          if (!p.author && author.value.trim()) { p.author = author.value.trim(); NS.App.touch(); }
+          NS.PenName.learn(p, author.value);
           const chapters = range.value === '*' ? p.chapters : p.chapters.filter((x) => x.id === range.value);
           const r = NS.Docx.build(p, { title: title.value.trim() || p.title, author: author.value.trim(), chapters, vertical: c.vertical, chars: c.chars, lines: c.lines, ruby: DP.ruby, font: DP.font, titlePage: DP.titlePage, chapterBreak: DP.chapterBreak, pageNumbers: DP.pageNumbers });
           UI.download(UI.safeFilename(title.value.trim() || p.title) + '.docx', new Blob([r.data], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));

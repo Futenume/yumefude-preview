@@ -80,6 +80,7 @@
       <li><strong>設定など</strong>（表示の設定・バックアップの記録・使い方の進み具合など）：ブラウザの保存領域（localStorage）に保存します。</li>
       <li><strong>点検の結果</strong>（水曜のメンテナンス）：作品と夢筆のファイルが壊れていないかを、この端末の中だけで確かめて、結果を保存します。アプリのロックをかけているときは、暗号化します。どこにも送りません（夢筆のファイルが壊れていたときだけ、同じファイルを GitHub Pages から取り直します）。</li>
       <li><strong>書いた日の証拠</strong>（作品ごとに、始めたときだけ）：残した時の本文と、証明のファイルを、ブラウザの保存領域（IndexedDB）に保存します。アプリのロックをかけているときは、暗号化します。作品を完全に消すと、いっしょに消えます。</li>
+      <li><strong>ペンネーム</strong>（決めたときだけ）：ブラウザの保存領域（IndexedDB）に保存します。アプリのロックをかけているときは、暗号化します。どこにも送りません。設定の「データ」で空にすると、消えます。</li>
       <li><strong>AI の APIキー</strong>（入れたときだけ）：この端末のブラウザに保存します。タブを閉じるまでだけ覚える方法や、アプリのロックで暗号化する方法も選べます。</li>
       <li><strong>自分で選んだときだけ</strong>：書き出したファイル（バックアップなど）と、自動バックアップに選んだフォルダ。書き出したファイルは、端末の「ダウンロード」フォルダに入ります。夢筆からは、どこにも送りません（端末の設定で「ダウンロード」を自分のクラウドへ写すようにしているときは、端末の働きで、そこにも入ります）。これらは、あなたの端末やクラウドの中で、あなたが管理します。</li>
     </ul>
@@ -94,14 +95,14 @@
         <br><a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy" target="_blank" rel="noopener noreferrer">ウィキメディア財団のプライバシーポリシー</a></li>
       <li><strong>文字の形（フォント）</strong>：アプリの画面の書体を Google Fonts から読み込みます。文章は送りません。Google には IP アドレスやブラウザの種類などが届きますが、Google は、それを利用者のプロファイル作りや広告に使わず、クッキーも使わないとしています。
         <br><a href="https://developers.google.com/fonts/faq/privacy" target="_blank" rel="noopener noreferrer">Google Fonts のプライバシーの説明</a></li>
-      <li><strong>書いた日の証拠</strong>（作品ごとに、始めたときだけ）：本文から作った短い記号（32バイト）だけを、OpenTimestamps（だれでも使える、日時を残すしくみ）の記録所へ送ります。本文・題名・作者名は送りません。記号から、本文は分かりません。
+      <li><strong>書いた日の証拠</strong>（作品ごとに、始めたときだけ）：本文から作った短い記号（32バイト）だけを、OpenTimestamps（だれでも使える、日時を残すしくみ）の記録所へ送ります。本文・題名・ペンネームは送りません。記号から、本文は分かりません。
         確定したかを聞くために記録所へ、日時を確かめるためにビットコインの台帳を読めるサイトへも、つなぎます。どの相手にも、IP アドレス・ブラウザの種類・夢筆から来たことが届きます。送った記号は、公開の記録に残り、あとから消せません。
         <br><span class="muted">つなぐ所：a.pool.opentimestamps.org・b.pool.opentimestamps.org・a.pool.eternitywall.com・calendar.opentimestamps.org・calendar.eternitywall.com・blockstream.info・mempool.space</span>
         <br><a href="https://opentimestamps.org/" target="_blank" rel="noopener noreferrer">OpenTimestamps の公式サイト（英語）</a></li>
       <li><strong>感想</strong>（「感想を送る」を押したときだけ）：Google フォームが、新しいタブで開きます。フォームに自分で書いて送ったものが、Google フォームを通して夢筆の作者に届きます。夢筆の側から、作品や設定を付けて送ることはありません。
         <br><a href="https://policies.google.com/privacy?hl=ja" target="_blank" rel="noopener noreferrer">Google のプライバシーポリシー</a></li>
       <li><strong>投稿サイトを開くボタン</strong>（「投稿サイト用に書き出す」で押したときだけ）：小説家になろう・カクヨム・アルファポリス・pixiv のうち、選んだサイトの画面が、新しいタブで開きます。文章は、この端末のコピーの場所（クリップボード）に入るだけです。夢筆の側から、作品や設定を送ることはありません。開いた先のサイトには、そのサイトを自分で開いたときと同じように、IP アドレスなどが届きます。</li>
-      <li><strong>アプリ本体</strong>：GitHub Pages（GitHub, Inc.）から配っています。アプリを開いたときや新しい版を確かめるとき、GitHub には IP アドレスが届き、安全のために記録されます。
+      <li><strong>アプリ本体</strong>：GitHub Pages（GitHub, Inc.）から配っています。アプリを開いたときや新しい版を確かめるとき、GitHub には IP アドレスが届き、安全のために記録されます。「現実の世界」の地図の形のデータも、はじめて使うときに、同じ所から読み込みます（どこの地図を作ったかは、送りません）。
         <br><a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages" target="_blank" rel="noopener noreferrer">GitHub Pages について（GitHub）</a></li>
     </ul>
   </section>

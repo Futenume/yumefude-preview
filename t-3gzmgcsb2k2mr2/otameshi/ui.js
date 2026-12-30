@@ -288,20 +288,45 @@
       await openExample('proofshow', '練習帳：書いた日の証拠（見本）', exampleNovel, () => App.navigate('write'));
       return until(() => document.querySelector('.editor-input'));
     },
-    /** 見本を3つ（確定2つ・確定待ち1つ）入れる。どれも、この練習帳の本文から作る */
-    async sample() {
-      const p = App.project; const T = NS.DateProof._t; const now = Date.now(); const HOUR = 3600000; const texts = {};
-      const make = async (n, at, auto, done, len) => {
+    /** 見本を入れる。list … [残した日時, 自動か, 台帳の番号（0 は確定待ち）, その時の話（[題, 本文]の並び）]。どれも、この練習帳の本文から作る */
+    async put(list, author) {
+      const p = App.project; const T = NS.DateProof._t; const texts = {}; const items = [];
+      for (const [i, [at, auto, block, was]] of list.entries()) {
         const parts = []; let chars = 0;
-        for (const c of p.chapters.slice(0, len)) { const k = await T.keyOf(c.body); texts[k] = c.body; parts.push([c.title, k]); chars += NS.Text.countChars ? NS.Text.countChars(c.body) : c.body.length; }
-        const digest = T.hex(await T.sha256(T.file1(p.title, p.author, p.chapters.slice(0, len).map((c) => [c.title, c.body]))));
-        return { id: proof.MARK + n, at, auto, fmt: 1, title: p.title, author: p.author, parts, chars, digest, nonce: String(n).repeat(32).slice(0, 32), ots: 'AAAA', from: [0, 1, 2], sent: at, asked: at,
-          block: done || 0, blockAt: done ? at + 5 * HOUR : 0, seen: !!done };
-      };
-      const items = [await make(3, now - 2 * HOUR, false, 0, 3), await make(2, now - 50 * HOUR, true, 975420, 2), await make(1, now - 170 * HOUR, true, 974700, 1)];
+        for (const [title, body] of was) { const k = await T.keyOf(body); texts[k] = body; parts.push([title, k]); chars += NS.Text.countChars ? NS.Text.countChars(body) : body.length; }
+        items.unshift({ id: proof.MARK + (i + 1), at, auto, fmt: 1, title: p.title, author, parts, chars, digest: T.hex(await T.sha256(T.file1(p.title, author, was))), nonce: String(i + 1).repeat(32).slice(0, 32), ots: 'AAAA', from: [0, 1, 2], sent: at, asked: at,
+          block, blockAt: block ? at + 5 * 3600000 : 0, seen: !!block });
+      }
       return NS.DateProof.unpack(p.id, { v: 1, on: false, since: 0, items, texts });
     },
+    /** 見本を3つ（確定2つ・確定待ち1つ） */
+    sample() {
+      const p = App.project; const ago = (n) => Date.now() - n * 3600000; const was = (n) => p.chapters.slice(0, n).map((c) => [c.title, c.body]);
+      return proof.put([[ago(170), true, 974700, was(1)], [ago(50), true, 975420, was(2)], [ago(2), false, 0, was(3)]], p.author);
+    },
+    /** まとめて見せる：10日で少しずつ書いた形の見本を入れて、証拠の画面を開く（さいごの1つだけ、確定待ち） */
+    async book() {
+      await proof.open(); const p = App.project; const all = p.chapters.reduce((n, c) => n + c.body.length, 0);
+      /** 全体の f のところまで書いた形（行の終わりで切る） */
+      const was = (f) => { let left = Math.round(all * f); const o = []; for (const c of p.chapters) { if (left <= 0) break; o.push([c.title, left >= c.body.length ? c.body : c.body.slice(0, Math.max(1, c.body.lastIndexOf('\n', left)))]); left -= c.body.length; } return o; };
+      const at = (day, h, m) => { const d = new Date(); d.setDate(d.getDate() - day); d.setHours(h, m, 0, 0); return +d; };
+      await proof.put([[at(9, 22, 14), true, 974480, was(0.14)], [at(8, 23, 5), true, 974630, was(0.27)], [at(6, 21, 40), true, 974900, was(0.41)], [at(5, 7, 32), true, 974960, was(0.38)], [at(3, 22, 51), true, 975340, was(0.63)], [at(1, 21, 18), true, 975610, was(0.86)], [Math.min(Date.now() - 60000, at(0, 7, 45)), false, 0, was(1)]], pen.NAME);
+      NS.DateProofDialog.open(); return until(() => document.querySelector('.modal .dp-list'));
+    },
     async end() { await proof.clear(); await seal('proofshow'); },
+  };
+  // ───── ペンネーム ─────
+  /** 案内の間だけ、見本の名前にする。見せ終わったら、前の名前（決めていなければ、何もない形）に戻す。途中で閉じたときは、次に開いたとき（どの画面でも）か、作品の一覧に戻ったときに戻す */
+  const pen = {
+    KEY: 'tsuzuri.otameshiExample.penshow', NAME: '夢野 筆',
+    async back() { const r = UI.lsGet(pen.KEY, null); if (!r) return; UI.lsSet(pen.KEY, null); await NS.PenName.set(r.name || ''); },
+    async open() {
+      await pen.back(); const name = await NS.PenName.load();
+      await openExample(...NOVEL, () => App.navigate('write'));
+      UI.lsSet(pen.KEY, { name }); await NS.PenName.set('');
+      App.openSettings('data'); return until(() => document.querySelector('.modal .pen-go'));
+    },
+    async end() { await pen.back(); await seal('novel'); },
   };
   const SKILL = ['skill', '練習帳：技の名前', exampleSkills];
   const NOTE = ['notes', '練習帳：設定を書かずに始めた小説', exampleNotes];
@@ -415,6 +440,7 @@
     period: ['句点の付け忘れを直してみる', 'pen', () => openExample(...PERIOD, toMarks, '「。」を忘れた行が2つあります。波線を押すと、その場で直せます。下に、自分でも書いてみてください')],
     cross: ['設定と食い違う所を見つけてみる', 'search', () => openExample(...CROSS, toMarks, '設定と合わない所が3つある練習帳です。波線を押してみてください。「設定資料」→「食い違い」も試せます')],
     proof: ['書いた日の証拠を、ほんとうに残してみる', 'shield', () => openExample(...PROOF, () => { App.navigate('write'); return NS.DateProofDialog.open(); })],
+    pen: ['ペンネームを決めてみる', 'pen', () => { App.openSettings('data'); setTimeout(() => { const e = document.querySelector('.modal .pen-name'); if (e) e.scrollIntoView({ block: 'start' }); }, 120); }],
     rights: ['権利と、使うときの決まりを読む', 'book', () => NS.Rights.open()],
     real: ['現実の世界から地図を作ってみる', 'globe', () => openExample(...REAL, toEmptyMap, '地図がまだない練習帳です。「現実の世界から作る」を押して、好きな国や島を選んでみてください')],
     zoom: ['日本の地図を、拡大してみる', 'search', slowly(() => openExample(...ZOOM, toLook, '日本の地図を、別の練習帳に作りました。2本の指で広げると（パソコンではホイール）、くわしい地図に替わります'))],
@@ -442,7 +468,7 @@
     sites: () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open({ format: 'narou' }); return until(() => document.querySelector('.modal .publish-go')); }),
     period: () => openExample(...PERIOD, toMarks),
     cross: () => openExample(...CROSS, toMarks),
-    proof,
+    proof, pen,
     rights: () => { App.navigate('home'); return until(() => document.querySelector('.home-rights')); },
     island: () => openExample(...ISLAND, toMap),
     real: () => openExample(...REAL, toEmptyMap),
@@ -496,6 +522,7 @@
     const hero = document.querySelector('#view .home-hero');
     if (!hero || hero.dataset.otameshi) return;
     hero.dataset.otameshi = '1';
+    if (NS.PenName && !SHOW.state()) pen.back(); // 案内の途中で閉じたとき
     hero.querySelectorAll('button.btn').forEach((b) => { if (HIDE.includes(b.textContent.trim())) b.hidden = true; });
     hero.parentNode.insertBefore(note(), hero);
   }
@@ -504,9 +531,12 @@
     if (p && !p.dataset.otameshi) { p.dataset.otameshi = '1'; p.textContent = 'まだ練習帳がありません。「1分で試す」を押すと、作られます。'; }
   }
 
+  let woke = false;
+  /** お試し版を開いて、はじめの画面が出たとき（前に、案内の途中で閉じていたら、見本の名前を片づける） */
+  function wake(view) { if (woke || !view.firstElementChild) return; woke = true; if (NS.PenName && !SHOW.state()) pen.back(); }
   document.addEventListener('DOMContentLoaded', () => {
     const view = document.getElementById('view');
-    new MutationObserver(() => { dress(); emptyText(); }).observe(view, { childList: true, subtree: true });
+    new MutationObserver(() => { wake(view); dress(); emptyText(); }).observe(view, { childList: true, subtree: true });
     // 「新しい作品」：作品名をたずねる前に断る（#view で先に受ける。案内とヒントが見ている document の合図は、そのまま届く）
     view.addEventListener('click', (e) => {
       if (!isNew(e.target.closest('.home-hero button'))) return;

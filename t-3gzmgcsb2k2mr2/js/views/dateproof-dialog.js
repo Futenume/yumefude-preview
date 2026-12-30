@@ -27,13 +27,21 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   // ───── 説明 ─────
   const how = () => steps([
     '本文から、短い記号を作ります。記号から、本文は読めません。',
-    'その記号だけを、外の記録所へ送ります。本文・題名・作者名は送りません。',
+    'その記号だけを、外の記録所へ送ります。本文・題名・ペンネームは送りません。',
     `記録所が、あとから書きかえるのがとても難しい、公開の記録に入れます。${TIME}かかります。`]);
   const where = () => h('div', { class: 'stack-sm' },
     h('p', null, '送る先は、OpenTimestamps（オープン・タイムスタンプス）という、だれでも無料で使えるしくみの記録所です（3か所）。公開の記録は、ビットコインの台帳です。お金はかからず、ビットコインを持つこともありません。'),
     h('p', null, '通信のとき、ほかのサイトを開くときと同じように、IPアドレス（インターネットでの番号）・ブラウザの種類・夢筆から来たことは、相手に伝わります。公開の記録に入った記号は、あとから消せません。'),
     h('p', null, '夢筆は、OpenTimestamps の公式アプリではありません。'),
     h('p', null, out(SITE, 'OpenTimestamps の公式サイト（英語）')));
+  /** 証拠に入る名前と、決める・変えるボタン（残すボタンの近くに、いつも出す） */
+  function who(p) {
+    const N = NS.PenName, name = N.of(p), mine_ = N.own(p);
+    return h('div', { class: 'dp-who' },
+      h('p', null, '証拠に入る名前：', h('strong', null, name || 'まだ決めていません'), mine_ && mine_ !== N.value ? '（この作品だけの名前）' : ''),
+      btn(name ? '名前を変える' : 'ペンネームを決める', { icon: 'pen', small: true, class: 'dp-pen', onClick: () => N.edit(p) }),
+      h('p', { class: 'small' }, name ? 'これから残す証拠に入ります。前に残した証拠は、その時の名前のままで、これからも使えます。' : '決めると、これから残す証拠に、いっしょに入ります。名前がなくても残せます。'));
+  }
   /** 使う作品についてのお願い（始めるボタン・「いま残す」のすぐ上に、いつも出す） */
   const mine = () => h('p', { class: 'dp-mine' }, icon('alert', 16), h('span', null, MINE));
   const more = (title, ...body) => h('details', { class: 'bk-more dp-more' }, h('summary', null, title), h('div', { class: 'stack-sm' }, body));
@@ -47,11 +55,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           '見せたい文章が入った証拠の「書き出す」を押します。zip（ジップ）のファイルが1つ、できます。',
           'zip の中には、「本文.txt」と、証明の「本文.txt.ots」と、「読んでください.txt」が入っています。zip のまま、相手に渡せます。',
           '相手は、OpenTimestamps の公式サイトに、本文.txt.ots、本文.txt の順に入れると、日付を確かめられます。夢筆は要りません。']),
+        h('p', null, '少しずつ書き進めた様子を見せたいときは、「並べて見る・書き出す」を押します。残した証拠の全部と、「何日に何文字」の一覧が、1つの zip になります。'),
         h('h4', null, '気をつけること'),
         notes([
           '2つのファイルは、いつもいっしょに取っておきます。どちらかだけでは、証拠になりません。',
           '本文.txt は、1文字でも変わると合わなくなります。開いても、上書き保存はしないでください。',
-          '作品のバックアップには、証拠もいっしょに入ります。機種を変える前に、バックアップしてください。']),
+          '作品のバックアップには、証拠もいっしょに入ります。機種を変える前に、バックアップしてください。',
+          '名前は、残した時のものが入ります。自分で入れた名前なので、だれが書いたかの証明にはなりません。']),
         h('h4', null, 'もっとしっかりした証拠が要るとき'),
         h('p', null, '公証役場（こうしょうやくば）の「確定日付」という方法があります。紙に印刷した文章に、その日の日付の印をもらいます（1件700円）。これも、その日にその文章があったことを示すものです。'),
         h('p', null, out(NOTARY, '日本公証人連合会「確定日付」')),
@@ -66,13 +76,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const jp = (t) => { const d = new Date(t); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
     return '\ufeff' + ['書いた日の証拠（夢筆で書き出したもの）', '',
       `作品：${it.title}`,
+      it.author ? `名前：${it.author}（書いた人が、自分で入れた名前です）` : null,
       `残した日時：${jp(it.at)}（書いた人の端末の時計）`,
       it.block && it.seen ? `確定した日時：${jp(it.blockAt)} ごろ（ビットコインのブロック 第${it.block}番）` : '確定した日時：まだ確定していません（1日ほどたってから、下の方法で確かめてください）', '',
       '■ これは何か',
       '「本文.txt」と同じ文章が、確定した日時には、もうあったことを示すものです。',
       'だれが書いたかの証明や、裁判での保証ではありません。', '',
       '■ 入っているもの',
-      '・本文.txt … その時の、題名と本文',
+      it.author ? '・本文.txt … その時の、題名・名前・本文' : '・本文.txt … その時の、題名と本文',
       '・本文.txt.ots … 証明のファイル（OpenTimestamps の形）',
       'この2つは、いつもいっしょに取っておいてください。どちらかだけでは、証拠になりません。',
       '「本文.txt」は、1文字でも（空白や改行でも）変わると、合わなくなります。上書き保存はしないでください。', '',
@@ -82,7 +93,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       '3. 続けて、本文.txt を入れます。',
       '4. 「SUCCESS!」と出たら、いっしょに出る日付には、この文章がもうありました。',
       '「pending」と出たときは、まだ確定していません。1日ほどたってから、もう一度試してください。',
-      'ページの言葉は、変わることがあります。', ''].join('\r\n');
+      'ページの言葉は、変わることがあります。', ''].filter((x) => x !== null).join('\r\n');
   }
   async function save(pid, it) {
     if (!it.seen && !(await UI.confirm(`まだ確定していません。確定は、${TIME}かかります。確定してから書き出すのがおすすめです。`, { title: '確定する前の証拠', okLabel: 'いま書き出す' }))) return;
@@ -95,6 +106,60 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     UI.download(`${UI.safeFilename(it.title || '無題')}_証拠_${day}.zip`, new Blob([zip], { type: 'application/zip' }));
     toast('書き出しました。本文と証明が、1つの zip に入っています', 'success');
+  }
+
+  // ───── まとめて見せる（一覧の行と説明は js/proofbook.js） ─────
+  /** 端末の中で縮める。できないブラウザや、小さくならないときは null（そのまま入れる） */
+  async function squeeze(u8) {
+    try {
+      const out = new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+      return out.length < u8.length ? out : null;
+    } catch (_e) { return null; }
+  }
+  /** 残した証拠の全部と、一覧・説明を、1つの zip にする。say(何件目, 全部の数) */
+  async function saveBook(pid, items, say) {
+    const B = NS.ProofBook, read = new Map(), pairs = new Map(), te = new TextEncoder(); let n = 0;
+    for (const it of items) {
+      say(++n, items.length);
+      const pair = it.sent ? await D().pair(pid, it, read) : null;
+      if (pair && pair.ots) pairs.set(it.id, pair);
+    }
+    const list = B.rows(items.filter((it) => pairs.has(it.id))), left = items.length - list.length;
+    if (!list.length) { toast('書き出せる証拠が、まだありません', 'error'); return; }
+    const files = [{ name: '読んでください.txt', data: te.encode(B.readme(list)) }, { name: '記録の一覧.html', data: te.encode(B.page(list)) }];
+    for (const r of list) {
+      const { text, ots } = pairs.get(r.it.id);
+      files.push({ name: `${r.dir}/本文.txt`, data: text, packed: await squeeze(text) }, { name: `${r.dir}/本文.txt.ots`, data: ots });
+    }
+    const now = new Date();
+    UI.download(`${UI.safeFilename(B.sum(list).title)}_書き進めた記録_${B.day(now.getTime())}.zip`, new Blob([NS.Epub.zip(files, now)], { type: 'application/zip' }));
+    toast(`${list.length}件を、1つの zip にまとめました` + (left ? `。${left}件は、まだ送れていないか、本文と合わないので、入れていません` : ''), 'success');
+  }
+  /** 「何日に何文字」を、古い順に並べて見せる */
+  function book(p, items) {
+    const B = NS.ProofBook, list = B.rows(items), s = B.sum(list), wait = list.filter((r) => r.state !== 'done').length;
+    const years = new Date(s.from).getFullYear() !== new Date(s.to).getFullYear();
+    const line = (r) => {
+      const st = state(r.it);
+      return h('li', { class: 'dp-bar' },
+        h('span', { class: 'dp-bar-day' }, UI.fmtDate(r.at).slice(years ? 0 : 5), h('span', { class: 'dp-bar-time' }, B.clock(r.at))),
+        h('strong', { class: 'dp-bar-n' }, `${B.num(r.chars)}字`),
+        h('span', { class: 'dp-bar-gain' }, r.diff === null ? '' : B.gain(r.diff)),
+        h('span', { class: 'dp-bar-state' }, st.id === 'done' ? icon('check', 13) : null, st.id === 'wait' ? '未送信' : st.name),
+        h('span', { class: 'dp-bar-line', 'aria-hidden': 'true' }, h('span', { style: { width: (r.chars / s.top * 100).toFixed(1) + '%' } })),
+        r.note ? h('span', { class: 'dp-bar-note small' }, r.note) : null);
+    };
+    const go = btn('1つのファイルに書き出す', { icon: 'download', primary: true, onClick: () => busy(go, 'まとめています…', async () => {
+      const el = go.querySelector('span');
+      try { await saveBook(p.id, items, (i, n) => { if (el) el.textContent = `まとめています…（${i}/${n}）`; }); } catch (e) { console.warn(e); toast('まとめられませんでした：' + ((e && e.message) || e), 'error'); }
+    }) });
+    return modal({ title: '書き進めた記録', wide: true, actions: [{ label: '閉じる', ghost: true }, go],
+      body: h('div', { class: 'stack dp dp-book', tabindex: '-1', 'data-focus': 'top' },
+        h('div', { class: 'stack-sm' }, h('p', { class: 'dp-lead' }, h('strong', null, s.title), s.name ? h('span', { class: 'dp-book-name' }, '名前：' + s.name) : null), h('p', { class: 'small' }, B.span(s))),
+        h('ol', { class: 'dp-bars' }, list.map(line)),
+        h('p', null, '書き出すと、この一覧・その時の本文・証明・確かめ方の説明が、1つの zip に入ります。相手は、夢筆がなくても開けます。この端末の中で作り、どこにも送りません。'),
+        wait ? h('p', { class: 'small' }, `${wait}件は、まだ確定していません。確定したあとに書き出すと、確定した日時も一覧に入ります。`) : null,
+        h('p', { class: 'small dp-limit' }, '文章が少しずつ増えていった様子を見せるものです。' + B.LIMIT)) });
   }
 
   // ───── 画面 ─────
@@ -131,6 +196,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
     let doc = null;
     try { doc = await D().load(p.id); } catch (e) { sorry(e); return; }
+    await NS.PenName.load();
     const box = h('div', { class: 'stack dp' });
     let shown = FIRST, mark = '', view = null;
 
@@ -148,8 +214,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('p', { class: 'dp-lead' }, '「この日に、この文章があった」ことを、あとから示せるように残します。無料で、登録も要りません。'),
         h('section', { class: 'dp-box' }, h('h3', null, icon('sparkles'), 'どうやって残すか'), how()),
         h('section', { class: 'dp-box' }, h('h3', null, icon('info'), '先に知っておいてください'), notes([
-          LIMIT, '前に書いた文章も、証拠の日付は、残した日になります。', '証拠には、その時の本文も要るので、この端末にいっしょに取っておきます。', '残るのは、題名・作者名・本文です。設定資料や地図は入りません。'])),
+          LIMIT, '前に書いた文章も、証拠の日付は、残した日になります。', '証拠には、その時の本文も要るので、この端末にいっしょに取っておきます。', '残るのは、題名・ペンネーム・本文です。設定資料や地図は入りません。'])),
         more('送る先について、くわしく', where()),
+        h('section', { class: 'dp-box' }, who(p)),
         mine(),
         h('div', { class: 'dp-go' }, go, h('p', { class: 'small' }, 'いまの本文を残し、そのあとも、書いている間に自動で残します。いつでもやめられます。'))];
     }
@@ -160,7 +227,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         : btn('もう一度送る', { icon: 'upload', small: true, onClick: (e) => busy(e.currentTarget, '送っています…', check) });
       return h('div', { class: 'dp-item' + (it.id === mark ? ' is-hit' : ''), 'data-id': it.id },
         h('div', { class: 'dp-head' }, h('strong', null, when(it.at)), h('span', { class: 'dp-chip is-' + st.id }, st.id === 'done' ? icon('check', 13) : null, st.name)),
-        h('p', { class: 'small dp-sub' }, `${UI.fmtNum(it.chars)}字・${it.auto ? '自動で残した' : '自分で残した'}`),
+        h('p', { class: 'small dp-sub' }, `${UI.fmtNum(it.chars)}字・${it.auto ? '自動で残した' : '自分で残した'}${it.author ? `・名前：${it.author}` : ''}`),
         st.say ? h('p', { class: 'small dp-say' }, st.say) : null,
         h('div', { class: 'row wrap' }, act,
           btn('見る', { icon: 'eye', small: true, ghost: true, title: 'その時の本文を見る', onClick: async () => {
@@ -195,9 +262,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           h('label', { class: 'rule-row dp-auto' }, auto, h('span', { class: 'rule-text' }, h('strong', null, '書いている間、自動で残す'),
             h('span', { class: 'small' }, '書く手が止まったときや、画面を閉じるときに残します。1日に1つずつにまとめ、古いものは少しずつ間引きます。'))),
           D().full ? h('p', { class: 'small dp-warn' }, '端末の保存場所が足りないので、いまは自動で残していません。') : null,
+          who(p),
           mine(),
           h('div', { class: 'row wrap' }, now, open_.length ? ask : null)),
         h('p', { class: 'small dp-limit' }, LIMIT),
+        items.length > 1 ? h('section', { class: 'dp-box' }, h('h3', null, icon('rows'), 'まとめて見せる'),
+          h('p', null, '「何日に何文字」を、日付の順に並べて見られます。1つのファイルに書き出して、人に見せることもできます。'),
+          h('div', { class: 'row' }, btn('並べて見る・書き出す', { icon: 'rows', onClick: () => book(p, doc.items) }))) : null,
         h('section', { class: 'stack-sm' },
           h('h3', { class: 'dp-title' }, `残した証拠（${items.length}件）`),
           items.length ? null : h('p', { class: 'small' }, 'まだありません。'),
@@ -231,17 +302,20 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       // 同じ画面を描き直すときは、見ている所を動かさない。説明の画面から一覧に変わったときは、いちばん上から見せる
       const body = box.closest('.modal-body'), top = body && next === view ? body.scrollTop : 0;
       const opened = [...box.querySelectorAll('details[open] > summary')].map((x) => x.textContent);
+      // キーボードの位置も、同じ種類の、同じ順番のボタンに戻す
+      const at = document.activeElement, same = () => [...box.querySelectorAll('button, input, summary, a')].filter((x) => x.className === at.className && x.tagName === at.tagName), nth = box.contains(at) ? same().indexOf(at) : -1;
       clear(box);
       UI.append(box, next()); view = next;
       box.querySelectorAll('details > summary').forEach((x) => { if (opened.includes(x.textContent)) x.parentNode.open = true; });
+      if (nth >= 0 && same()[nth]) same()[nth].focus({ preventScroll: true });
       if (body) body.scrollTop = top;
     }
     await draw();
     box.dataset.on = '1';
     // 裏で確定したり、残したりしたときに、開いたままの一覧も新しくする
     const again = UI.debounce(() => { if (!working) draw(); }, 150);
-    const stop = D().listen((pid) => { if (pid === p.id) again(); });
-    modal({ title: '書いた日の証拠', wide: true, body: box, onClose: stop });
+    const stops = [D().listen((pid) => { if (pid === p.id) again(); }), NS.PenName.listen(again)];
+    modal({ title: '書いた日の証拠', wide: true, body: box, onClose: () => stops.forEach((fn) => fn()) });
   }
 
   /** 設定の「データ」に出す */
@@ -253,5 +327,5 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       p ? h('div', { class: 'row' }, btn('書いた日の証拠を開く', { icon: 'shield', onClick: open })) : h('p', { class: 'small' }, '作品を開いてから、設定のここか、「書き出し・バックアップ」で始められます。'));
   }
 
-  NS.DateProofDialog = { open, section, guide, LIMIT, SITE, NOTARY, readme };
+  NS.DateProofDialog = { open, section, guide, book, LIMIT, SITE, NOTARY, readme };
 })(window.Tsuzuri = window.Tsuzuri || {});

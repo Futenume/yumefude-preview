@@ -9,7 +9,7 @@ let ok = 0; let ng = 0;
 const assert = (c, m) => { if (c) { ok++; console.log('  ✓ ' + m); } else { ng++; console.log('  ✗ ' + m); } };
 const SORRY = /練習帳だけ/;
 /** 新しいところへ行けるボタン：上に並ぶボタン（tries）か、「動かして見る」の話に付く「自分でさわる」（題は title にある） */
-const OWN = { zoom: 'zoom', period: 'period', proof: 'proof', rights: 'rights', terms: 'rights', nations: 'nations', real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
+const OWN = { zoom: 'zoom', period: 'period', proof: 'proof', book: 'book', pen: 'pen', rights: 'rights', terms: 'rights', nations: 'nations', real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
 const has = (pv, key) => pv.evaluate(([k, s]) => (OTAMESHI_INFO.tries || []).includes(k) || (OTAMESHI_INFO.shows || []).includes(s), [key, OWN[key] || '']);
 const button = (pv, label) => pv.locator('.otameshi-note .btn', { hasText: label }).or(pv.locator(`.otameshi-note .show-own[title="${label}"]`)).first();
 
@@ -191,10 +191,26 @@ async function main(browser, base, dev, name) {
     const reply = Buffer.concat([Buffer.from([0xf0, 4, 1, 2, 3, 4, 0x08, 0x00]), Buffer.from('83dfe30d2ef90c8e', 'hex'), Buffer.from([uri.length + 1, uri.length]), uri]);
     await pv.route(HOSTS, (r) => { const q = r.request(); sent.push({ host: new URL(q.url()).hostname, n: (q.postDataBuffer() || '').length }); return r.fulfill({ status: 200, body: reply, headers: { 'Access-Control-Allow-Origin': '*' } }); });
     const all = () => pv.evaluate(async () => { const T = Tsuzuri; const o = []; for (const m of await T.Store.listProjects()) { const d = await T.DateProof.load(m.id); if (d) o.push([m.title, d.on, d.items.length, d.items.filter((x) => x.sent).length].join()); } return o; });
-    await pv.evaluate(() => { window.OTAMESHI_SHOW_RATE = 0.05; Tsuzuri.App.navigate('home'); }); await pv.locator('.show-list li[data-show=proof] .show-go').click();
-    const good = await pv.waitForFunction(() => { const s = OTAMESHI_SHOW.state(); return s && s.key === 'proof' && s.done; }, null, { timeout: 60000 }).then(() => pv.evaluate(() => OTAMESHI_SHOW.state().log.every(Boolean)), () => false);
-    await pv.locator('.show-home').click(); await pv.waitForSelector('.show-list'); await pv.waitForTimeout(300);
-    const left = await all(); assert(good && !sent.length && left.every((x) => /,false,0,0$/.test(x)), `証拠の案内は、外へ何も送らない。見本は、終わると消える（送った数 ${sent.length}・残り ${left.join(' / ') || 'なし'}）`);
+    const play = async (key) => {
+      await pv.evaluate(() => { window.OTAMESHI_SHOW_RATE = 0.05; Tsuzuri.App.navigate('home'); }); await pv.locator(`.show-list li[data-show=${key}] .show-go`).click();
+      const good = await pv.waitForFunction((key) => { const s = OTAMESHI_SHOW.state(); return s && s.key === key && s.done; }, key, { timeout: 60000 }).then(() => pv.evaluate(() => OTAMESHI_SHOW.state().log.every(Boolean)), () => false);
+      await pv.locator('.show-home').click(); await pv.waitForSelector('.show-list'); await pv.waitForTimeout(300); return good;
+    };
+    for (const [key, name] of [['proof', '証拠'], ['book', 'まとめて見せる']]) {
+      if (!(await has(pv, key))) continue;
+      const good = await play(key); const left = await all(); assert(good && !sent.length && left.every((x) => /,false,0,0$/.test(x)), `「${name}」の案内は、外へ何も送らない。見本は、終わると消える（送った数 ${sent.length}・残り ${left.join(' / ') || 'なし'}）`);
+    }
+    if (await has(pv, 'pen')) {
+      // ペンネーム：案内は、見本の名前を入れて見せるだけ。終わったとき・途中で閉じたときは、前の名前に戻る。決めた名前は、お試し版の中だけ
+      const name = () => pv.evaluate(async () => { const v = await Tsuzuri.Store.get('penName'); return [v ? v.name : '', Tsuzuri.PenName.value].join('/'); });
+      const first = [await play('pen'), await name()].join();
+      await button(pv, 'ペンネームを決めてみる').click(); await pv.locator('.modal .pen-go').click(); await pv.locator('.pen-edit input[type=text]').fill('ためしの名前'); await pv.locator('.modal-footer .btn-primary', { hasText: '決める' }).click(); await pv.waitForFunction(() => document.querySelector('.modal .pen-now').textContent === 'ためしの名前');
+      await pv.locator('.modal-header button[title="閉じる"]').last().click(); const mine = await name(); const again = [await play('pen'), await name()].join();
+      await pv.evaluate(() => { window.OTAMESHI_SHOW_RATE = 1; }); await pv.locator('.show-list li[data-show=pen] .show-go').click(); await pv.waitForFunction(() => Tsuzuri.PenName.value === '' && document.querySelector('.modal .pen-go')); const mid = await name();
+      await pv.reload(); await pv.waitForFunction(() => window.Tsuzuri && Tsuzuri.PenName && document.querySelector('#view > *') && !document.getElementById('boot')); await pv.waitForFunction(() => Tsuzuri.PenName.value === 'ためしの名前', null, { timeout: 8000 }).catch(() => {}); const cut = await name(); // 開き直すと、前の画面（案内で開いた練習帳）が出る。一覧へ戻らなくても、名前は戻る
+      assert(first === 'true,/' && mine === 'ためしの名前/ためしの名前' && again === 'true,' + mine && mid === '/' && cut === mine && !sent.length, `ペンネームの案内は、終わっても、途中で閉じても、前の名前に戻る（はじめ ${first}・決めた ${mine}・もう一度 ${again}・途中 ${mid}・閉じたあと ${cut}）`);
+      await pv.evaluate(() => Tsuzuri.PenName.set('')); await same('ペンネームを決めた');
+    }
     await pv.evaluate(() => { delete window.OTAMESHI_SHOW_RATE; Tsuzuri.App.navigate('home'); }); await button(pv, '書いた日の証拠を、ほんとうに残してみる').click(); await pv.waitForSelector('.modal .dp-go'); await pv.waitForTimeout(300);
     const quiet = sent.length; await pv.locator('.modal .dp-go .btn').click(); await pv.waitForSelector('.modal .dp-item', { timeout: 20000 }); await pv.waitForTimeout(300);
     const got = await all(); const mine = got.filter((x) => !/,false,0,0$/.test(x));

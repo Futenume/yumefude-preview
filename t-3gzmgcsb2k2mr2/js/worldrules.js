@@ -347,7 +347,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const names = coins.slice().sort((a, b) => b.value - a.value).map((c) => c.name);
       const msg = `この世界のお金は ${names.join('・')} です`;
       const reYen = new RegExp('(?<![〇一二三四五六七八九十百千万億0-9０-９])(' + NUM + ')(万|億)?円(?![形周滑満熟盤弧柱錐陣卓舞])|[¥￥][ 　]?([0-9０-９,，]+)', 'g');
-      each(reYen, (m) => {
+      if (!names.includes('円')) each(reYen, (m) => { // 「円」をお金に決めている世界（現代の日本など）では、円はそのまま
         const num = m[1] || m[3];
         // 「関東一円」「辺り一円」（その辺り一帯）は、お金ではない
         if (m[1] === '一' && !m[2] && /[一-龯り]$/.test(s.slice(Math.max(0, m.index - 1), m.index))) return;

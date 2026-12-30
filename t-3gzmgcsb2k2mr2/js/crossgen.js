@@ -86,7 +86,7 @@
     const swapFact = (h, k, more) => ({
       kind: h.top && thick(h.top) ? h.top : h.strongT[0] || KNAME[k] || k, key: `swap:${k}:${(h.strongT[0] || (h.self !== undefined && h.mineSelf ? 'self' : h.verb || ''))}`, gate: null, swap: k, soft: !!(more && more.soft),
       judge(S, f, K, out) {
-        if (S.unreal || S.past && !h.former) return; const L = cells(S); if (!L.length) return;
+        if (S.unreal || S.past && !h.former) return; const L = cells(S); if (!L.length) return; if (k === '服' && (RARE.test(S.str) || /(?:結婚|葬|卒業|入学|成人)式|披露宴|パーティ|舞踏会|晩餐会|仮装|祭り|デート|試着/.test(S.str))) return; // その日だけの服
         const said = (K.said && K.said[f.owner]) || null; const mot = h.strongT.some((w) => groupOf(w) === '模様');
         L.forEach((x) => {
           if (x.not || RE_LIKE.test(S.str.slice(x.e)) || /^と(?:、)?(?:呼|叫)/.test(S.str.slice(x.e)) || S.C[x.i].next && S.C[x.i].next.c === S.C[x.i].c) return; let r = relK(h.ks, x.ks, k);
@@ -199,7 +199,7 @@
       judge(S, f, K, out) {
         if (S.unreal || S.past) return; if (RE_BAN.test(S.str) || /ほど|ように言|掟|決まり|規則/.test(S.str) || /血相|顔色を変え|怒鳴|叱|とがめ|咎め|青ざめ|慌てて(?:止|駆|飛)|あわてて(?:止|駆|飛)|掟|決まり|破っ/.test(S.after || '')) return;
         verbs(S).forEach((h) => {
-          if (h.neg || h.cond || !(sameVerb(b.v, h.v) || (b.v === '出' && /^(?:抜|抜け|脱|逃|忍)/.test(h.v)))) return;
+          if (h.neg || h.cond || !(sameVerb(b.v, h.v) || (b.v === '出' && /^(?:抜|抜け|脱|逃|忍)/.test(h.v))) || b.caus && !/^[かがさたなばまらわ]?(?:させ|せ)/.test(h.t)) return;
           if (b.obj && !h.objs.some((o) => sameHead(o.w || o.c, b.obj) || W.isa(o.w || o.c, b.obj)) && !S.C.some((c) => sameHead(c.c, b.obj))) return;
           const need = b.near.filter((w) => !b.obj || !sameHead(w, b.obj)); if (need.length && !need.some((w) => S.C.some((c) => sameHead(c.c, w) || W.fit(c.c, w) === 'same') || S.str.includes(w))) return;
           if (!b.obj && !need.length) return; S.o = { id: f.owner, how: 'world', sure: 1 }; const o = h.objs.find((q) => b.obj && sameHead(q.w || q.c, b.obj)); const c = o && S.C[o.i]; out('maybe', c && h.s - c.ce <= 6 ? c.s : h.s, h.e, '決まりを破る場面なら、このままで大丈夫です');
@@ -220,12 +220,14 @@
     const PERD = { 日: 1, 一日: 1, 晩: 1, 一晩: 1, 週: 7, 一週間: 7, 週間: 7, 月: 30, ひと月: 30, 一か月: 30, か月: 30, ヶ月: 30, カ月: 30, 年: 365, 一年: 365 };
     const RE_RATE = re(`(?:(${NUM})?(日|週間?|月|か月|ヶ月|カ月|年|晩)|(一日|一晩|一週間|ひと月|一か月|一年))に(?:は)?(?:、)?(?:だいたい|およそ|ほぼ|たった|わずか)?(${NUM})(回|度|日)|毎(日|朝|晩|夜|週|月|年)|隔週|一日おき|(${NUM})日おき`);
     const rates = (S) => memo(S, 'grate', () => all(RE_RATE, S.str).map((m) => { let r; let per = ''; if (m[6]) { per = m[6]; r = 1 / ({ 日: 1, 朝: 1, 晩: 1, 夜: 1, 週: 7, 月: 30, 年: 365 })[m[6]]; } else if (m[0] === '隔週') r = 1 / 14; else if (m[0] === '一日おき') r = 0.5; else if (m[7]) r = 1 / (toNum(m[7]) + 1); else { const u = (m[1] ? toNum(m[1]) : 1) * (PERD[m[2] || m[3]] || 1); r = toNum(m[4]) / u; } return { r, per, s: m.index, e: m.index + m[0].length }; }).filter((x) => x.r > 0));
+    /** 「集まる」と「開かれる」：集まりは、どちらの言葉でも言う */
+    const RE_MEET = /^(?:集ま|集い|開か|催さ|行わ|招集|召集|会合)/; const meets = (w) => RE_MEET.test(w);
     const rateFact = (h, slots) => ({
       kind: '回数', key: 'rate:' + slots.slice(0, 2).join('・'), gate: /に|毎|隔週|おき/,
       judge(S, f, K, out) {
         if (S.unreal || S.past) return; rates(S).forEach((x) => {
           if (!f.owner && S.C.some((c) => c.i > 0 && !c.ent && /[船艦城村町国寺里島宿館]$/.test(c.c) && slots.some((w) => sameHead(w, c.c)) && link(S.C[c.i - 1]) === 'の' && S.C[c.i - 1].kind === 'n' && !S.C[c.i - 1].ent && !/^(?:この|その|うち|我々|われわれ|僕ら|俺たち|私たち)$/.test(S.C[c.i - 1].c))) return; /* 軍の船では */
-          const mineW = S.C.filter((c) => c.c && !c.ent).map((c) => c.c); const lone = S.C.filter((c) => c.kind === 'v' && c.c.length === 2).map((c) => c.c[1]); const hit = slots.some((w) => mineW.some((q) => sameHead(w, q) || sameVerb(w, q)) || lone.some((q) => sameVerb(w, q))); if (!hit) return; const o = about(S, f, x.s, true); if (!o) return; S.o = o;
+          const mineW = S.C.filter((c) => c.c && !c.ent).map((c) => c.c); const lone = S.C.filter((c) => c.kind === 'v' && c.c.length === 2).map((c) => c.c[1]); const hit = slots.some((w) => mineW.some((q) => sameHead(w, q) || sameVerb(w, q)) || lone.some((q) => sameVerb(w, q)) || meets(w + 'ま') && S.C.some((c) => c.kind === 'v' && meets(c.c + c.t))); if (!hit) return; const o = about(S, f, x.s, true); if (!o) return; S.o = o;
           out(x.r / h.r < 1.7 && h.r / x.r < 1.7 ? 'same' : 'bad', x.s, x.e);
         });
       },
@@ -297,7 +299,7 @@
       // 4. 体の働き
       if (person || type === 'creature' || type === 'org') ABLE.forEach((a) => { const m = a[1].exec(S.str); if (!m || !ownPos(m.index)) return; if (/^(?:目|耳)$/.test(a[0]) && (/(?:右|左|片|一方の|片方の)(?:の|側の)?$/.test(S.str.slice(0, m.index)) || /^(?:右|左|片)/.test(m[0]))) return; /* 片目・片耳だけなら、見える・聞こえる */ if (a[0] === '足' && /^(?:右|左)?足が(?:な|悪)/.test(m[0]) && /馬|鳥/.test(S.str)) return; put(it, ableFact(a)); });
       // 5. してはならない・だけ
-      if (RE_BAN.test(S.str) && !person) { const L = verbs(S).filter((h) => !/^(?:禁|許|忌)$/.test(h.v)); const h = L[L.length - 1]; if (h && !(h.v === 'する' && (!h.objs[0] || /^(?:事|こと|もの|物|の)$/.test(h.objs[0].w || h.objs[0].c || '')))) { const o = h.objs.find((q) => /^(?:を|に|へ|から)/.test(q.p)) || h.objs[0]; const obj = o ? (o.ent ? K.name(o.ent) : o.w || o.c) : ''; const nr = S.C.filter((c) => c.kind === 'n' && c.c && !(o && c === S.C[o.i]) && (thick(c.c) || c.ent)).map((c) => (c.ent ? c.c : c.c)); put(it, banFact({ v: h.v, obj, near: nr }), id ? { owner: '', name: '' } : null); } }
+      if (RE_BAN.test(S.str) && !person) { const L = verbs(S).filter((h) => !/^(?:禁|許|忌)$/.test(h.v)); const h = L[L.length - 1]; if (h && !(h.v === 'する' && (!h.objs[0] || /^(?:事|こと|もの|物|の)$/.test(h.objs[0].w || h.objs[0].c || '')))) { const o = h.objs.find((q) => /^(?:を|に|へ|から)/.test(q.p)) || h.objs[0]; const obj = o && !(put.isWho && put.isWho(S.C[o.i])) ? (o.ent ? K.name(o.ent) : o.w || o.c) : it.type === 'place' && /^[入登上踏近出]/.test(h.v) ? it.name : ''; const nr = S.C.filter((c) => c.kind === 'n' && c.c && !(o && c === S.C[o.i]) && !(put.isWho && put.isWho(c)) && !/^(?:国|世界|時代|物語)$/.test(c.c) && !(it.type === 'place' && put.ownPlace && put.ownPlace.test(c.c)) && (thick(c.c) || c.ent)).map((c) => (c.ent ? c.c : c.c)); put(it, banFact({ v: h.v, obj, near: nr, caus: /^[かがさたなばまらわ]?(?:させ|せ)/.test(h.t) }), id ? { owner: '', name: '' } : null); } }
       const only = /([一-龠ァ-ヴー]{1,6})を?(?:使え|扱え|入れ|継げ|なれ|唱え)るのは、?(女|男)(?:性|の人)?(?:だけ|のみ|に限)/.exec(S.str); if (only) put(it, onlySexFact(only[2], only[1]));
       // 6. 割合・長さ・時刻
       rates(S).forEach((h) => { if (!ownPos(h.s)) return; const ws = S.C.filter((c) => !c.ent && c.c && (c.s >= h.e || c.e <= h.s) && (c.kind === 'v' || thick(c.c)) && !/^[〇一二三四五六七八九十百]/.test(c.c) && !/^毎/.test(c.c)).map((c) => c.c); if (/休/.test(S.str)) return; if (ws.length || it.label) put(it, rateFact(h, ws.concat(ws.length ? [] : [it.label]))); });

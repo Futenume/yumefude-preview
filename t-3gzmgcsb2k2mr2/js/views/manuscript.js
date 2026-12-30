@@ -125,7 +125,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function compute(p) {
     const f = currentFormat();
     const r = G.layout(chaptersFor(p), {
-      chars: f.chars, lines: f.lines, title: PREF.title ? p.title : '', author: PREF.title ? (p.author || '') : '',
+      chars: f.chars, lines: f.lines, title: PREF.title ? p.title : '', author: PREF.title ? NS.PenName.of(p) : '',
       chapterTitles: PREF.chapterTitles, pageBreak: PREF.pageBreak, ruby: PREF.ruby,
     });
     return { f, r };

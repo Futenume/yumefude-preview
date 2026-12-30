@@ -273,11 +273,36 @@ window.OTAMESHI_CHAPTERS = function (ex) {
       open: () => ex.proof.open(), close: () => ex.proof.end(),
       steps: [
         { say: '作品を開いて、右上の「↓」を押すと、いちばん下に、新しいボタンがあります。', at: () => q('#top-actions button[title="書き出し・バックアップ"]'), act: 'tap', then: () => menuItem('書いた日の証拠'), ok: () => !!menuItem('書いた日の証拠を残す・見せる') },
-        { say: '押すと、外へ送るもの（短い記号だけ）が先に読めます。始めるまで、何も送りません。', at: () => menuItem('書いた日の証拠'), act: 'tap', then: () => q('.modal .dp-box'), wait: 3000, ok: () => /本文・題名・作者名は送りません/.test(q('.modal .dp').textContent) },
+        { say: '押すと、外へ送るもの（短い記号だけ）が先に読めます。始めるまで、何も送りません。', at: () => menuItem('書いた日の証拠'), act: 'tap', then: () => q('.modal .dp-box'), wait: 3000, ok: () => /本文・題名・ペンネームは送りません/.test(q('.modal .dp').textContent) },
         { say: '始めるボタンの上に、サンプル作品では使わないで、と書きました。ここでは、見本を出します。', at: () => q('.modal .dp-mine'), act: async (el, a) => { a.clear(); return !!(await ex.proof.sample()) && !!(await a.find(firm)); }, then: () => q('.modal .dp-list'), wait: 2000, ok: () => document.querySelectorAll('.modal .dp-item').length === 3 },
         { say: '残してから、数時間〜1日ほどで「確定待ち」が「確定」に変わります。', at: firm, wait: 1200, ok: () => /公開の記録に入りました/.test(firm().textContent) },
         { say: '「書き出す」を押すと、その時の本文と証明が、1つの zip になります。相手に渡せます。', at: () => { const e = firm(); return e && [...e.querySelectorAll('.btn')].find((b) => b.textContent.trim() === '書き出す'); }, ok: () => !!firm() },
         { say: '見せ方は「証拠の使い方」で読めます。裁判での保証ではないことも、書いてあります。', at: () => proof('証拠の使い方'), act: async (el, a) => { if (!(await a.press(el)) || !(await a.find(() => q('.modal .dp-guide')))) return false; await ex.proof.clear(); return true; }, then: () => q('.modal .dp-guide'), wait: 3000, ok: () => !!q('.modal .dp-guide') && !document.querySelector('.modal .dp-item') },
+      ],
+    },
+    {
+      key: 'book', name: 'まとめて見せる', title: '書いた日の証拠：まとめて見せる', icon: 'rows', own: 'proof',
+      what: '書いている途中で残した証拠を、「何日に何文字」の一覧にして、1つのファイルで人に見せられます。',
+      open: () => ex.proof.book(), close: () => ex.proof.end(),
+      steps: [
+        { say: '証拠が2つ以上になると、「並べて見る・書き出す」が出ます。ここでは、見本を出しています。', at: () => proof('並べて見る・書き出す'), act: 'tap', then: () => q('.modal .dp-bars'), wait: 2200, ok: () => document.querySelectorAll('.modal .dp-bar').length === 7 },
+        { say: '「何日に何文字」が、古い順に並びます。少しずつ書いていった様子が、ひと目で分かります。', at: () => q('.modal .dp-bars'), wait: 1600, ok: () => /夢野 筆/.test(q('.modal .dp-book-name').textContent) },
+        { say: '前の記録から何文字増えたか（減ったか）と、確定したかも、1つずつ出ます。', at: () => [...document.querySelectorAll('.modal .dp-bar')].slice(2, 5), ok: () => /＋/.test(q('.modal .dp-bars').textContent) && /−/.test(q('.modal .dp-bars').textContent) },
+        { say: '「1つのファイルに書き出す」で、この一覧と、全部の証拠を、まとめて人に渡せます。', at: () => [...document.querySelectorAll('.modal .btn')].find((b) => b.textContent.trim() === '1つのファイルに書き出す'), ok: () => !!q('.modal .dp-book') },
+        { say: 'だれが書いたかの証明や、裁判での保証ではないことも、書いてあります。', at: () => q('.modal .dp-book .dp-limit'), ok: () => /だれが書いたかの証明や/.test(q('.modal .dp-book .dp-limit').textContent) },
+      ],
+    },
+    {
+      key: 'pen', name: 'ペンネーム', title: 'ペンネーム：決めると、証拠に入る', icon: 'pen', own: 'pen',
+      what: '設定で1回決めた名前が、証拠・電子書籍・応募の原稿などに、自動で入ります。変えても、前の証拠はそのままです。',
+      open: () => ex.pen.open(), close: () => ex.pen.end(),
+      steps: [
+        { say: '設定の「データ」に、「ペンネーム」ができました。ここで、1回だけ決めます。', at: () => q('.modal .pen-go'), act: 'tap', then: () => q('.modal .pen-edit'), ok: () => !!q('.modal .pen-edit') },
+        { say: '投稿サイトや X と同じ名前にすると、証拠を見せるときに、つながりが伝わりやすくなります。', at: () => q('.modal .pen-edit input[type=text]'), act: (el, a) => a.type(el, PEN), ok: () => q('.modal .pen-edit input[type=text]').value === PEN },
+        { say: '「決める」を押すと、証拠・電子書籍・応募の原稿などに、自動で入るようになります。', at: () => [...document.querySelectorAll('.modal .modal-footer .btn')].find((b) => b.textContent.trim() === '決める') || q('.modal .pen-now'), act: 'tap', then: () => q('.modal .pen-now'), wait: 1800, ok: () => q('.modal .pen-now').textContent === PEN && !q('.modal .pen-edit') },
+        { say: '「書いた日の証拠」の画面にも、証拠に入る名前が出ます。ここからも変えられます。', at: () => q('.modal .pen-name'), act: async (el, a) => { a.clear(); q('.modal .modal-header button[title="閉じる"]').click(); await NS.DateProofDialog.open(); return !!(await a.find(() => q('.modal .dp-who'))); }, then: () => q('.modal .dp-who'), wait: 2200, ok: () => q('.modal .dp-who').textContent.includes(PEN) },
+        { say: '名前を変えても、前に残した証拠は、その時の名前のまま、これからも使えます。', at: () => q('.modal .dp-pen'), ok: () => /名前を変える/.test(q('.modal .dp-pen').textContent) },
+        { say: '自分で入れる名前なので、だれが書いたかの証明にはなりません。そのことも書いてあります。', at: () => [...document.querySelectorAll('.modal .dp li, .modal .dp-limit')].find((e) => /だれが書いたかの証明/.test(e.textContent)) },
       ],
     },
     {

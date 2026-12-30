@@ -104,12 +104,12 @@
         RE_OKURI.lastIndex = i; const ok = RE_OKURI.exec(str); if (ok && i + ok[0].length > e) { let clear = true; for (let q = i + 1; q < i + ok[0].length; q++) if (at.has(q)) clear = false; if (clear) e = i + ok[0].length; }
         if (opt && opt.nouns) { RE_NOKURI.lastIndex = i; const nk = RE_NOKURI.exec(str); if (nk && i + nk[0].length > e) { let clear = true; for (let q = i + 1; q < i + nk[0].length; q++) if (at.has(q)) clear = false; if (clear) e = i + nk[0].length; }
           RE_NOKURI2.lastIndex = i; const n2 = RE_NOKURI2.exec(str); if (n2 && i + n2[0].length > e) { let clear = true; for (let q = i + 1; q < i + n2[0].length; q++) if (at.has(q)) clear = false; if (clear) e = i + n2[0].length; }
-          const w3 = okuriAt(str, i); if (i + w3 > e) { let clear = true; for (let q = i + 1; q < i + w3; q++) if (at.has(q)) clear = false; if (clear) { e = i + w3; while (e < n && RE_CONTENT.test(str[e]) && !at.has(e)) e++; } } }
+          const w3 = Math.max(okuriAt(str, i), NS.CrossFolk ? NS.CrossFolk.wordAt(str, i) : 0); if (i + w3 > e) { let clear = true; for (let q = i + 1; q < i + w3; q++) if (at.has(q)) clear = false; if (clear) { e = i + w3; while (e < n && RE_CONTENT.test(str[e]) && !at.has(e)) e++; } } }
         o = { s: i, ent: null };
         if (RE_NUMEND.test(str.slice(i, e)) && str[e] === 'つ' && !/^つ[かきくけこ]/.test(str.slice(e, e + 2))) e++;
         o.ce = e; i = e;
       } else if (RE_HIRA.test(c)) {
-        const rest = str.slice(i); let hm = RE_HNOUN.exec(rest); if (!hm && opt && opt.nouns) { RE_HNOUN2.lastIndex = i; hm = RE_HNOUN2.exec(str); }
+        const rest = str.slice(i); let hm = RE_HNOUN.exec(rest); if (!hm && opt && opt.nouns) { RE_HNOUN2.lastIndex = i; hm = RE_HNOUN2.exec(str); } const fk = !hm && opt && opt.nouns && NS.CrossFolk ? NS.CrossFolk.hiraAt(str, i) : 0; if (fk) hm = [str.slice(i, i + fk)];
         o = { s: i, ent: null };
         if (hm) { o.ce = i + hm[0].length; i = o.ce; } else {
           const tm = /^(?:ひとつ|ふたつ|みっつ|よっつ|いつつ|むっつ|ななつ|やっつ|ここのつ|ひとり|ふたり|はたち)/.exec(rest);
@@ -118,7 +118,7 @@
       } else { if (C.length && !/[・＝]/.test(c)) C[C.length - 1].brk = C[C.length - 1].brk === '。' ? '。' : (/[。！？!?\n]/.test(c) ? '。' : '、'); i++; continue; }
       o.c = str.slice(o.s, o.ce);
       // うしろのひらがな（送りがな・助詞）。途中に、ひらがなの名前の言葉や登録した名前があれば、そこで切る
-      const h2 = (q) => { if (!opt || !opt.nouns) return false; RE_HNOUN2.lastIndex = q; return RE_HNOUN2.test(str); };
+      const h2 = (q) => { if (!opt || !opt.nouns) return false; RE_HNOUN2.lastIndex = q; return RE_HNOUN2.test(str) || !!NS.CrossFolk && NS.CrossFolk.hiraAt(str, q) > 0; };
       let e = o.ce; while (e < n && RE_HIRA.test(str[e]) && !at.has(e) && !(e > o.ce && (RE_HNOUN.test(str.slice(e)) || h2(e)))) e++;
       o.e = e; o.t = str.slice(o.ce, e); i = e;
       // 「お嬢さんも」「母さんが」：「さん」は助詞の前から外して読む
@@ -174,8 +174,9 @@
     }
     return '';
   }
+  const isPerson0 = (c) => isPerson(c);
   const ME = /^(?:私|僕|俺|儂|我|余|拙者|吾輩|我輩|自分|わたし|わたくし|あたし|あたい|ぼく|おれ|わし|おいら|うち|オレ|ボク|ワシ|アタシ|ワタシ)$/;
-  const isKnown = (w) => !!(w && NS.GatherWords && NS.GatherWords.PEOPLE.has(w) && !/^受付$|.屋$/.test(w));
+  const isKnown = (w) => !!(w && NS.GatherWords && NS.GatherWords.PEOPLE.has(w) && !/^(?:受付|アルバイト|バイト|パート)$|.屋$/.test(w));
   const RE_KINH = /^(?:おとうさん|おかあさん|おにいさん|おねえさん|おにいちゃん|おねえちゃん|おじいさん|おばあさん|おじいちゃん|おばあちゃん|とうさん|かあさん|にいさん|ねえさん|にいちゃん|ねえちゃん|じいちゃん|ばあちゃん|じいさん|ばあさん|おじさん|おばさん|おやじ|おふくろ)$/;
   const isPerson = (c) => !c.ent && RE_KINH.test(c.c) || !c.ent && ME.test(c.c) || !c.ent && ((c.kind !== 'v' && (RE_PERSON.test(c.c) || isKnown(c.c))) || /^(?:子)$/.test(c.c) && /^ども/.test(c.t) || /^(?:やつ|あいつ|こいつ|そいつ|みんな|わたし|ぼく|おれ|あたし|だれか)/.test(c.t) && !c.c);
   /** まとまり c が言い切り（述語）か。「蕎麦屋で酒を飲む」の「で」は、言い切りではない */
@@ -188,7 +189,7 @@
    *          { other: true, who }（登録していない人・物のこと）、分からなければ null
    */
   function owner(S, i, opt) {
-    const C = S.C; opt = opt || {};
+    const C = S.C; opt = opt || {}; const isPerson = S.folk ? (c) => isPerson0(c) || S.folk(c) : isPerson0; // S.folk … 登録していない人らしい言葉の見分け（設定と本文の照合のときだけ）
     const ok = (id) => !opt.types || opt.types(id);
     const pron = (c) => ((RE_PRON.test(c.c) || ME.test(c.c)) && S.pron ? S.pron(c.c) : null);
     const seen = []; let j = i; let guard = 0;
@@ -217,7 +218,7 @@
     if (C[j].brk === '、' && !C[j].t && C[j + 1] && C[j + 1].ent && ok(C[j + 1].ent)) return { id: C[j + 1].ent, how: 'adn', at: j + 1, sure: 1 };
     const head = C[j]; const headAt = j;
     // 2. この言葉を受ける動きの言葉が、すぐあとの名前を飾っているか（「三百年を生きてきたアイラ」「傷のある男」）
-    if (head.kind === 'n' && !COPULA.test(head.t) && !isSubjWa(head)) {
+    if (head.kind === 'n' && !isCop(head) && !isSubjWa(head)) { // 「素手で切符をつかんだ湊を」の「で」は、言い切りではない
       let k = j; let hop = 0;
       while (k < C.length && hop++ < 5) {
         const c = C[k];
@@ -254,6 +255,7 @@
         return { id: c.ent, how: 'subj', p: c.p, at: k, sure: crossed > 2 ? 0.8 : 1, via: pv };
       }
       if (c.ent && !ok(c.ent)) { if (/^(?:は|が|も)/.test(c.p)) return { other: true, who: c.c }; continue; }
+      if (S.folk && !c.ent && /^(?:たち|ら)?が/.test(c.p) && !pron(c) && C.slice(k + 1, i).some((x) => x.brk && x.kind !== 'n' && /(?:と|ので|から|ば|たら|なら|けど|けれども?|し|のに|まま|ながら)$/.test(x.t))) continue; // 「健太が見ていると、」の健太は、そのあとの主語ではない
       if (isPerson(c)) {
         // 「リオの母は…」：リオではなく、その家族のこと
         const pr = pron(c); if (pr && !(C[k - 1] && link(C[k - 1]))) return { id: pr, how: 'subj', at: k, sure: 0.7 };
@@ -274,6 +276,7 @@
         const c = C[k]; if (C[k - 1].brk === '。') break;
         if (!isSubj(c)) continue;
         if (c.ent && ok(c.ent)) { if (link(C[k - 1] || {}) === 'の' && 0) break; return { id: c.ent, how: 'subj', p: c.p, at: k, sure: 0.8 }; }
+        if (S.folk && !c.ent && !pron(c) && /(?:[、。]|[たるいだう])と、?$/.test(S.str.slice(0, c.s))) continue; // 「…、と看護婦は思った」
         if (isPerson(c)) { const pr = pron(c); return pr ? { id: pr, how: 'subj', at: k, sure: 0.6 } : { other: true, who: c.c }; }
         break;
       }

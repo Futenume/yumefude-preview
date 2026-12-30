@@ -78,7 +78,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     let only = ''; // 応募する話（'' は全話）
     let fits = false; // この長さに合う賞だけを出す
     // この画面を開いている間だけ、覚えておくもの（保存しない）。賞をいくつか見比べるときに、入れ直さなくてよいように
-    const memo = { title: '', pen: p ? p.author || '' : '', fill: {}, ruby: 'auto', indent: null, tight: false, titles: true, breaks: false };
+    const memo = { title: '', pen: NS.PenName.of(p), fill: {}, ruby: 'auto', indent: null, tight: false, titles: true, breaks: false };
 
     const chapters = () => (only ? p.chapters.filter((c) => c.id === only) : p.chapters);
     /** 長さ。ルビを（ ）で書く形と、書かない形の2つ */
@@ -399,7 +399,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         }
         /** テキストは、UTF-8（はじめに印つき）・改行は CRLF。古い Windows のアプリでも、字が化けず、行がつながらない */
         const plain = (t, name) => UI.download(name, new Blob(['\ufeff' + t.replace(/\r?\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' }));
-        const noPen = () => { if (!p.author && memo.pen.trim()) { p.author = memo.pen.trim(); NS.App.touch(); } };
+        const noPen = () => NS.PenName.learn(p, memo.pen);
         const DO = {
           docx: () => { const n = nameOf('', '.docx'); word(ms('docx'), n); saved(n); },
           txt: () => { const n = nameOf('', '.txt'); plain(P.toText(ms('txt'), ruby('txt')), n); saved(n); },

@@ -350,7 +350,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const S = Store(); const pid = p.id;
     const parts = (p.chapters || []).map((c) => [text(c.title), text(c.body)]);
     if (!parts.some((x) => x[1].trim())) return { why: 'empty' };
-    const title = text(p.title), author = text(p.author).trim();
+    // 名前は、残すときのもの（作品だけの名前か、設定のペンネーム）。記録ごとに覚えるので、あとで名前を変えても、前の記録はそのまま確かめられる
+    if (NS.PenName) await NS.PenName.load();
+    const title = text(p.title), author = NS.PenName ? NS.PenName.of(p) : text(p.author).trim();
     const digest = hex(await sha256(file1(title, author, parts)));
     const doc = await load(pid) || blank();
     const old = doc.items.find((x) => x.digest === digest);
@@ -556,15 +558,15 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       } catch (e) { console.warn(e); }
       return null;
     },
-    /** その時の本文：[[話の題, 本文], …]。見つからない話は、本文が null */
-    async bodies(pid, it) {
-      const got = new Map();
+    /** その時の本文：[[話の題, 本文], …]。見つからない話は、本文が null。got … 続けて何件も読むときに、同じ本文を読み直さないように覚えておく所 */
+    async bodies(pid, it, got) {
+      got = got || new Map();
       for (const [, k] of it.parts) if (!got.has(k)) { const b = await Store().get(textKey(pid, k)); got.set(k, typeof b === 'string' ? b : null); }
       return it.parts.map(([name, k]) => [name, got.get(k)]);
     },
     /** 書き出す2つのファイルの中身。本文の記号が、残したときと同じかを確かめてから渡す（合わなければ null） */
-    async pair(pid, it) {
-      const parts = await app.bodies(pid, it);
+    async pair(pid, it, got) {
+      const parts = await app.bodies(pid, it, got);
       if (parts.some((x) => x[1] === null)) return null;
       const data = file1(it.title, it.author, parts);
       if (hex(await sha256(data)) !== it.digest) return null;

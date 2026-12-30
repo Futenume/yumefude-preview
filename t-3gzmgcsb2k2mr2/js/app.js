@@ -510,13 +510,17 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     UI.download(name, JSON.stringify({ app: 'tsuzuri', version: 1, encrypted: box }), 'application/json');
     return backupDone(name, count || 1, true, left);
   };
-  /** バックアップの中身。「書いた日の証拠」（js/dateproof.js）を残している作品があれば、いっしょに入れる（なければ、これまでと同じ形） */
+  /**
+   * バックアップの中身。「書いた日の証拠」（js/dateproof.js）を残している作品があれば、いっしょに入れる（なければ、これまでと同じ形）。
+   * ペンネームは、全部の作品のバックアップにだけ入れる（1つの作品のファイルは、ほかの人に渡すことがあるため）
+   */
   App.backupOf = async function (what, ids) {
     const data = Object.assign({ app: 'tsuzuri', version: 1 }, what);
     try {
       const proofs = NS.DateProof ? await NS.DateProof.pack(ids) : null;
       if (proofs) data.proofs = proofs;
     } catch (e) { if (e && e.code === 'LOCKED') throw e; console.warn(e); }
+    if (what.projects && NS.PenName && NS.PenName.value) data.penName = NS.PenName.value;
     return data;
   };
   App.exportBackup = async function () {
@@ -900,6 +904,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
               btn('バックアップから読み込む', { icon: 'upload', onClick: App.importBackup })),
             guide && guide.more),
           abBox,
+          NS.PenName.section(),
           NS.DateProofDialog.section(),
           h('h3', { class: 'form-section' }, 'アプリとして使う'),
           h('p', { class: 'muted small' }, appInfo),
@@ -984,6 +989,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         last = await Store.importProject(p);
         // 「書いた日の証拠」も戻す（戻せなくても、作品は読み込めている）
         if (NS.DateProof && last && Object.prototype.hasOwnProperty.call(proofs, from)) { try { kept += await NS.DateProof.unpack(last.id, proofs[from]); } catch (e) { console.warn(e); } }
+      }
+      // ペンネーム：この端末でまだ決めていないときだけ、使うかどうかを聞く（決めてある名前は、書き換えない）
+      const pen = NS.PenName ? NS.PenName.clean(data.penName) : '';
+      if (pen && !NS.PenName.value && await UI.confirm(`このバックアップには、ペンネーム「${pen}」が入っています。この端末でも、この名前を使いますか？`, { okLabel: '使う' })) {
+        try { await NS.PenName.set(pen); } catch (e) { console.warn(e); }
       }
       toast(projects.length + '件の作品を読み込みました' + (kept ? `（書いた日の証拠 ${kept}件も）` : ''));
       if (App.route === 'home') render('home', {});
@@ -1436,6 +1446,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    */
   async function open(safe) {
     if (NS.AutoBackup) NS.AutoBackup.init().then(() => { if (App.route === 'home') render('home', {}); });
+    if (NS.PenName) NS.PenName.load(); // ペンネーム（js/penname.js）
     if (NS.DateProof && !safe) NS.DateProof.start(); // 書いた日の証拠：使っている作品があるときだけ動く
     window.addEventListener('popstate', () => {
       const r = parseHash();

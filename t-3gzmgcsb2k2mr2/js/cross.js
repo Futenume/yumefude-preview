@@ -7,8 +7,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
  */
 (function (NS) {
   'use strict';
-  /** 比べる部品（合わせて約900KB。使うときに、この順で読み込む。tools/build.mjs もこの一覧を使う） */
-  const ENGINE = ['js/vendor/ja-okuri.js', 'js/jaread.js', 'js/crosswords.js', 'js/crossgen.js', 'js/crossact.js', 'js/crossmore.js', 'js/crosslife.js', 'js/crosscheck.js', 'js/crossfind.js'];
+  /** 比べる部品（合わせて約1.4MB。うち約0.5MBは、創作ノートの部品と同じもの。使うときに、この順で読み込む。tools/build.mjs もこの一覧を使う） */
+  const ENGINE = ['js/vendor/ja-okuri.js', 'js/vendor/ja-names.js', 'js/vendor/ja-words.js', 'js/jaread.js', 'js/gather-words.js', 'js/crosswords.js', 'js/crossfolk.js', 'js/crossgen.js', 'js/crossact.js', 'js/crossmore.js', 'js/crosslife.js', 'js/crosscheck.js', 'js/crossfind.js'];
   /** 続けて動かす長さ（ミリ秒）。これを過ぎたら、画面に順番をゆずる */
   const SLICE = 24;
 

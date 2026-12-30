@@ -519,8 +519,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================
-mecab-ipadic（js/vendor/ja-words.js：ふつうの言葉の一覧／js/vendor/ja-okuri.js：送りがなのある名詞と、一段動詞の漢字の一覧）
-https://github.com/taku910/mecab の mecab-ipadic の名詞などから、カタカナの言葉と、人の名前に見える漢字の言葉（ja-words.js）、送りがなのある名詞と、一段動詞の漢字（ja-okuri.js）を抜き出したもの
+mecab-ipadic（js/vendor/ja-words.js：ふつうの言葉の一覧／js/vendor/ja-okuri.js：送りがなのある名詞と、一段動詞の漢字の一覧／js/crossfolk.js の一部：名前にも見える、ふつうの言葉の一覧）
+https://github.com/taku910/mecab の mecab-ipadic の名詞などから、カタカナの言葉と、人の名前に見える漢字の言葉（ja-words.js）、送りがなのある名詞と、一段動詞の漢字（ja-okuri.js）、名前にも見える、ふつうの言葉（crossfolk.js）を抜き出したもの
 ================================================================
 Copyright 2000, 2001, 2002, 2003 Nara Institute of Science
 and Technology.  All Rights Reserved.

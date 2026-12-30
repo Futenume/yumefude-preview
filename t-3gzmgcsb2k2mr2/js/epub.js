@@ -23,7 +23,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
   const enc = (s) => new TextEncoder().encode(s);
 
-  /** files: [{ name, data: string|Uint8Array }] → Uint8Array（ZIP） */
+  /** files: [{ name, data: string|Uint8Array, packed: data を deflate で縮めたもの（なければ、縮めずに入れる） }] → Uint8Array（ZIP） */
   function zip(files, date) {
     const d = date || new Date();
     const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2);
@@ -35,35 +35,36 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const name = enc(f.name);
       const data = typeof f.data === 'string' ? enc(f.data) : f.data;
       const crc = crc32(data);
+      const body = f.packed || data, method = f.packed ? 8 : 0;
       const flags = f.name === 'mimetype' ? 0 : 0x0800; // 名前は UTF-8
       const lh = new DataView(new ArrayBuffer(30));
       lh.setUint32(0, 0x04034b50, true);
-      lh.setUint16(4, 10, true);
+      lh.setUint16(4, method ? 20 : 10, true);
       lh.setUint16(6, flags, true);
-      lh.setUint16(8, 0, true); // 無圧縮
+      lh.setUint16(8, method, true); // 0 は無圧縮
       lh.setUint16(10, dosTime, true);
       lh.setUint16(12, dosDate, true);
       lh.setUint32(14, crc, true);
-      lh.setUint32(18, data.length, true);
+      lh.setUint32(18, body.length, true);
       lh.setUint32(22, data.length, true);
       lh.setUint16(26, name.length, true);
       lh.setUint16(28, 0, true);
-      chunks.push(new Uint8Array(lh.buffer), name, data);
+      chunks.push(new Uint8Array(lh.buffer), name, body);
       const ch = new DataView(new ArrayBuffer(46));
       ch.setUint32(0, 0x02014b50, true);
       ch.setUint16(4, 20, true);
-      ch.setUint16(6, 10, true);
+      ch.setUint16(6, method ? 20 : 10, true);
       ch.setUint16(8, flags, true);
-      ch.setUint16(10, 0, true);
+      ch.setUint16(10, method, true);
       ch.setUint16(12, dosTime, true);
       ch.setUint16(14, dosDate, true);
       ch.setUint32(16, crc, true);
-      ch.setUint32(20, data.length, true);
+      ch.setUint32(20, body.length, true);
       ch.setUint32(24, data.length, true);
       ch.setUint16(28, name.length, true);
       ch.setUint32(42, offset, true);
       central.push(new Uint8Array(ch.buffer), name);
-      offset += 30 + name.length + data.length;
+      offset += 30 + name.length + body.length;
     });
     const cdSize = central.reduce((a, c) => a + c.length, 0);
     const end = new DataView(new ArrayBuffer(22));

@@ -108,6 +108,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     ['琥珀', ['琥珀', 'アンバー', '鼈甲', 'べっこう']],
     ['橙', ['橙', 'オレンジ', '蜜柑色', '柑子色']],
   ];
+  /** もので言う色：「夕焼け色」「夕焼けの色」「夕焼けのような色」 */
+  const LIKE_COLORS = { 赤: '夕焼け 夕日 夕陽 炎 血', 橙: '夕焼け 夕日 夕陽 炎', 黒: '墨 夜 闇', 白: '雪', 青: '空 海', 緑: '若葉 海', 紫: '葡萄 すみれ', 桃: '桜 桃' };
+  COLORS.forEach(([g, words]) => String(LIKE_COLORS[g] || '').split(' ').filter(Boolean).forEach((x) => ['色', 'の色', 'のような色', 'みたいな色'].forEach((t) => { if (!words.includes(x + t)) words.push(x + t); })));
   const COLOR_WORDS = {};
   COLORS.forEach(([g, words]) => words.forEach((w) => {
     (COLOR_WORDS[w] = COLOR_WORDS[w] || new Set()).add(g);
@@ -951,6 +954,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   NS.Consistency = {
+    LOANWORDS,
     RULES, RULE_MAP, check, recross, buildNameIndex, detectNarrator, NARRATORS, NARRATOR_SHORT, findMentions, attributeSpeakers, countMentionsByEntry, dialoguesByEntry,
     normKana, levenshtein, colorGroupsIn, parsePronounSetting, PRONOUN_FAMILIES, parseAgeSetting, RE_COLOR, COLOR_WORDS, colorsFit: compatible, afterName,
   };
