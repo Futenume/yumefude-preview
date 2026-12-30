@@ -284,6 +284,18 @@ window.OTAMESHI_CHAPTERS = function (ex) {
       ],
     },
     {
+      key: 'near', name: '食い違いのチェック', title: '見てほしい：意味の近い文も並ぶ', icon: 'search', own: 'near',
+      what: '設定と同じ言葉が本文に出てこなくても、意味の近い言葉のある文を「見てほしい」に並べます。見落としを減らすためです。',
+      open: () => ex.near(), close: () => ex.seal('near'),
+      steps: [
+        { say: '設定では、黒霧の森は「一年中、霧が晴れない」。でも本文では、日ざしが届いています。', at: () => q('.editor-input'), wait: 2600, slow: 8000, ok: () => /日ざし/.test(q('.editor-input').value) },
+        { say: '同じ言葉が1つも出てこないので、波線は付きません。「食い違い」を開いてみます。', at: () => side('lore'), act: async (el, a) => { if (!(await a.press(el))) return false; a.clear(); NS.App.navigate('lore', { tab: 'check' }); return !!(await a.find(() => crossChip('look'), 20000)); }, then: () => q('#view .cross-bar'), wait: 2200, slow: 30000, ok: () => !!crossChip('look') },
+        { say: '「見てほしい」に、意味の近い文も並ぶようになりました。', at: () => crossChip('look'), act: 'tap', then: () => crossRow('一年中'), wait: 1800, ok: () => !!crossRow('一年中') },
+        { say: '押すと、その文と、どの言葉が近いかが出ます。「晴れる」と「日ざし」です。', at: () => { const r = crossRow('一年中'); return r && r.querySelector('.cross-q'); }, act: 'tap', then: () => crossRow('一年中'), wait: 2800, ok: () => /「晴れる」に近い言葉：「日ざし」/.test(crossRow('一年中').textContent) },
+        { say: '「泳げない」リオが、湖を渡っている文も出ます。食い違いかどうかは、読んで自分で決めます。', at: () => { const r = crossRow('泳げない'); return r && r.querySelector('.cross-q'); }, act: 'tap', then: () => crossRow('泳げない'), wait: 3000, ok: () => /湖へ飛びこんで/.test(crossRow('泳げない').textContent) },
+      ],
+    },
+    {
       key: 'proof', name: '書いた日の証拠', title: '書いた日の証拠：先に書いたことを残す', icon: 'shield', own: 'proof',
       what: '「この日に、この文章があった」ことを、あとから示せるように残します。はじめはオフで、本文は外へ送りません。',
       open: () => ex.proof.open(), close: () => ex.proof.end(),

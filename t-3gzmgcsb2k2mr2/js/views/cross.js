@@ -19,7 +19,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const STATE = {
     bad: ['食い違い', '設定とちがうことが、本文に書いてありそうな所です。本文か設定の、どちらかを直してください。'],
     maybe: ['食い違いかも', 'ちがう人やもののことかもしれない所です。読んで、確かめてください。'],
-    look: ['見てほしい', '合っているかどうかを、機械では決められない設定です。関係のありそうな所を、近い順に並べています。読んで合っていたら「確かめた」を押してください。'],
+    look: ['見てほしい', '合っているかどうかを、機械では決められない設定です。関係のありそうな文を並べています。読んで合っていたら「確かめた」を押してください。'],
     same: ['合っている', '設定どおりに書いてある所が見つかったか、自分で確かめた設定です。'],
     none: ['まだ出てこない', '本文に、関係のありそうな所が見つからなかった設定です。まだ書いていないか、機械が見落としています。'],
     hidden: ['無視した', '「無視」にした知らせです。ここから元に戻せます。'],
@@ -48,11 +48,18 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
     NS.App.navigate('write', { id: c.id }); setTimeout(() => { if (NS.Views.write.focusRange) NS.Views.write.focusRange(s, s + x.raw.length); }, 60);
   }
-  /** その言葉のある文（長い文は、近くだけ）。言葉に印を付ける。whole … 文ぜんぶが「所」のとき（見てほしい）は、印を付けない */
+  /** 本文 t の a〜b を、ルビ（｜親文字《ルビ》）や傍点（《《…》》）の途中で切れないように広げる */
+  function ruby(t, a, b) {
+    const dot = t.lastIndexOf('《《', a); const end = dot >= 0 ? t.indexOf('》》', dot) : -1; if (end >= b && !t.slice(dot, end).includes('\n')) return [dot, end + 2];
+    const bar = Math.max(t.lastIndexOf('｜', a), t.lastIndexOf('|', a)); const l = bar >= 0 ? t.indexOf('《', bar) : -1; if (l >= a && !t.slice(bar, l).includes('\n')) { a = bar; b = Math.max(b, l); }
+    const r = t[b] === '《' ? t.indexOf('》', b) : -1; return [a, r > 0 ? r + 1 : b];
+  }
+  /** その言葉のある文（長い文は、近くだけ）。言葉に印を付ける。whole … 文ぜんぶが「所」のとき（見てほしい）は、意味の近い言葉（x.w）にだけ、うすい線を引く */
   function quote(x, whole) {
     const t = (P().chapters.find((y) => y.id === x.c) || { body: '' }).body; if (t.slice(x.s, x.e) !== x.raw) return [x.raw];
-    let a = x.s; let b = x.e; while (a > 0 && x.s - a < 40 && !/[\n。！？」]/.test(t[a - 1])) a--; while (b < t.length && b - x.e < 40 && !/[\n。！？」]/.test(t[b])) b++; while (/[。！？」]/.test(t[b] || '')) b++;
+    let a = x.s; let b = x.e; while (a > 0 && x.s - a < 40 && !/[\n。！？」]/.test(t[a - 1])) a--; while (b < t.length && b - x.e < 40 && !/[\n。！？」]/.test(t[b]) && !(whole && /[\n。！？」]/.test(t[b - 1]))) b++; while (/[。！？」]/.test(t[b] || '')) b++;
     const cut = (s) => NS.Text.stripRuby(s).replace(/\s*\n\s*/g, '　'); const head = (a > 0 && !/[\n。！？」]/.test(t[a - 1]) ? '…' : '') + cut(t.slice(a, x.s)).replace(/^　+/, ''); const tail = cut(t.slice(x.e, b)) + (b < t.length && !/[\n。！？」]/.test(t[b - 1] || '') && t[b] !== '\n' ? '…' : ''); const mid = cut(x.raw);
+    if (whole && x.w) { const [w0, w1] = ruby(t, x.w[0], x.w[1]); if (w0 >= x.s && w1 <= x.e) return [head + cut(t.slice(x.s, w0)), h('span', { class: 'cross-word' }, cut(t.slice(w0, w1))), cut(t.slice(w1, x.e)) + tail]; }
     return whole ? [head + mid + tail] : [head, h('mark', { class: 'note-mark' }, mid), tail];
   }
 
@@ -94,7 +101,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function placeBox(q, x, state) {
     const judge = state !== 'look' && state !== 'same';
     return h('div', { class: 'cross-at' }, h('span', { class: 'note-no' }, `第${x.no}話`), h('p', { class: 'note-qt' }, quote(x, state === 'look' || x.ai)),
-      judge ? h('p', { class: 'cross-say' }, x.say, x.fix ? h('strong', null, `　→「${x.fix}」`) : null) : null,
+      judge ? h('p', { class: 'cross-say' }, x.say, x.fix ? h('strong', null, `　→「${x.fix}」`) : null) : x.word ? h('p', { class: 'note-sub' }, x.word === x.mine ? `「${x.mine}」が出てくる文` : `「${x.mine}」に近い言葉：「${x.word}」`) : null,
       h('div', { class: 'row wrap cross-acts' }, btn('本文で見る', { icon: 'right', small: true, onClick: () => goText(x) }),
         state === 'hidden' ? btn('もう一度知らせる', { icon: 'undo', small: true, ghost: true, onClick: () => ignore(x, false) }) : judge ? btn('無視', { icon: 'eyeoff', small: true, ghost: true, title: 'この知らせを無視する（あとで元に戻せます）', onClick: () => ignore(x, true) }) : null));
   }
@@ -128,7 +135,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const R = keep.res; if (!R) return; const n = R.counts; const all = R.rows.length;
     const lead = !R.chars ? 'まだ本文がありません。「執筆」で書くと、ここで照らし合わせられます。' : n.bad ? `${UI.fmtNum(all)}の設定のうち、${UI.fmtNum(n.bad)}つに、食い違いがありそうです。` : n.maybe ? `はっきりした食い違いは、見つかりませんでした。${n.maybe}つは、確かめてください。` : '機械で分かる食い違いは、見つかりませんでした。';
     UI.append(V.bar, [h('p', { class: 'cross-lead', role: 'status' }, lead), h('p', { class: 'note-sub' }, `${R.chapters}話・${UI.fmtNum(R.chars)}字を調べました。`,
-      R.off.length ? `オフにしている項目（${R.off.map((id) => (NS.Consistency.RULE_MAP[id] || {}).name || id).join('・')}）は、知らせていません。` : '')]);
+      R.off.length ? `オフにしている項目（${R.off.map((id) => (NS.Consistency.RULE_MAP[id] || {}).name || id).join('・')}）は、知らせていません。` : ''),
+      !R.near && R.chars ? h('div', { class: 'row wrap cross-nodata' }, h('p', { class: 'note-sub' }, '言葉の意味のデータを読み込めなかったので、「見てほしい」には、言葉が同じ所だけを並べています。'), btn('もう一度', { small: true, onClick: again })) : null]);
+  }
+  /** 言葉の意味のデータを、もう一度読み込んで、調べ直す */
+  async function again(e) {
+    const me = V; const b = e.currentTarget; b.disabled = true; try { await NS.WordNear.load(); if (V === me) run(); } catch (x) { if (V !== me) return; b.disabled = false; toast('読み込めませんでした。インターネットにつながる所で、もう一度お試しください。', 'error'); }
   }
   function drawChips(rows) {
     clear(V.chips); clear(V.kinds); const R = keep.res; if (!R) return; const hid = rows.filter((q) => q.hid.length).length; const n = Object.assign({ hidden: hid }, R.counts); n.look += R.also;
@@ -162,8 +174,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   async function run() {
     if (!V) return; const me = V; const p = P(); const no = ++V.run; const live = () => V === me && V.run === no && P() === p; V.err = null; let shown = false; const t0 = Date.now();
     const tick = (t) => {
-      if (!live()) return; if (!shown) { if (Date.now() - t0 < 300) return; shown = true; V.busy = true; drawBar(); } // すぐ終わるときは、ちらつかないように、棒を出さない
-      const n = Math.round(t.part * 100); V.meter.firstChild.style.width = n + '%'; V.meter.setAttribute('aria-valuenow', String(n)); if (p.chapters.length > 1) V.say.textContent = `${keep.res ? '調べ直しています' : '全話を調べています'}…（第${t.no}話）`;
+      if (!live()) return; if (!shown) { if (!t.wait && Date.now() - t0 < 300) return; shown = true; V.busy = true; drawBar(); } // すぐ終わるときは、ちらつかないように、棒を出さない
+      const n = Math.round(t.part * 100); V.meter.firstChild.style.width = n + '%'; V.meter.setAttribute('aria-valuenow', String(n)); if (t.wait) V.say.textContent = '言葉の意味のデータを読み込んでいます…（はじめてのときだけ）'; else if (t.near) V.say.textContent = '意味の近い文を探しています…'; else if (p.chapters.length > 1) V.say.textContent = `${keep.res ? '調べ直しています' : '全話を調べています'}…（第${t.no}話）`;
     };
     if (!keep.res) { V.busy = true; shown = true; drawBar(); }
     try { const R = await X.sweep(p, { enabled: NS.App.settings.consistency, live, tick }); if (!live()) return; V.busy = false; if (R) keep.res = R; draw(); if (NS.Views.lore.refreshTabs) NS.Views.lore.refreshTabs(); }
@@ -176,7 +188,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     box.append(h('h2', { class: 'pane-title' }, '食い違いを調べる'), h('p', { class: 'note-say' }, '設定資料・年表・世界観ルールに書いたことを1つずつ、全話の本文と照らし合わせます。'));
     if (!X.has(p)) { box.append(h('div', { class: 'empty' }, h('p', null, 'まだ、比べる設定がありません。人物や場所を登録すると、ここで本文と照らし合わせられます。'), btn('人物を登録する', { icon: 'users', onClick: () => NS.App.navigate('lore', { tab: 'character' }) }))); return box; }
     V = { box, bar: h('section', { class: 'cross-bar card' }), chips: h('div', { class: 'chips cross-chips', role: 'group', 'aria-label': '様子でしぼる' }), kinds: h('div', { class: 'chips cross-kinds', role: 'group', 'aria-label': '種類でしぼる', hidden: true }), list: h('div', { class: 'cross-list' }), run: 0, busy: false, err: null };
-    box.append(V.bar, V.chips, V.kinds, V.list, h('p', { class: 'note-sub cross-end' }, '本文も設定も、書き換えません。この端末の中だけで調べるので、どこにも送らず、料金もかかりません（「AI に見てもらう」を押したときだけ、送ります）。機械が読むので、見落としやまちがいがあります。')); const me = V; draw();
+    box.append(V.bar, V.chips, V.kinds, V.list, h('p', { class: 'note-sub cross-end' }, '本文も設定も、書き換えません。この端末の中だけで調べるので、どこにも送らず、料金もかかりません（「AI に見てもらう」を押したときだけ、送ります）。はじめて開いたときだけ、言葉の意味のデータ（約1MB）を読み込みます。機械が読むので、見落としやまちがいがあります。')); const me = V; draw();
     UI.afterPaint().then(() => { if (V !== me) return; const v = scroller(); if (v && keep.top) v.scrollTop = keep.top; if (!X.fresh(P(), keep.res, NS.App.settings.consistency)) run(); });
     return box;
   }

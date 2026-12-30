@@ -519,8 +519,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================
-mecab-ipadic（js/vendor/ja-words.js：ふつうの言葉の一覧／js/vendor/ja-okuri.js：送りがなのある名詞と、一段動詞の漢字の一覧／js/crossfolk.js の一部：名前にも見える、ふつうの言葉の一覧）
-https://github.com/taku910/mecab の mecab-ipadic の名詞などから、カタカナの言葉と、人の名前に見える漢字の言葉（ja-words.js）、送りがなのある名詞と、一段動詞の漢字（ja-okuri.js）、名前にも見える、ふつうの言葉（crossfolk.js）を抜き出したもの
+mecab-ipadic（js/vendor/ja-words.js：ふつうの言葉の一覧／js/vendor/ja-okuri.js：送りがなのある名詞と、一段動詞の漢字の一覧／js/crossfolk.js の一部：名前にも見える、ふつうの言葉の一覧／data/words.bin：ひとまとまりの名詞の一覧）
+https://github.com/taku910/mecab の mecab-ipadic の名詞などから、カタカナの言葉と、人の名前に見える漢字の言葉（ja-words.js）、送りがなのある名詞と、一段動詞の漢字（ja-okuri.js）、名前にも見える、ふつうの言葉（crossfolk.js）、「自転車」のように1つの名詞とみる文字の並び（data/words.bin）を抜き出したもの
 ================================================================
 Copyright 2000, 2001, 2002, 2003 Nara Institute of Science
 and Technology.  All Rights Reserved.
@@ -618,6 +618,61 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+================================================================
+chiVe 1.3 と SudachiDict（data/words.bin：言葉の意味の近さを調べるためのデータ）
+https://github.com/WorksApplications/chiVe の chiVe（mc90）と、https://github.com/WorksApplications/SudachiDict の small_lex.csv から作ったもの。
+変えた所：小説に出てきそうな約3万語だけを選び、意味を表す300この数を64こに減らして、粗い数にした。語の書き方・品詞・活用の種類だけを抜き出した（作り方は tools/words/README.md）
+================================================================
+chiVe: Copyright (c) 2024 Works Applications Co., Ltd. All rights reserved.
+SudachiDict: Copyright (c) 2017-2023 Works Applications Co., Ltd.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+(the full text of the License is included in this file, above)
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+SudachiDict (small_lex.csv) contains a part of UniDic (https://unidic.ninjal.ac.jp/):
+
+Copyright (c) 2011-2013, The UniDic Consortium
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+ * Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+ * Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the
+   distribution.
+
+ * Neither the name of the UniDic Consortium nor the names of its
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================
 現実の地図のデータ（data/realmap.bin。1ファイル版では、その中に入っている）

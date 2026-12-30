@@ -232,7 +232,7 @@
    *  返すもの：{ step, hits, touches: { 設定の番号: [{ start, end, keys, near }] }, seen: { 手がかりの名前: 出てきた文の数 }, sentences }
    */
   function begin(text, K, opt) {
-    const F = index(K); const raw = Object.create(null); const seen = Object.create(null); let sentences = 0;
+    const F = index(K); const lines = []; const raw = Object.create(null); const seen = Object.create(null); let sentences = 0;
     const add = (id, S, keys, near) => { const l = raw[id] = raw[id] || []; const z = l[l.length - 1]; if (z && z.start === S.base) { keys.forEach((k) => { if (!z.keys.includes(k)) z.keys.push(k); }); z.near = Math.max(z.near, near); return; } l.push({ start: S.base, end: S.base + S.str.length, keys, near }); };
     const run = X.begin(text, K, Object.assign({}, opt, {
       visit: (S, ids, open) => {
@@ -244,7 +244,8 @@
         S.M.forEach((m) => { if (m.entryId) found.set('e:' + m.entryId, new Set([''])); }); NUMC.lastIndex = 0; let m; while ((m = NUMC.exec(S.str))) put1('n:' + unit(m[2]), m.index);
         const old = RE_AGENUM.exec(S.str); if (old && !found.has('n:歳')) put1('n:歳', old.index); if (RE_HABIT.test(S.str)) found.set('h:', new Set(['']));
         found.forEach((_, k) => { seen[k] = (seen[k] || 0) + 1; });
-        const here = new Set(S.M.map((x) => x.entryId).filter(Boolean)); if (S.speaker) here.add(S.speaker); (S.prons || []).forEach((x) => here.add(x)); const carry = new Set((S.carries || []).map((x) => x.id)); if (S.carry) carry.add(S.carry.id); (S.weakM || []).forEach((x) => { if (x.entryId) carry.add(x.entryId); });
+        const here = new Set(S.M.map((x) => x.entryId).filter(Boolean)); if (S.speaker) here.add(S.speaker); (S.prons || []).forEach((x) => here.add(x)); const carry = new Set((S.carries || []).map((x) => x.id)); if (S.carry) carry.add(S.carry.id); (S.weakM || []).forEach((x) => { if (x.entryId) carry.add(x.entryId); }); (S.tag || []).forEach((id) => carry.add(id));
+        const who = []; ids.forEach((id) => who.push(id, here.has(id) ? 3 : carry.has(id) ? 2 : 1)); here.forEach((id) => { if (!ids.has(id)) who.push(id, 3); }); carry.forEach((id) => { if (!ids.has(id) && !here.has(id)) who.push(id, 2); }); lines.push({ base: S.base, str: S.str, s: S.base, e: S.base + S.str.length, names, who, w: null }); // 言葉の意味の近さ（js/cross.js の closest）で使う。who … だれのことか（番号と、確かさ）
         const alien = (own, it) => it.owner && [...own].every((w) => w && w !== it.owner && K.byId[w].type === it.type); // その言葉は、ぜんぶ、ほかの人（同じ種類の設定）のもの
         const sum = new Map(); found.forEach((own, k) => (F.by[k] || []).forEach((it) => { if (alien(own, it)) return; let x = sum.get(it); if (!x) sum.set(it, x = { n: 0, keys: [] }); const w = F.clues[it.id][k]; x.keys.push(k); x.n += w; if (last[k] && last[k][0] > 1) { x.keys.push('2' + k); x.n += TWICE; } }));
         const someone = S.C.some((c) => !c.ent && c.kind !== 'v' && /^(?:は|が|も)/.test(c.p) && RE_ONE.test(str(c.c)) && !RE_NOTONE.test(str(c.c)));
@@ -256,7 +257,20 @@
         });
       },
     }));
-    return { step(ms) { const end = run.step(ms); this.at = run.at; this.total = run.total; if (end && !this.done) { this.done = true; Object.keys(raw).forEach((id) => raw[id].forEach((t) => { [t.start, t.end] = run.back(t.start, t.end); })); } return end; }, at: 0, total: run.total, done: false, hits: run.hits, touches: raw, seen, count: () => sentences };
+    return { step(ms) { const end = run.step(ms); this.at = run.at; this.total = run.total; if (end && !this.done) { this.done = true; Object.keys(raw).forEach((id) => raw[id].forEach((t) => { [t.start, t.end] = run.back(t.start, t.end); })); lines.forEach((l) => { [l.s, l.e] = run.back(l.s, l.e); }); } return end; }, at: 0, total: run.total, done: false, hits: run.hits, touches: raw, seen, lines, back: run.back, count: () => sentences };
+  }
+
+  // ───── 意味の近さ（js/wordnear.js があるときだけ）─────
+  /** どんな文にも出てくるので、近さを比べても意味のない言葉 */
+  const COMMON = '言う 言 出る 見る 思う 知る 聞く 持つ 入る 返す 続く 日 月 年 間 今日 一人 二人 自分 時 話 取る 立つ 前 気 今度 先 奥 上 下 中 内 後 横 一つ 二つ 三つ 一度 二度 いつも 来る 行く 置く 時間 始める 始まる 終わる 使う 作る 入れる 出す 付ける 付く 開ける 閉める 見える 聞こえる 分かる 歩く 座る 名前 度 分 度々 向く 向ける 同じ 大きい 小さい 多い 少ない 高い 低い 長い 短い 新しい 古い 個 本 数 全 実 元 初 初め 始め 最初 最後 次 先ず 更に 特に 直ぐ 一番 一緒 沢山 様々 色々 多く 勿論 一寸 確り こんな どんな なんて ちゃん ちゃう 感じ 感じる 考える 行う 利用 使用 場所 部分 種類 程度 状態 通り 違う 過ぎる 続ける 合う 合わせる つける かける 受ける 上がる 上げる 伝える 得る 含む 増える 変わる 変える 別 余り 殆ど 必ず 若し 全く 最も 既に 唯 猶 共 代 系 型 名 号 式 台 件 番 品 用 部 会 実際 同時 一部 全体 以外 以前 以降 近い 近く 側 面 位 率 量 額 値 倍 割 辺り 箇所 残る 残す 戻る 進む 進める 向かう 終了 開始 なくなる なれる はじめ はじめる 続き 動き 様子 姿 雰囲気 思い 意味 理由 関係 内容 方法 目的 結果 問題 最近 現在 今回 今後 当時 昨日 明日 先日 本日 当日 毎日 昔 一日 呼ぶ 目 手 顔 声 辺 歩 点 回 個人 普通 基本 特徴 中心 途中 ところ 昨年 今年 去年 来年 今朝 今夜 年間 週間 箇月 日々 何故 如何 主人公'.split(' ');
+  /** 色と方角・左右。どれも互いに近いので、「茶色の髪」に「緑の瞳」が並んでしまう。色と方角の食い違いは、照合の決まりのほうで比べる */
+  const SIDES = '赤 青 白 黒 緑 紫 紺 藍 橙 朱 紅 黄 銀 金 赤い 青い 白い 黒い 黄色い 茶色い 赤色 青色 白色 黒色 緑色 黄色 茶色 灰色 銀色 金色 桃色 栗色 水色 朱色 紅色 藍色 肌色 褐色 群青 深緑 黄緑 オレンジ ピンク ベージュ カーキ 真っ赤 真っ白 真っ黒 真っ青 北 南 東 西 左 右 北側 南側 東側 西側 左側 右側 左手 右手 両手 片手 左足 右足 右目 左目'.split(' ');
+  let dull = null; const isDull = (v) => { if (!dull) dull = new Set(COMMON.concat(SIDES).map((w) => NS.WordNear.find(w)).filter((i) => i >= 0)); return dull.has(v); };
+  /** 文の中身の言葉（[語の番号, はじめ, おわり, …]。skip … 名前の所） */
+  function plain(s, skip) {
+    const l = NS.WordNear.words(s); const out = []; const had = new Set();
+    for (let i = 0; i < l.length; i += 3) { const v = l[i]; if (had.has(v) || isDull(v) || (skip && skip.some(([a, b]) => l[i + 1] < b && l[i + 2] > a))) continue; had.add(v); out.push(v, l[i + 1], l[i + 2]); }
+    return out;
   }
 
   /** ひとつの所の確からしさ（本文によく出る手がかりは軽くする）。seen … 作品ぜんぶで数えたもの、N … 文の数 */
@@ -266,5 +280,5 @@
     return n * near;
   }
 
-  NS.CrossFind = { GROUPS, index, begin, score, scan, wordsOf };
+  NS.CrossFind = { GROUPS, index, begin, score, scan, wordsOf, plain };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

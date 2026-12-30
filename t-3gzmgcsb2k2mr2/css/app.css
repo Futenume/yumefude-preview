@@ -1430,6 +1430,9 @@ button.cross-q:hover { background: var(--surface-2); }
 .cross-at { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: baseline; padding: 8px 0 0 10px; border-left: 3px solid var(--line-strong); }
 .cross-at > :not(.note-no) { grid-column: 2; }
 .cross-say { font-size: 13px; line-height: 1.7; color: var(--ink-2); word-break: auto-phrase; }
+.cross-word { text-decoration: underline dotted var(--accent); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.cross-nodata { align-items: center; gap: 6px 10px; }
+.cross-nodata > p { flex: 1 1 16em; min-width: 0; }
 .cross-foot { padding: 0 14px 10px; align-items: center; gap: 10px; }
 .cross-why { flex: 1 1 14em; min-width: 0; line-height: 1.7; }
 .cross-ai { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: none; }

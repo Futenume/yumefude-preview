@@ -8,7 +8,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 (function (NS) {
   'use strict';
   /** 比べる部品（合わせて約1.4MB。うち約0.5MBは、創作ノートの部品と同じもの。使うときに、この順で読み込む。tools/build.mjs もこの一覧を使う） */
-  const ENGINE = ['js/vendor/ja-okuri.js', 'js/vendor/ja-names.js', 'js/vendor/ja-words.js', 'js/jaread.js', 'js/gather-words.js', 'js/crosswords.js', 'js/crossfolk.js', 'js/crossgen.js', 'js/crossact.js', 'js/crossmore.js', 'js/crosslife.js', 'js/crosscheck.js', 'js/crossfind.js'];
+  const ENGINE = ['js/vendor/ja-okuri.js', 'js/vendor/ja-names.js', 'js/vendor/ja-words.js', 'js/jaread.js', 'js/gather-words.js', 'js/crosswords.js', 'js/crossfolk.js', 'js/crossgen.js', 'js/crossact.js', 'js/crossmore.js', 'js/crosslife.js', 'js/crosscheck.js', 'js/crossfind.js', 'js/wordnear.js'];
   /** 続けて動かす長さ（ミリ秒）。これを過ぎたら、画面に順番をゆずる */
   const SLICE = 24;
 
@@ -77,7 +77,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (now() - t0 > SLICE / 2) { await rest(); if (!live() || book !== b) return null; }
     const run = o.wide ? NS.CrossFind.begin(text, b.K, how) : NS.CrossCheck.begin(text, b.K, how);
     while (!run.step(SLICE)) { if (o.tick) o.tick(run.total ? run.at / run.total : 0); await rest(); if (!live() || book !== b) return null; }
-    const got = { text, nar, no, hits: run.hits, touches: o.wide ? run.touches : null, seen: o.wide ? run.seen : null, count: o.wide ? run.count() : 0 };
+    const got = { text, nar, no, hits: run.hits, touches: o.wide ? run.touches : null, seen: o.wide ? run.seen : null, count: o.wide ? run.count() : 0, lines: o.wide ? run.lines : null, back: o.wide ? run.back : null };
     kept.set(c.id, got); b = null; return got;
   }
 
@@ -98,22 +98,71 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   // ───── 全話を調べる ─────
   /** 設定の様子：bad … 食い違い　maybe … 食い違いかも　look … 機械では決められない（見てほしい）　same … 合っている　none … まだ本文に出てこない */
   const STATES = ['bad', 'maybe', 'look', 'same', 'none'];
-  /** 「見てほしい」に入れる、関係のありそうな所の確からしさ（js/crossfind.js の score。low … はっきり近い所が少ないときだけ並べる、うすい所。だれか・何かの設定だけで、手がかりの言葉があるもの）と、設定ひとつに、はじめに出す数・出せる数 */
-  const LOOK = { score: 0.8, low: 0.5, first: 3, most: 10 };
+  /**
+   * 「見てほしい」に入れる、関係のありそうな所の確からしさ（js/crossfind.js の score。low … はっきり近い所が少ないときだけ並べる、うすい所。だれか・何かの設定だけで、手がかりの言葉があるもの）と、設定ひとつに、はじめに出す数・出せる数。
+   * near … 言葉の意味の近さ（closest。world … 世界観ルールと年表は、どの文にもかかわるので、もっと近いものだけ。sure … ほかの所で「合っている」「食い違い」と分かった設定も、同じ）と、設定ひとつに出す数
+   */
+  const LOOK = { score: 0.8, low: 0.5, first: 3, most: 7, near: 0.32, world: 0.45, sure: 0.45, nears: 5 };
   const RULES = ['appearance', 'age', 'size', 'timeline', 'first-person', 'calls', 'name-variant', 'ng-word', 'world', 'cross-person', 'cross-thing', 'cross-world', 'cross-time'];
 
   /**
    * 全話を調べて、設定ひとつずつの様子をまとめる。途中でやめたら null。前に調べて、本文も設定も変わっていない話は、調べ直さない。
-   * opt.live … まだ続けてよいか　opt.tick({ no, title, part 0〜1 }) … 途中の知らせ　opt.enabled … 設定チェックの項目のオン・オフ
+   * opt.live … まだ続けてよいか　opt.tick({ no, title, part 0〜1, wait … 言葉の意味のデータを待っている, near … 意味の近い文を探している }) … 途中の知らせ　opt.enabled … 設定チェックの項目のオン・オフ
    */
   async function sweep(p, opt) {
-    const o = opt || {}; await load(); const list = p.chapters.slice(); const total = list.reduce((a, c) => a + (c.body || '').length + 200, 0) || 1; let done = 0; const got = [];
+    const o = opt || {}; await load(); const words = meanings(); const list = p.chapters.slice(); const total = list.reduce((a, c) => a + (c.body || '').length + 200, 0) || 1; let done = 0; const got = [];
     for (let i = 0; i < list.length; i++) {
-      const c = list[i]; const size = (c.body || '').length + 200; const tell = (x) => { if (o.tick) o.tick({ no: i + 1, title: c.title || '', part: (done + x * size) / total }); }; tell(0);
+      const c = list[i]; const size = (c.body || '').length + 200; const tell = (x) => { if (o.tick) o.tick({ no: i + 1, title: c.title || '', part: 0.9 * (done + x * size) / total }); }; tell(0);
       const r = await read(p, c, c.body || '', { wide: true, live: o.live, tick: tell }); if (!r) return null; if (!r.part) { await rest(); if (o.live && !o.live()) return null; r.part = partOf(p, book, r); }
       got.push({ c, r }); done += size; if (i % 8 === 7) await rest(); if (o.live && !o.live()) return null;
     }
-    return book ? gather(p, book, got, o.enabled || {}) : null;
+    if (!nearReady()) { if (o.tick) o.tick({ no: list.length, title: '', part: 0.9, wait: true }); await words; }
+    if (!book || (o.live && !o.live())) return null; const b = book; const close = nearReady() ? await closest(b, got, o.live, (x) => { if (o.tick) o.tick({ no: list.length, title: '', part: 0.9 + 0.1 * x, near: true }); }) : null; if (book !== b || (o.live && !o.live())) return null;
+    return gather(p, b, got, o.enabled || {}, close);
+  }
+
+  // ───── 言葉の意味が近い文 ─────
+  const nearReady = () => !!(NS.WordNear && NS.WordNear.ready()); const WAIT = 10000;
+  /** 言葉の意味のデータを読み込む。読み込めないとき・しばらく待っても来ないときは、なしで調べる（届いたら、次に開いたときに使う） */
+  const meanings = () => new Promise((done) => { if (!NS.WordNear || nearReady()) { done(); return; } const t = setTimeout(done, WAIT); const end = () => { clearTimeout(t); done(); }; NS.WordNear.load().then(end, end); });
+  let near = null; // { b, rs, map } … 前に探した結果（設定も本文も同じ間だけ使う。「確かめた」を押すたびに、探し直さないように）
+  /** 名前・数・決まった呼び方が、そのまま答えになる設定。言葉の意味の近さでは、比べられない */
+  const EXACT = /^(?:name|age|birthday|gender|firstPerson|appear|arrival|height|length|wingspan|weight|nation|parent|base|leader|members|population|kind)$/;
+  const EXACT_WORLD = /^(?:お金|物の値段|月の名前|日付と曜日|年号|単位|(?:月|太陽)の(?:数|色)|一[日年]の長さ|一年のメモ|平均気温|重力|身長くらべ|地図の位置関係|時刻の言い方|時間の進み方|舞台の時代|使わない言葉|世界の言葉)/;
+  const SHARE = [0, 0.6, 0.85, 1]; // 1 … 近くに名前がある　2 … 前の文から続いて、その人のこと　3 … 名前がその文にある
+  /**
+   * 設定ごとに、同じ言葉を使っていなくても、言葉の意味が近い文を集める。途中でやめたら null。
+   * 返すもの：設定の番号 → [{ g 話の順, l 文, n 近さ, mine 設定の言葉, word 文の言葉, s, e その場所 }]（近い順に12まで）
+   */
+  async function closest(b, got, live, tell) {
+    const rs = got.map((x) => x.r); if (near && near.b === b && near.rs.length === rs.length && near.rs.every((r, i) => r === rs[i])) return near.map;
+    const W = NS.WordNear; const F = NS.CrossFind; let t0 = now(); const go = async () => { if (now() - t0 < SLICE) return true; await rest(); t0 = now(); return book === b && (!live || live()); };
+    const all = []; const from = []; const post = new Map(); // 文、その話の順、言葉 → 出てくる文の番号
+    for (let g = 0; g < rs.length; g++) for (const l of rs[g].lines) { if (!l.w) { l.w = F.plain(l.str, l.names); if (!(all.length & 31) && !(await go())) return null; } for (let i = 0; i < l.w.length; i += 3) { const x = post.get(l.w[i]); if (x) x.push(all.length); else post.set(l.w[i], [all.length]); } all.push(l); from.push(g); }
+    const used = [...post.keys()]; const at = new Int32Array(W.size()).fill(-1); used.forEach((v, i) => { at[v] = i; }); const max = Math.log(Math.max(2, all.length / 3)); const weight = Float32Array.from(used, (v) => 0.4 + 0.6 * Math.min(1, Math.log((all.length + 1) / post.get(v).length) / max)); // 本文によく出る言葉は、軽くする
+    const memo = new Map(); const rowOf = (a) => { let x = memo.get(a); if (!x) { const r = W.row(a, used); const hot = []; for (let i = 0; i < r.length; i++) { r[i] *= weight[i]; if (r[i] >= LOOK.near) hot.push(i); } x = { a, r, hot }; if (memo.size > 120) memo.clear(); memo.set(a, x); } return x; };
+    const map = Object.create(null); const stamp = new Int32Array(all.length); let turn = 0; const before = (x, y) => y.n - x.n || x.i - y.i; const items = listOf(b).items; let no = 0;
+    for (const it of items) {
+      if (!(++no & 15)) tell(no / items.length);
+      if (EXACT.test(it.field) || (!it.owner && EXACT_WORLD.test(it.label))) continue; const { w: s, as } = wordsIn(b, it); if (!s.length) continue; const rows = []; for (const a of s) { rows.push(rowOf(a)); if (!(await go())) return null; } turn++; const top = [];
+      // 年表の出来事は、それにかかわる人の出てくる文だけを見る（だれも出てこない出来事は、世界の決まりと同じに見る）
+      const ev = it.field === 'timeline' ? b.K.events.find((e) => e.i === it.at) : null; const whose = it.owner ? [it.owner] : ev && ev.ents.length ? ev.ents : null; const line = it.owner ? LOOK.near : LOOK.world;
+      // いちばん近い言葉が LOOK.near より遠い文は、文としても届かない。だから、近い言葉の出てくる文だけを見ればよい
+      rows.forEach((x) => x.hot.forEach((u) => post.get(used[u]).forEach((i) => {
+        if (stamp[i] === turn) return; stamp[i] = turn; const l = all[i]; let who = 3; if (whose) { who = 0; for (let k = 0; k < l.who.length; k += 2) if (l.who[k + 1] > who && whose.includes(l.who[k])) who = l.who[k + 1]; if (!who) return; }
+        let hi = 0; let sum = 0; let k = 0; let mine = 0; for (const { a, r } of rows) { let m = 0; for (let j = 0; j < l.w.length; j += 3) { const y = r[at[l.w[j]]]; if (y > m) { m = y; if (y > hi) { hi = y; k = j; mine = a; } } } sum += m; }
+        const z = { i, n: (hi + 0.5 * sum / rows.length) / 1.5 * SHARE[who], k, mine }; if (z.n < line || (top.length === 12 && before(z, top[11]) > 0)) return; top.push(z); top.sort(before); if (top.length > 12) top.length = 12;
+      })));
+      if (top.length) map[it.id] = top.map(({ i, n, k, mine }) => { const l = all[i]; const g = from[i]; const [s1, e1] = rs[g].back(l.base + l.w[k + 1], l.base + l.w[k + 2]); return { g, l, n, mine: as[s.indexOf(mine)], word: W.form(l.w[k], l.str.slice(l.w[k + 1], l.w[k + 2])), s: s1, e: e1 }; }); if (!(await go())) return null;
+    }
+    near = { b, rs, map }; return map;
+  }
+  /** 設定資料にある名前（長い順）。言葉として読まないように、伏せるため */
+  const namesOf = (b) => b.names || (b.names = [...new Set(b.K.entries.reduce((l, e) => l.concat(b.K.names(e.id)), []))].filter((n) => n && n.length > 1).sort((x, y) => y.length - x.length));
+  /** 設定の文の、中身の言葉（名前は除く）。w … 語の番号　as … 設定に書いてある書き方で、言い切りの形にしたもの */
+  function wordsIn(b, it) {
+    const m = b.words || (b.words = new Map()); let l = m.get(it.id); if (l) return l; let t = it.text.replace(/（呼び方：[^）]*）/g, ''); namesOf(b).forEach((n) => { t = t.split(n).join('＿'); });
+    const w = NS.CrossFind.plain(t); l = { w: [], as: [] }; for (let i = 0; i < w.length; i += 3) { l.w.push(w[i]); l.as.push(NS.WordNear.form(w[i], t.slice(w[i + 1], w[i + 2]))); } m.set(it.id, l); return l;
   }
 
   /** 一覧にする設定（人物などの名前そのものも、1つの設定とみなす）と、その引き方 */
@@ -154,7 +203,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   /** 全話の結果を、設定ごとにまとめる */
-  function gather(p, b, got, enabled) {
+  function gather(p, b, got, enabled, close) {
     const K = b.K; const F = NS.CrossFind; const L = listOf(b); const on = (id) => enabled[id] !== false; const row = Object.create(null); const make = (it) => (row[it.id] = { it, state: 'none', bad: [], maybe: [], same: [], sames: 0, looks: [], more: 0, hid: [] });
     const rows = L.items.map(make); const seen = Object.create(null); let count = 0; got.forEach(({ r }) => { count += r.count; Object.keys(r.seen).forEach((k) => { seen[k] = (seen[k] || 0) + r.seen[k]; }); });
     got.forEach(({ c, r }) => {
@@ -171,31 +220,38 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         // 台詞と、その台詞をふくむ文のように重なる所は、関係のはっきりしている方だけにする（長い作品でも、ならべて1回見るだけで済むように）
         l.sort((x, y) => x.s - y.s || y.e - x.e); let z = null; l.forEach((x) => { if (z && x.s < z.e) { if (x.score > z.score) z = x; return; } if (z) q.looks.push(z); z = x; }); if (z) q.looks.push(z);
       });
+      r.busy = busy;
     });
     const ok = new Map((p.crossOk || []).map((x) => { const [k, h] = x.split(' '); return [k, h || '']; })); const ai = new Map((p.crossAi || []).map((x) => [x.k, x])); const text = new Map(got.map(({ c, r }) => [c.id, [r, new Set(c.ignored || [])]]));
     const counts = { bad: 0, maybe: 0, look: 0, same: 0, none: 0 }; let also = 0;
     rows.forEach((q) => {
-      q.key = okKey(q.it); q.ok = ok.has(q.key); q.looks.sort((x, y) => y.score - x.score || x.no - y.no || x.s - y.s);
+      q.key = okKey(q.it); q.ok = ok.has(q.key); let l1 = q.looks.sort((x, y) => y.score - x.score || x.no - y.no || x.s - y.s);
       // はっきり近い所（score 以上）が少ないときは、うすい所も、近い順に first 件まで並べる（黙って落とさない）
-      q.looks = q.looks.slice(0, Math.max(q.looks.filter((x) => x.score >= LOOK.score).length, LOOK.first)); q.saw = q.looks.slice(0, SAW).map((x) => hash(x.raw)).join('.'); const word = q.it.field === 'world' && /^(?:使わない言葉|文明の水準|世界の言葉)$/.test(q.it.label);
+      l1 = l1.slice(0, Math.max(l1.filter((x) => x.score >= LOOK.score).length, LOOK.first));
+      // 同じ言葉がなくても、言葉の意味が近い文（もう答えの出た文と、上の所に重なる文は除く）
+      let l2 = []; const over = (l, s, e) => l.some((x) => x.s < e && x.e > s);
+      ((close && close[q.it.id]) || []).forEach((x) => { const { c, r } = got[x.g]; const { s, e } = x.l; if (over(r.busy[q.it.id] || [], s, e) || over(l1.concat(l2).filter((y) => y.c === c.id), s, e)) return; l2.push({ c: c.id, no: r.no, s, e, raw: r.text.slice(s, e), score: 0, near: x.n, mine: x.mine, word: x.word, w: [x.s, x.e] }); });
+      q.saw = l1.slice(0, SAW).concat(l2).map((x) => hash(x.raw)).join('.'); l2 = l2.slice(0, LOOK.nears); const word = q.it.field === 'world' && /^(?:使わない言葉|文明の水準|世界の言葉)$/.test(q.it.label);
       // AI の見立て。もとにした文が、もう本文に無ければ、使わない
       const a = ai.get(q.key); const [r, skip] = (a && text.get(a.c)) || []; const i = r && a.t ? r.text.indexOf(a.t) : -1; q.ai = a && (a.v === 'q' || i >= 0) ? { v: a.v, why: a.w } : null;
       if (q.ai && a.v === 'x' && q.ok) q.ai = null; else if (q.ai && a.v === 'x') { const x = { c: a.c, no: r.no, s: i, e: i + a.t.length, raw: a.t, rule: 'ai', ai: true, key: `ai|${q.key}|${hash(a.t)}`, say: `AI の見立て：${a.w}`, fix: '' }; if (skip.has(x.key)) { q.hid.push(x); q.ai.v = 'q'; } else q.maybe.push(x); } // 「無視」にした見立ては、無かったことにする
       // 「確かめた」や AI の見立てのあとで、本文に新しく出てきた所だけを、もう一度見てもらう
-      const seen1 = q.ok ? ok.get(q.key) : q.ai ? a.h : null; q.fresh = q.looks.length > 0; q.again = false;
-      if (seen1 != null) { const s = new Set(seen1.split('.')); const l = q.looks.slice(0, SAW).filter((x) => !s.has(hash(x.raw))); q.fresh = l.length > 0; if (q.ok || q.ai.v !== 'q') { q.looks = l; q.again = q.fresh; } }
-      q.more = Math.max(0, q.looks.length - LOOK.most); q.looks = q.looks.slice(0, LOOK.most); const sure = (q.ok || (q.ai && q.ai.v === 'o')) && !q.looks.length;
-      q.state = q.bad.length ? 'bad' : q.maybe.length ? 'maybe' : sure || q.same.length || word ? 'same' : q.looks.length ? 'look' : 'none'; counts[q.state]++;
+      const seen1 = q.ok ? ok.get(q.key) : q.ai ? a.h : null; q.fresh = l1.length + l2.length > 0; q.again = false;
+      if (seen1 != null) { const s = new Set(seen1.split('.')); const fresh = (l) => l.filter((x) => !s.has(hash(x.raw))); const f1 = fresh(l1.slice(0, SAW)); const f2 = fresh(l2); q.fresh = f1.length + f2.length > 0; if (q.ok || q.ai.v !== 'q') { l1 = f1; l2 = f2; q.again = q.fresh; } }
+      const sure = (q.ok || (q.ai && q.ai.v === 'o')) && !l1.length && !l2.length;
+      q.state = q.bad.length ? 'bad' : q.maybe.length ? 'maybe' : sure || q.same.length || word ? 'same' : l1.length + l2.length ? 'look' : 'none'; counts[q.state]++;
       // ほかの所で「合っている」「食い違い」と分かった設定でも、はっきり近いのに決められない所が残っていれば、「見てほしい」にも並べる（黙って落とさない）
-      if (q.state !== 'look') { q.looks = q.looks.filter((x) => x.score >= LOOK.score); q.also = q.looks.length > 0; if (q.also) also++; else q.more = 0; }
+      if (q.state !== 'look') { l1 = l1.filter((x) => x.score >= LOOK.score); l2 = l2.filter((x) => x.near >= LOOK.sure); q.also = l1.length + l2.length > 0; if (q.also) also++; }
+      // 手がかりのある所と、意味の近い文を、かわりばんこに並べる（開いてすぐ見える所に、どちらも出るように）
+      q.more = Math.max(0, l1.length - LOOK.most); l1 = l1.slice(0, LOOK.most); q.looks = []; for (let i = 0; i < Math.max(l1.length, l2.length); i++) { if (l1[i]) q.looks.push(l1[i]); if (l2[i]) q.looks.push(l2[i]); }
     });
-    return { id: p.id, sig: b.sig, at: Date.now(), rows, counts, also, chapters: got.length, chars: got.reduce((a, x) => a + (x.r.chars == null ? (x.r.chars = NS.Text.countChars(x.r.text)) : x.r.chars), 0), off: offOf(enabled), marks: marksOf(p, enabled), bodies: got.map((x) => [x.c.id, x.r.text]) };
+    return { id: p.id, sig: b.sig, at: Date.now(), rows, counts, also, near: !!close, chapters: got.length, chars: got.reduce((a, x) => a + (x.r.chars == null ? (x.r.chars = NS.Text.countChars(x.r.text)) : x.r.chars), 0), off: offOf(enabled), marks: marksOf(p, enabled), bodies: got.map((x) => [x.c.id, x.r.text]) };
   }
   const offOf = (enabled) => RULES.filter((id) => enabled && enabled[id] === false);
   /** 「無視」「確かめた」の印と、オフにしている項目（ほかの画面で変えたとき、一覧も作り直すため） */
   const marksOf = (p, enabled) => [offOf(enabled).join(' '), (p.crossOk || []).join('\t'), (p.crossAi || []).map((x) => x.k + x.v + x.h).join('\t')].concat(p.chapters.map((c) => (c.ignored || []).join('\t'))).join('\n');
   /** 前に調べた結果 res が、いまの作品（本文・設定・印）のものか */
-  const fresh = (p, res, enabled) => !!res && res.id === p.id && res.bodies.length === p.chapters.length && res.bodies.every(([id, t], i) => p.chapters[i].id === id && p.chapters[i].body === t) && res.sig === sigOf(p) && res.marks === marksOf(p, enabled);
+  const fresh = (p, res, enabled) => !!res && res.id === p.id && res.bodies.length === p.chapters.length && res.bodies.every(([id, t], i) => p.chapters[i].id === id && p.chapters[i].body === t) && res.sig === sigOf(p) && res.marks === marksOf(p, enabled) && (res.near || !nearReady());
   /** 短い印（同じ文か・同じ設定かを見分けるため） */
   const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
   /** 設定ひとつの印。設定の中身を書き直したら、変わる（また見てもらうため） */
@@ -238,7 +294,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   /** 覚えているものを忘れる（作品を閉じたとき） */
-  function forget() { book = null; kept.clear(); }
+  function forget() { book = null; near = null; kept.clear(); }
 
   NS.Cross = { ENGINE, SLICE, load, ready, unable, has, read, quick, sweep, fresh, STATES, LOOK, ASK, okKey, confirm, askable, askFor, askTake, forget, sigOf, book: () => book };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

@@ -195,6 +195,14 @@
     p.chapters = [{ id: UI.uid('c'), title: '第一話　灯台の夜', body: TOWER }]; delete p.crossOk; delete p.crossAi;
   }
 
+  /** 設定と同じ言葉が、本文に1つも出てこない例（意味の近い文が「見てほしい」に並ぶのを見る） */
+  const SUNNY = '　黒霧の森では、日ざしが地面まで届いていた。\n　リオは湖へ飛びこんで、向こう岸へ渡った。';
+  function exampleNear(p) {
+    const it = (id, type, name, reading, color, fields) => ({ id, type, name, reading, aliases: [], color, fields, custom: [], relations: [], appear: {}, notes: '', gifts: [] });
+    p.entries = [it('ex-rio', 'character', 'リオ', 'りお', '#4a6fa5', { role: '旅の剣士', personality: '泳げない。' }), it('ex-mori', 'place', '黒霧の森', 'くろぎりのもり', '#4f8f84', { desc: '一年中、霧が晴れない。' })];
+    p.chapters = [{ id: UI.uid('c'), title: '第一話　森の湖', body: SUNNY }]; delete p.crossOk; delete p.crossAi;
+  }
+
   // ───── 例の入った練習帳（ふだんの練習帳には、手を付けない）─────
   /** 長い文字の並び（地図の高さ）を、短い印にする（同じ中身なら同じ印。そのまま覚えると、保存の場所を使いすぎる） */
   const mark = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return s.length + ':' + (h >>> 0).toString(36); };
@@ -333,6 +341,7 @@
   const NOTE = ['notes', '練習帳：設定を書かずに始めた小説', exampleNotes];
   const PERIOD = ['period', '練習帳：句点の付け忘れ', examplePeriod];
   const CROSS = ['cross', '練習帳：設定と食い違う文', exampleCross];
+  const NEAR = ['near', '練習帳：意味の近い言葉', exampleNear];
   /** 執筆の画面を開いて、波線が付くのを待つ */
   const toMarks = () => { App.navigate('write'); return until(() => document.querySelector('.editor-backdrop .mk')); };
   /** 一覧から抜いておく、例の作品（水曜の点検が見つけて、一覧に戻す） */
@@ -450,6 +459,7 @@
     prize: ['新人賞の一覧を開く', 'trophy', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PrizeDialog.open(); })],
     sites: ['投稿サイト用の書き出しを開く', 'upload', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open(); })],
     period: ['句点の付け忘れを直してみる', 'pen', () => openExample(...PERIOD, toMarks, '「。」を忘れた行が2つあります。波線を押すと、その場で直せます。下に、自分でも書いてみてください')],
+    near: ['意味の近い言葉の食い違いを見てみる', 'search', () => openExample(...NEAR, () => { App.navigate('lore', { tab: 'check' }); return until(() => document.querySelector('#view .cross-bar')); }, '設定と同じ言葉が本文に1つも出てこない練習帳です。「見てほしい」に、意味の近い文が並びます')],
     cross: ['設定と食い違う所を見つけてみる', 'search', () => openExample(...CROSS, toMarks, '設定と合わない所が3つある練習帳です。波線を押してみてください。「設定資料」→「食い違い」も試せます')],
     proof: ['書いた日の証拠を、ほんとうに残してみる', 'shield', () => openExample(...PROOF, () => { App.navigate('write'); return NS.DateProofDialog.open(); })],
     pen: ['ペンネームを決めてみる', 'pen', () => { App.openSettings('data'); setTimeout(() => { const e = document.querySelector('.modal .pen-name'); if (e) e.scrollIntoView({ block: 'start' }); }, 120); }],
@@ -483,6 +493,7 @@
     sites: () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open({ format: 'narou' }); return until(() => document.querySelector('.modal .publish-go')); }),
     period: () => openExample(...PERIOD, toMarks),
     cross: () => openExample(...CROSS, toMarks),
+    near: () => openExample(...NEAR, () => { App.navigate('write'); return until(() => document.querySelector('.editor-input')); }),
     proof, pen,
     rights: () => { App.navigate('home'); return until(() => document.querySelector('.home-rights')); },
     island: () => openExample(...ISLAND, toMap),
