@@ -59,6 +59,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     rules: { path: '設定資料の「世界観ルール」', work: true, go: lore('rules') },
     timeline: { path: '設定資料の「年表」', work: true, go: lore('timeline') },
     cast: { path: '設定資料の「出番表」', work: true, go: lore('cast') },
+    check: { path: '設定資料の「食い違い」', work: true, go: lore('check') },
     names: { path: '設定資料の「名前を考える」', work: true, go: () => { lore('character')(); NS.Views.lore.openNames(); } },
 
     // ほかの画面

@@ -182,10 +182,23 @@
   const FORGOT = '　空が、昼なのに黒くなった。\n　リオは足を止めて、空を見上げた\n「日が……消えた？」\n　だれかが、小さくつぶやいた。\n　森の奥で、何かが光った\n　そして――';
   function examplePeriod(p) { p.chapters = [{ id: UI.uid('c'), title: '第一話　黒い空', body: FORGOT }]; }
 
+  /** 設定（人物2人・場所1つ・年表2件）と、それに合わない所が3つある、短い文（食い違いのチェックを見る） */
+  const TOWER = '　ハルは青い瞳で、沖を見つめた。\n「ひとつ、食うか」\n　トマが差し出した砂糖菓子に、ハルは飛びついた。甘いものには目がないのだ。\n　岬の橋が落ちたのは、冬の嵐の日だった。\n　トマは黙って、海図を広げた。';
+  function exampleCross(p) {
+    const it = (id, type, name, reading, color, fields, aliases) => ({ id, type, name, reading, aliases: aliases || [], color, fields, custom: [], relations: [], appear: {}, notes: '', gifts: [] });
+    p.entries = [
+      it('ex-hal', 'character', 'ハル', 'はる', '#4a6fa5', { role: '灯台守の見習い', age: '15', eyes: '緑', hair: '黒の短髪', personality: '甘いものが苦手。' }),
+      it('ex-toma', 'character', 'トマ', 'とま', '#8a5a3c', { role: '灯台守', age: '68', personality: '無口。' }),
+      it('ex-light', 'place', '岬の灯台', 'みさきのとうだい', '#4f8f84', { desc: '村の東の端に立つ。' }, ['灯台']),
+    ];
+    p.timeline = [{ id: UI.uid('t'), when: '大陸暦310年 夏', title: '嵐で岬の橋が落ちる', desc: '' }, { id: UI.uid('t'), when: '大陸暦312年 春', title: 'ハルが灯台へ来る', desc: '', now: true }];
+    p.chapters = [{ id: UI.uid('c'), title: '第一話　灯台の夜', body: TOWER }]; delete p.crossOk; delete p.crossAi;
+  }
+
   // ───── 例の入った練習帳（ふだんの練習帳には、手を付けない）─────
   /** 長い文字の並び（地図の高さ）を、短い印にする（同じ中身なら同じ印。そのまま覚えると、保存の場所を使いすぎる） */
   const mark = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return s.length + ':' + (h >>> 0).toString(36); };
-  /** 例の中身（書き直したかどうかを見分ける）。v … 覚え方の版（1 … 種類を見ていなかったころ・2 … 人物と地図を見ていなかったころ・3 … 本文と、地図の形を見ていなかったころ・4 … アイデアのメモを見ていなかったころ・5 … 創作ノートを見ていなかったころ・6 … 地図の名前・町の名前・国の範囲を見ていなかったころ） */
+  /** 例の中身（書き直したかどうかを見分ける）。v … 覚え方の版（1 … 種類を見ていなかったころ・2 … 人物と地図を見ていなかったころ・3 … 本文と、地図の形を見ていなかったころ・4 … アイデアのメモを見ていなかったころ・5 … 創作ノートを見ていなかったころ・6 … 地図の名前・町の名前・国の範囲を見ていなかったころ・8 … 食い違いの「確かめた」と「無視」を見ていなかったころ） */
   const contents = (p, v) => JSON.stringify([p.timelineRows || [], p.timeline || [], p.glyphs || []]
     .concat(v >= 2 ? [p.timelineKinds || []] : [])
     .concat(v >= 3 ? [p.entries || [], (p.maps || []).map((m) => [(m.areas || []).map((a) => a.name), (m.labels || []).map((l) => l.text)])] : [])
@@ -193,7 +206,8 @@
     .concat(v >= 5 ? [(p.ideas || []).map((i) => [i.kind, i.body, i.word || '', i.reading || '', i.by || ''])] : [])
     .concat(v >= 6 ? [p.free ? [!!p.free.on, (p.free.cards || []).map((c) => [c.group, c.title, c.reading || '', c.rows, c.body]), p.free.ignore || [], p.free.kinds || {}, p.free.same || {}, p.free.hide || []] : []] : [])
     .concat(v >= 7 ? [(p.maps || []).map((m) => [m.name || '', mark((m.stamps || []).map((s) => (s.name ? s.name + Math.round(s.x) + ',' + Math.round(s.y) : '')).join('/')), mark(JSON.stringify((m.areas || []).map((a) => [a.color, a.points.length, a.points[0]])))])] : [])
-    .concat(v >= 8 ? [(p.maps || []).map((m) => (m.real ? mark(JSON.stringify([m.real.edit || {}, m.real.deep || {}, m.real.bare || []])) : ''))] : []));
+    .concat(v >= 8 ? [(p.maps || []).map((m) => (m.real ? mark(JSON.stringify([m.real.edit || {}, m.real.deep || {}, m.real.bare || []])) : ''))] : [])
+    .concat(v >= 9 ? [p.crossOk || [], (p.chapters || []).map((c) => c.ignored || [])] : []));
   /**
    * 例を開く。例は、いつも「はじめの形」で出す。前に開いたときに書き直していたら、それは残したまま、新しい例をもう1冊作る
    * （前に変えたものが最初に出て、直っていないように見えることがないように）。
@@ -216,7 +230,7 @@
       await fill(p); await Store.saveProject(p); made = true;
     }
     await App.openProject(p.id, 'lore');
-    UI.lsSet(KEY, { id: p.id, sign, v: 8, body: contents(await Store.loadProject(p.id), 8) });
+    UI.lsSet(KEY, { id: p.id, sign, v: 9, body: contents(await Store.loadProject(p.id), 9) });
     await go();
     if (NS.Tips) NS.Tips.hide();
     if (!say) return;
@@ -228,7 +242,7 @@
     const KEY = 'tsuzuri.otameshiExample.' + key; const rec = UI.lsGet(KEY, null);
     if (!rec || !App.project || App.project.id !== rec.id) return;
     if (App.saveState !== 'saved') await App.saveNow();
-    UI.lsSet(KEY, Object.assign(rec, { shown: true, v: 8, body: contents(await Store.loadProject(rec.id), 8) }));
+    UI.lsSet(KEY, Object.assign(rec, { shown: true, v: 9, body: contents(await Store.loadProject(rec.id), 9) }));
   }
   const toTimeline = () => App.navigate('lore', { tab: 'timeline' });
   /** f() が何かを返すまで、描き直しのたびに待つ（1.5秒くらいまで） */
@@ -292,6 +306,7 @@
   const SKILL = ['skill', '練習帳：技の名前', exampleSkills];
   const NOTE = ['notes', '練習帳：設定を書かずに始めた小説', exampleNotes];
   const PERIOD = ['period', '練習帳：句点の付け忘れ', examplePeriod];
+  const CROSS = ['cross', '練習帳：設定と食い違う文', exampleCross];
   /** 執筆の画面を開いて、波線が付くのを待つ */
   const toMarks = () => { App.navigate('write'); return until(() => document.querySelector('.editor-backdrop .mk')); };
   /** 一覧から抜いておく、例の作品（水曜の点検が見つけて、一覧に戻す） */
@@ -398,6 +413,7 @@
     prize: ['新人賞の一覧を開く', 'trophy', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PrizeDialog.open(); })],
     sites: ['投稿サイト用の書き出しを開く', 'upload', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open(); })],
     period: ['句点の付け忘れを直してみる', 'pen', () => openExample(...PERIOD, toMarks, '「。」を忘れた行が2つあります。波線を押すと、その場で直せます。下に、自分でも書いてみてください')],
+    cross: ['設定と食い違う所を見つけてみる', 'search', () => openExample(...CROSS, toMarks, '設定と合わない所が3つある練習帳です。波線を押してみてください。「設定資料」→「食い違い」も試せます')],
     proof: ['書いた日の証拠を、ほんとうに残してみる', 'shield', () => openExample(...PROOF, () => { App.navigate('write'); return NS.DateProofDialog.open(); })],
     rights: ['権利と、使うときの決まりを読む', 'book', () => NS.Rights.open()],
     real: ['現実の世界から地図を作ってみる', 'globe', () => openExample(...REAL, toEmptyMap, '地図がまだない練習帳です。「現実の世界から作る」を押して、好きな国や島を選んでみてください')],
@@ -425,6 +441,7 @@
     prize: () => openExample(...NOVEL, () => { App.navigate('write'); return until(() => document.querySelector('.editor-input')); }),
     sites: () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open({ format: 'narou' }); return until(() => document.querySelector('.modal .publish-go')); }),
     period: () => openExample(...PERIOD, toMarks),
+    cross: () => openExample(...CROSS, toMarks),
     proof,
     rights: () => { App.navigate('home'); return until(() => document.querySelector('.home-rights')); },
     island: () => openExample(...ISLAND, toMap),

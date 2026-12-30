@@ -651,6 +651,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       p.circles = arr(p.circles);
     }
     p.maps = arr(p.maps).filter((m) => m && typeof m === 'object' && okId(m.id));
+    if (p.crossOk != null) p.crossOk = arr(p.crossOk).filter((x) => typeof x === 'string').slice(-5000); // 「食い違い」の画面で、自分で確かめた設定の印（js/cross.js の confirm）
+    if (p.crossAi != null) p.crossAi = arr(p.crossAi).filter((x) => x && typeof x === 'object' && str(x.k) && ['x', 'o', 'q'].includes(x.v)).map((x) => ({ k: str(x.k), v: x.v, c: str(x.c), t: str(x.t), w: str(x.w), h: str(x.h) })).slice(-3000); // 同じ画面で、AI に見てもらった答え（js/cross.js の askTake）
     p.maps.forEach((m) => {
       m.name = str(m.name) || '地図';
       arr(m.areas).forEach((a) => {

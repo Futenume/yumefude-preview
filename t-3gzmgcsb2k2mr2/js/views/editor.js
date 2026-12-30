@@ -824,8 +824,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // 一度にたくさん消えたとき（すべて選んで消した・上から打ち替えた など）は、消す前の本文を版の履歴に残す
     // （打つ・貼る・消すなど、本文の欄の操作のときだけ。アプリが書き換えるとき（版に戻す・まとめて直す）は、その前に版を残している）
     if (ev && bigDrop(S.lastText, diff)) guardDrop(S.lastText, text, ev);
-    const n0 = S.issues.length;
+    const n0 = S.issues.length; const was = S.issues[S.active];
     S.issues = T.shiftRanges(S.issues, diff);
+    if (was && S.issues.length !== n0) { S.active = S.issues.findIndex((x) => x.idx === was.idx); if (S.active < 0) renderIssueBar(); } // 前の指摘が消えて番号がずれても、選んでいるものは同じ
     S.aiIssues = T.shiftRanges(S.aiIssues || [], diff);
     if (S.find.open) computeFind();
     // 指摘の印に重ならない所を打ったとき（ふだん書き進めるとき）：写し（下線用）は、打った所の文字だけを直す。
@@ -882,27 +883,51 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (!NS.Notes.ready()) { askNames(); return proof; }
     try { return NS.Proofread.dropNames(text, proof, NS.Notes.skim(p, text)); } catch (e) { console.error(e); return proof; }
   }
+  /** 手のあいたときに */
+  const whenIdle = (fn) => { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 5000 }); else setTimeout(fn, 1200); };
   /** 手のあいたときに、読み取りの部品を読み込んで、いま出ている指摘を見直す（1回だけ。書くのを待たせない） */
   function askNames() {
     if (S.namesAsked) return; S.namesAsked = true; const s0 = S;
-    const idle = (fn) => { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 5000 }); else setTimeout(fn, 1200); };
     const go = () => {
       if (S !== s0 || S.bdText !== S.textarea.value) return; // 打っている途中なら、手が止まったあとの確かめ（runAnalysisInSteps）にまかせる
       const text = S.textarea.value; const left = withoutNames(S.issues, text); if (left.length === S.issues.length) return;
       applyAnalysis(text, left.filter((x) => x.source === 'proofread'), S.cons); refreshIssuePanel();
     };
-    idle(() => { if (S === s0) NS.Notes.load().then(() => idle(go)).catch(() => { /* 読み込めなくても、前に見つけた名前だけで動く */ }); });
+    whenIdle(() => { if (S === s0) NS.Notes.load().then(() => whenIdle(go)).catch(() => { /* 読み込めなくても、前に見つけた名前だけで動く */ }); });
   }
   /** 本文 text の設定チェック */
   function consOf(text) {
+    try { return NS.Consistency.check(text, consWith(text)); } catch (e) { console.error(e); return { issues: [], speakers: [], candidates: [] }; }
+  }
+  function consWith(text) {
     const p = P();
-    const st = App().settings;
-    try {
-      return NS.Consistency.check(text, {
-        entries: p.entries, rules: p.rules, chapterNo: p.chapters.findIndex((c) => c.id === S.ch.id) + 1,
-        enabled: st.consistency, ignore: new Set(S.ch.ignored), narrator: S.ch.narrator || p.rules.narrator || 'auto',
-      });
-    } catch (e) { console.error(e); return { issues: [], speakers: [], candidates: [] }; }
+    return {
+      entries: p.entries, rules: p.rules, chapterNo: p.chapters.findIndex((c) => c.id === S.ch.id) + 1,
+      enabled: App().settings.consistency, ignore: new Set(S.ch.ignored), narrator: S.ch.narrator || p.rules.narrator || 'auto',
+      cross: NS.Cross.quick(p, S.ch, text), // 設定ぜんぶとの照合の、前に調べた分（まだなら null。前からの調べ方だけで調べる）
+    };
+  }
+
+  /**
+   * 設定ぜんぶとの照合（js/cross.js）を、少しずつ進める。終わったら、指摘に入れる。本文が変わったら、そこでやめる
+   * （打つ手がまた止まったら、調べ直す）。それまでは、前に調べた分を、いまの位置に直して出しておく
+   */
+  function crossLater(text) {
+    const p = P(); const ch = S.ch; const s0 = S;
+    if (!NS.Cross.has(p, App().settings.consistency)) return;
+    if (!NS.Cross.ready()) { askCross(); return; }
+    const old = NS.Cross.quick(p, ch, text); if (old && old.exact) return;
+    const run = S.crossRun = (S.crossRun || 0) + 1; const live = () => S === s0 && S.crossRun === run && S.textarea.value === text;
+    NS.Cross.read(p, ch, text, { live }).then((got) => {
+      if (!got || !live()) return; const cons = NS.Consistency.recross(text, S.cons, consWith(text));
+      const mark = (l) => l.map((x) => `${x.start} ${x.end} ${x.key} ${x.severity}`).join('\n'); if (mark(cons.issues) === mark(S.cons.issues)) { S.cons = cons; return; } // 出ているものと同じなら、描き直さない
+      applyAnalysis(text, S.issues.filter((x) => x.source === 'proofread'), cons); refreshIssuePanel();
+    }).catch((e) => console.error(e));
+  }
+  /** 照合の部品を、手のあいたときに読み込む（1回だけ。書くのを待たせない） */
+  function askCross() {
+    if (S.crossAsked || NS.Cross.unable()) return; S.crossAsked = true; const s0 = S;
+    whenIdle(() => { if (S === s0) NS.Cross.load().then(() => whenIdle(() => { if (S === s0) crossLater(S.textarea.value); })).catch(() => { /* 読み込めなくても、前からの調べ方だけで動く */ }); });
   }
 
   function runAnalysis(refreshPanel) {
@@ -912,6 +937,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // 開いた最初だけは、名前の見直しを待たせない（すぐあとの askNames が、手のあいたときにする）
     applyAnalysis(text, S.anaRun > 1 ? withoutNames(proof, text) : proof, consOf(text));
     refreshIssuePanel(refreshPanel);
+    crossLater(text);
   }
 
   /**
@@ -931,19 +957,25 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const cons = consOf(text);
       next(() => {
         applyAnalysis(text, withoutNames(proof, text), cons);
-        next(() => refreshIssuePanel());
+        next(() => { refreshIssuePanel(); crossLater(text); });
       });
     });
   }
 
   /** 確かめの結果を、指摘の一覧（S.issues）・本文の下線・数の表示に入れる（text は今の本文） */
   function applyAnalysis(text, proof, cons) {
+    const was = S.issues && S.issues[S.active];
     S.cons = cons;
     const ai = (S.aiIssues || []).filter((x) => text.slice(x.start, x.end) === x.text);
     S.aiIssues = ai;
     S.issues = proof.concat(cons.issues, ai).sort((a, b) => a.start - b.start || SEV_ORDER[b.severity] - SEV_ORDER[a.severity]);
     S.issues.forEach((it, i) => { it.idx = i; });
-    if (S.active >= S.issues.length) S.active = -1;
+    // 選んでいた指摘は、選んだままにする（ほかの指摘が増えたり減ったりすると、番号がずれるため）
+    if (was) {
+      let k = -1; const far = (i) => Math.abs(S.issues[i].start - was.start);
+      S.issues.forEach((it, i) => { if (it.source === was.source && it.ruleId === was.ruleId && it.text === was.text && (k < 0 || far(i) < far(k))) k = i; });
+      S.active = k; const now = S.issues[k]; if (!now || now.start !== was.start || now.message !== was.message) renderIssueBar();
+    } else if (S.active >= S.issues.length) S.active = -1;
     renderBackdrop();
     fitTextarea();
     renderBadges();
@@ -1734,6 +1766,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       e.stopPropagation();
       UI.menu(more, [
         { label: 'この指摘を無視', icon: 'eye', onClick: () => ignoreIssue(it) },
+        it.entryId && P().entries.some((e) => e.id === it.entryId) ? { label: '設定資料で開く', icon: 'users', onClick: () => App().navigate('lore', { id: it.entryId }) } : null,
         it.source !== 'ai' ? { label: `「${it.rule}」を無効にする`, icon: 'x', onClick: () => disableRule(it) } : null,
       ].filter(Boolean));
     });
@@ -1879,6 +1912,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         btn('設定資料を開く', { icon: 'users', onClick: () => App().navigate('lore') })));
     }
     wrap.appendChild(narratorRow());
+    if (NS.Cross.has(p)) wrap.appendChild(h('div', { class: 'row wrap' }, btn('全話を調べる', { small: true, icon: 'search', title: '設定資料の「食い違い」を開いて、全話をまとめて調べます', onClick: () => App().navigate('lore', { tab: 'check' }) })));
     // 世界観ルール・NGワードの言い換えを、まとめて
     const worldFix = items.filter((i) => (i.ruleId === 'world' || i.ruleId === 'ng-word') && i.suggestion != null && i.suggestion !== '');
     if (worldFix.length >= 2) wrap.appendChild(btn(`この世界の言い方にまとめて直す（${worldFix.length}件）`, { small: true, icon: 'check', onClick: () => bulkWorldFix(worldFix) }));

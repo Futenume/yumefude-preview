@@ -1392,6 +1392,56 @@ ruby rt { font-size: 0.5em; }
   .note-card .btn-icon.btn-sm, .note-top .btn-icon.btn-sm { min-width: 44px; min-height: 44px; justify-content: center; }
 }
 
+/* ───── 食い違いを調べる（設定資料のタブ。js/views/cross.js） ───── */
+.cross-pane { max-width: 900px; }
+.cross-bar { padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.cross-bar:empty { display: none; }
+.cross-lead { font-size: 15.5px; font-weight: 600; line-height: 1.7; word-break: auto-phrase; }
+.cross-chip { display: inline-flex; align-items: center; gap: 7px; }
+.cross-chip b { font-variant-numeric: tabular-nums; }
+.cross-chip i { width: 9px; height: 9px; border-radius: 50%; background: var(--sev-warning); flex: none; }
+.cross-chip.is-maybe i { background: var(--sev-info); }
+.cross-chip.is-look i { background: none; border: 2px solid var(--sev-info); }
+.cross-chip.is-same i { background: none; width: 11px; height: 6px; border-radius: 0; border: 2px solid currentColor; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+.cross-chip.is-none i, .cross-chip.is-hidden i { background: none; border-radius: 0; height: 0; border-top: 2px solid currentColor; }
+.cross-chip.active i { outline: 2px solid var(--accent-ink); outline-offset: 1px; border-radius: 50%; }
+.cross-chip:is(.is-same, .is-none, .is-hidden).active i { outline: 0; border-radius: 0; }
+.cross-about { font-size: 13.5px; }
+.cross-list { display: flex; flex-direction: column; gap: 14px; }
+.cross-card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.cross-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line); }
+.cross-head > .icon { flex: none; color: var(--ink-2); }
+.cross-head > .btn { margin-left: auto; flex: none; }
+.cross-row + .cross-row { border-top: 1px solid var(--line); }
+.cross-q { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; width: 100%; border: 0; background: none; padding: 9px 14px; color: var(--ink); text-align: left; font: inherit; }
+button.cross-q { cursor: pointer; }
+button.cross-q:hover { background: var(--surface-2); }
+.cross-k { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.cross-v { font-size: 14.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.cross-n { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.cross-n .icon { transition: transform .15s; }
+.cross-row.is-open .cross-n .icon { transform: rotate(180deg); }
+.cross-ats { display: flex; flex-direction: column; gap: 12px; padding: 2px 14px 12px; }
+.cross-at { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: baseline; padding: 8px 0 0 10px; border-left: 3px solid var(--line-strong); }
+.cross-at > :not(.note-no) { grid-column: 2; }
+.cross-say { font-size: 13px; line-height: 1.7; color: var(--ink-2); word-break: auto-phrase; }
+.cross-foot { padding: 0 14px 10px; align-items: center; gap: 10px; }
+.cross-why { flex: 1 1 14em; min-width: 0; line-height: 1.7; }
+.cross-ai { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: none; }
+.cross-said { line-height: 1.7; word-break: auto-phrase; }
+.cross-said.is-ng { color: var(--sev-error); }
+@media (max-width: 899px) {
+  .cross-chips, .cross-kinds { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  .cross-chips .chip, .cross-kinds .chip { flex: none; }
+}
+@media (max-width: 559px) {
+  .cross-q { grid-template-columns: minmax(0, 1fr) auto; }
+  .cross-k { grid-column: 1; }
+  .cross-v { grid-column: 1; }
+  .cross-n { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
+@media (pointer: coarse) { .cross-pane .btn, .cross-pane .chip, button.cross-q { min-height: 44px; } }
+
 /* ───── プロット ───── */
 .plot { height: 100%; display: flex; flex-direction: column; padding: 14px 16px 0; gap: 10px; }
 .plot-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

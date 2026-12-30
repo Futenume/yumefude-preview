@@ -358,7 +358,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         }
         push({ start: m.index, end: m.index + m[0].length, kind: 'money', scope: 'auto', severity: 'warning', message: msg + (currency.yen > 0 ? `（${names[names.length - 1]}1枚＝およそ${currency.yen}円として換算）` : ''), suggestion });
       });
-      each(new RegExp(KB + '(' + REAL_MONEY.join('|') + ')' + KA, 'g'), (m) => {
+      const foreign = REAL_MONEY.filter((w) => !names.includes(w));
+      if (foreign.length) each(new RegExp(KB + '(' + foreign.join('|') + ')' + KA, 'g'), (m) => {
         push({ start: m.index, end: m.index + m[0].length, kind: 'money', scope: 'auto', severity: 'warning', message: msg, suggestion: null });
       });
       // 設定にない硬貨（「〜貨」「〜銭」の硬貨を決めているとき。造語の「黒聖貨」なども）
@@ -369,6 +370,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         each(new RegExp('(?<![一-龯々])([一-龯々]{1,3}[' + suffixes.join('') + '])(?![一-龯々])', 'g'), (m) => {
           const w = m[1];
           if (names.includes(w) || allowed.has(w) || COMMON_MONEY.has(w)) return;
+          // 「六十銭」は、「銭」という名前のお金を数えている
+          if (names.includes(w.slice(-1)) && /^[〇零一二三四五六七八九十百千万億数何幾]+$/.test(w.slice(0, -1))) return;
           const near = similar(w);
           push({ start: m.index, end: m.index + w.length, kind: 'coin', scope: 'all', severity: 'info',
             message: near ? `「${w}」は設定資料のお金にありません。「${near}」の書き間違いでなければ、新しいお金として設定資料に足してください（この世界のお金：${names.join('・')}）` : `「${w}」は設定資料のお金にありません（${names.join('・')}）。新しいお金なら、設定資料に足してください`,

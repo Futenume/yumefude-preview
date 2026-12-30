@@ -96,6 +96,13 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const mend = () => { const b = hint(); return b && [...b.querySelectorAll('button')].find((e) => e.textContent.includes('。」にする')) || null; };
   const FORGOT = '見上げた';
 
+  // ───── 設定との食い違い ─────
+  const side = (route) => seen(q(`#sidebar .nav-item[data-route="${route}"]`));
+  const crossChip = (state) => seen(q(`#view .cross-chip[data-state="${state}"]`));
+  /** 「食い違い」の画面の、その設定の行 */
+  const crossRow = (word) => all('.cross-row').find((e) => { const v = e.querySelector('.cross-v'); return v && v.textContent.startsWith(word); }) || null;
+  const crossOk = () => { const r = crossRow('無口'); return r && [...r.querySelectorAll('.btn')].find((b) => b.textContent.trim() === '確かめた') || null; };
+
   // ───── 技名 ─────
   const SK = { name: '紅蓮斬', yomi: 'クリムゾンスラッシュ', by: 'リオ' };
   const line = (word) => { const l = all('.quick-add .idea-line').find((e) => e.textContent.trim().startsWith(word)); return l && l.querySelector('input'); };
@@ -245,6 +252,19 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: '「見上げた。」にする、を押すと、その場で「。」が足されます。', at: mend, act: 'tap', then: () => row(FORGOT), wait: 1600, ok: () => novel().includes('見上げた。\n') && !wave(FORGOT) },
         { say: '「！」「？」「……」「――」で終わる行や、かぎかっこの中には、付きません。', at: () => words('そして――'), ok: () => !row('そして――').querySelector('.mk') && !row('日が……').querySelector('.mk') },
         { say: 'いま書いている行は、次の行へ移るまで待ちます。書いているときに、じゃまをしません。', at: () => q('.editor-input'), ring: false, ok: () => true },
+      ],
+    },
+    {
+      key: 'cross', name: '食い違いのチェック', title: '設定と食い違う文を知らせる', icon: 'search', own: 'cross',
+      what: '設定資料や年表に書いたことと、本文がちがっていたら、波線で知らせます。全部の設定を、全部の話と照らし合わせることもできます。',
+      open: () => ex.cross(), close: () => ex.seal('cross'),
+      steps: [
+        { say: '設定資料では、ハルの瞳は「緑」です。本文に「青い瞳」と書いたので、波線が付きました。', at: () => wave('青い瞳'), wait: 2000, slow: 8000, ok: () => !!wave('青い瞳') && !!wave('冬') },
+        { say: '波線を押すと、設定にどう書いてあるかが出ます。直すか「無視」するかは、自分で選べます。', at: () => wave('青い瞳'), act: poke, then: hint, wait: 2800, ok: () => /設定では「緑」/.test(hint().textContent) },
+        { say: '年表とのちがいも分かります。橋が落ちたのは「夏」なのに、「冬」と書いた所です。', at: () => wave('冬'), act: poke, then: hint, wait: 2800, ok: () => /年表/.test(hint().textContent) && /夏/.test(hint().textContent) },
+        { say: '設定資料の「食い違い」を開くと、全部の設定を、全部の話と照らし合わせます。', at: () => side('lore'), act: async (el, a) => { if (!(await a.press(el))) return false; a.clear(); NS.App.navigate('lore', { tab: 'check' }); return !!(await a.find(() => crossChip('look'))); }, then: () => q('#view .cross-bar'), wait: 2800, ok: () => /3つに、食い違いがありそうです/.test(q('#view .cross-lead').textContent) },
+        { say: '機械では決められない設定は、「見てほしい」に並べます。黙って見落とさないためです。', at: () => crossChip('look'), act: 'tap', then: () => crossRow('無口'), wait: 2200, ok: () => !!crossRow('無口') },
+        { say: '押すと、近い文が出ます。読んで合っていたら「確かめた」。本文も設定も、書き換えません。', at: () => { const r = crossRow('無口'); return r && r.querySelector('.cross-q'); }, act: 'tap', then: () => crossRow('無口'), wait: 3000, ok: () => /トマは黙って/.test(crossRow('無口').textContent) && !!crossOk() },
       ],
     },
     {
