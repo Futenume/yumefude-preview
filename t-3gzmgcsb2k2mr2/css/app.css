@@ -1480,7 +1480,12 @@ button.cross-q:hover { background: var(--surface-2); }
 .map-tool:hover { background: var(--surface-2); color: var(--ink); }
 .map-tool.active { background: var(--accent); color: var(--accent-ink); }
 .map-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--map-bg); }
-.map-canvas { display: block; touch-action: none; cursor: crosshair; }
+.map-canvas { display: block; touch-action: none; cursor: crosshair; transform-origin: 0 0; }
+/* 動かしている間だけ：描いてある絵をずらして見せ、その下に、地図全体の絵を敷く（js/views/map-glide.js） */
+.map-stage.gliding { isolation: isolate; }
+.map-stage.gliding > canvas { will-change: transform; }
+.map-under { position: absolute; left: 0; top: 0; z-index: -1; transform-origin: 0 0; pointer-events: none; }
+.map-pad { position: absolute; inset: 0; touch-action: none; }
 .map-canvas:focus { outline: none; }
 .map-canvas[data-tool="select"] { cursor: default; }
 .map-canvas[data-tool="pan"] { cursor: grab; }
@@ -2792,6 +2797,14 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .project-badge { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
 /* 地図と舞台の星 */
 .planet-scale { margin: -4px 0 10px; }
+/* 緯度と経度の線の見方（地図の設定の「地図に重ねる線」） */
+.line-key { background: var(--surface-2); border-radius: 9px; padding: 10px 12px; color: var(--ink-2); }
+.line-key p { margin: 0; line-height: 1.6; }
+.line-key ul { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.line-key li { display: flex; gap: 9px; line-height: 1.55; }
+.line-look { flex: none; width: 26px; height: 0; margin-top: 0.75em; border-top: 1px solid var(--ink-2); }
+.line-look.thick { border-top-width: 3px; }
+.line-look.dash { border-top: 2px dashed var(--ink-2); }
 .planet-scale.warn { padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn, #c98a00) 12%, var(--surface-2)); }
 .planet-scale.warn p { margin: 0 0 6px; line-height: 1.6; }
 .planet-scale.ok { color: var(--muted); }

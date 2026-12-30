@@ -103,12 +103,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     draw: (v) => draw(v), renderInspector: () => renderInspector(), updateHint: () => updateHint(), viewCenter: () => viewCenter(), halt: () => haltJobs(),
     hidden: (d) => { const at = eraAt(); return at ? d.map.areas.filter((a) => !aliveAt(a, at)).map((a) => a.id) : []; },
     steps: (ctx, view, opts) => renderSteps(ctx, view, opts), cap: (W, Hpx, low) => capOf(W, Hpx, low), budget: (n) => sliceBudget(n), used: (t0) => sliceUsed(t0), handOn: (ms) => handOn(ms), flush: (c) => flushCanvas(c), freeLayer: (n) => freeSliceLayer(n), sceneEnv: () => sceneEnv(),
-    boost: (v) => { if (v !== undefined) pathBoost = v; return pathBoost; },
+    boost: (v) => { if (v !== undefined) pathBoost = v; return pathBoost; }, fill: () => (M.map.style.areaStyle || pal().areaStyle || 'fill') === 'fill',
   });
+  // ───── 指で動かしている間・広げている間は、描いてある絵をずらす・のばすだけにする：js/views/map-glide.js ─────
+  const GLIDE = NS.MapGlide.make({ m: () => M, under: (m) => ZOOM.under(m) });
   /** こまに分けている仕事を、全部やめる（見せている地図を入れ替える前に） */
   function haltJobs() {
     cancelSceneJob(); cancelViewJob();
-    if (M.job) { M.job.cancel = true; M.job = null; }
+    stopJob();
     if (M.detailJob) { M.detailJob.cancel = true; M.detailJob = null; }
     clearTimeout(M.detailTimer); clearTimeout(M.sceneTimer); clearTimeout(M.prepTimer); M.detailTimer = 0; M.sceneTimer = 0; M.prepTimer = 0;
   }
@@ -237,7 +239,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (M.toolBefore && PREF.tool === 'area') { PREF.tool = M.toolBefore; savePref(); }
     ZOOM.close();
     if (M.raf) cancelAnimationFrame(M.raf);
-    if (M.job) M.job.cancel = true;
+    GLIDE.close();
+    keepLast();
+    stopJob();
+    NS.MapLand.close();
     if (M.ro) M.ro.disconnect();
     if (M.onKey) { document.removeEventListener('keydown', M.onKey); document.removeEventListener('keyup', M.onKeyUp); }
     if (M.onKbd) window.removeEventListener('tsuzuri:keyboard', M.onKbd);
@@ -473,7 +478,6 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         M.B = autoB.checked ? E.autoBiome(M.H, m.gw, m.gh, sd, prw ? 'world' : climate.value, planetOpt, { kmPerCell: m.style.kmPerCell || 4 }) : new Uint8Array(m.gw * m.gh);
         m.style.ice = prw && E.planetIce(planetOpt);
         if (prw && planetOpt) m.style.iceEdge = E.planetIceEdge(planetOpt); else delete m.style.iceEdge;
-        if (prw && (!m.style.grid || m.style.grid === 'none')) m.style.grid = 'latlon';
         m.seed = sd;
         const natural = new Set(['山・丘', '木・植物']);
         // 自然の素材と、自動で置いた波は、新しい地形に合わせて置き直す
@@ -508,6 +512,24 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     setTimeout(drawPreview, 30);
   }
 
+  // ───── 閉じた地図の絵を、少しの間だけ覚えておく（執筆の画面と行き来するたびに、描き直して待たせない） ─────
+  // 覚えるのは、最後に閉じた1枚だけ。10分たったとき・ほかのアプリに移ったときは、忘れる（スマートフォンのメモリを空ける）。端末には保存しない
+  const LAST_MS = 10 * 60 * 1000;
+  let last = null;
+  let lastTimer = 0;
+  /** 高さと地面のほかに、地形の絵を決めるもの */
+  const landLook = (m) => JSON.stringify([m.gw, m.gh, m.cell, m.seed, m.style, m.region || null]);
+  function dropLast() { last = null; clearTimeout(lastTimer); }
+  function keepLast() {
+    dropLast();
+    const m = M.map;
+    if (!m || !M.base || M.job || M.tpart || M.drag || M.low || document.hidden) return;
+    // 地名や素材まで入った絵は、いまの中身どおりのときだけ
+    last = { id: m.id, height: m.height, biome: m.biome, look: landLook(m), H: M.H, B: M.B, base: M.base, mask: M.mask, scene: sceneExact() ? M.scene : null };
+    lastTimer = setTimeout(dropLast, LAST_MS);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) dropLast(); });
+
   // ───── 地図を開く ─────
   function openMap(map) {
     const p = P();
@@ -518,27 +540,32 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     setTimeout(applyScreenGrade, 0);
     M.reach = null;
     const n = map.gw * map.gh;
-    M.H = map.height ? E.decodeHeights(map.height, n) : E.generate(map.gw, map.gh, { preset: 'continent', seed: map.seed || 1 });
-    M.B = map.biome ? E.decodeBiomes(map.biome, n) : new Uint8Array(n);
+    const was = last && last.id === map.id && last.height === map.height && last.biome === map.biome && last.look === landLook(map) ? last : null;
+    dropLast();
+    M.H = was ? was.H : map.height ? E.decodeHeights(map.height, n) : E.generate(map.gw, map.gh, { preset: 'continent', seed: map.seed || 1 });
+    M.B = was ? was.B : map.biome ? E.decodeBiomes(map.biome, n) : new Uint8Array(n);
     M.W = map.gw * map.cell;
     M.Hpx = map.gh * map.cell;
     M.res = E.pickRes(M.W, M.Hpx);
-    M.base = document.createElement('canvas');
-    M.base.width = Math.round(M.W * M.res);
-    M.base.height = Math.round(M.Hpx * M.res);
+    M.base = was ? was.base : document.createElement('canvas');
+    if (!was) { M.base.width = Math.round(M.W * M.res); M.base.height = Math.round(M.Hpx * M.res); }
     M.baseCtx = M.base.getContext('2d');
     M.img = M.baseCtx.createImageData(M.base.width, M.base.height);
     // 陸地マスク（川を海岸で切るため）
-    M.mask = document.createElement('canvas');
-    M.mask.width = M.base.width;
-    M.mask.height = M.base.height;
+    M.mask = was ? was.mask : document.createElement('canvas');
+    if (!was) { M.mask.width = M.base.width; M.mask.height = M.base.height; }
     M.maskCtx = M.mask.getContext('2d');
     M.maskImg = M.maskCtx.createImageData(M.base.width, M.base.height);
     M.maskRev = (M.maskRev || 0) + 1;
-    M.baseCtx.fillStyle = '#e9e2d0';
-    M.baseCtx.fillRect(0, 0, M.base.width, M.base.height);
+    if (!was) { M.baseCtx.fillStyle = '#e9e2d0'; M.baseCtx.fillRect(0, 0, M.base.width, M.base.height); }
     build();
-    renderTerrainFull();
+    if (!was) renderTerrainFull();
+    else {
+      // 前に閉じたときの絵を、すぐに見せる。地名や素材は、ほかの画面で変わっているかもしれないので、裏で作り直して入れ替える
+      M.scene = was.scene; M.sceneStandIn = !!was.scene;
+      if (!was.scene) { M.progress.textContent = '地名や素材を描いています…'; M.progress.hidden = false; }
+      drawTerrain();
+    }
     fit();
     ZOOM.open();
     const focus = NS.App.pendingMapFocus;
@@ -604,7 +631,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     M.draftBar = h('div', { class: 'map-draftbar', hidden: true });
     M.progress = h('div', { class: 'map-progress', hidden: true });
     M.zoomBar = ZOOM.bar();
-    M.stage = h('div', { class: 'map-stage' }, M.canvas, M.hint, M.draftBar, M.progress, M.zoomBar);
+    M.pad = GLIDE.build();
+    M.stage = h('div', { class: 'map-stage' }, M.canvas, M.pad, M.hint, M.draftBar, M.progress, M.zoomBar);
     M.inspector = h('aside', { class: 'map-inspector', 'aria-label': '地図の詳細' });
     M.layout = h('div', { class: 'map-layout' + (NS.Shape.drawers() ? '' : ' sheet-open') }, M.toolbar, M.stage, M.inspector);
     M.view.append(top, M.layout);
@@ -695,7 +723,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       M.ox -= sx - limit; M.userMoved = true; draw(true);
       return;
     }
-    const cr = M.canvas.getBoundingClientRect();
+    const cr = M.stage.getBoundingClientRect();
     const ir = M.inspector.getBoundingClientRect();
     if (!(ir.height > 0) || ir.top <= cr.top + 80 || ir.top >= cr.bottom) return;
     const limit = ir.top - cr.top - 56; // 「詳細」の少し上
@@ -834,7 +862,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function viewCenter() {
     let hh = M.ch;
     if (M.layout && M.layout.classList.contains('sheet-open') && NS.Shape.drawers() && M.inspector) {
-      const cr = M.canvas.getBoundingClientRect();
+      const cr = M.stage.getBoundingClientRect();
       const ir = M.inspector.getBoundingClientRect();
       if (ir.height > 0 && ir.top > cr.top + 80 && ir.top < cr.bottom) hh = ir.top - cr.top;
     }
@@ -850,12 +878,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     M.ox = sx - wx * z;
     M.oy = sy - wy * z;
     M.userMoved = true;
-    navigating();
-    draw(true);
+    glide();
   }
 
   function toWorld(e) {
-    const r = M.canvas.getBoundingClientRect();
+    const r = M.stage.getBoundingClientRect(); // canvas は、動かしている間はずらしてある（地図の枠といつも同じ所にあるのは、stage）
     const sx = e.clientX - r.left;
     const sy = e.clientY - r.top;
     return { x: (sx - M.ox) / M.zoom, y: (sy - M.oy) / M.zoom, sx, sy };
@@ -870,9 +897,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    * 残りがなければ 0（その仕事は次のこまに回す）
    */
   const frameUse = { t: NaN, used: 0 };
-  function sliceBudget(short) {
+  function sliceBudget(short, calm) {
     const busy = !!(M && (M.navigating || M.drag || performance.now() - (M.lastInput || 0) < 300));
-    const total = busy ? short : 30;
+    const total = busy ? short : calm || 30;
     // 同じこまの requestAnimationFrame の中では、document.timeline.currentTime（こまの時刻）が同じ。
     // 使えない環境（NaN・null）では分け合わない
     const ft = typeof document !== 'undefined' && document.timeline ? document.timeline.currentTime : NaN;
@@ -881,17 +908,38 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
   /** こまに分けた仕事が、t0（performance.now()）から使った時間を、この こまの分に足す */
   function sliceUsed(t0) { frameUse.used += performance.now() - t0; }
+  /** 地形の絵を作っている途中なら、やめる */
+  function stopJob() { const j = M.job; if (!j) return; j.cancel = true; if (j.stop) j.stop(); M.job = null; }
+  /**
+   * 地形の絵を、全部描く。画面の裏で、手分けして描いてもらう（js/views/map-land.js）。
+   * 頼めないとき（1ファイル版・古いブラウザ）は、画面の側で、少しずつ描く
+   */
   function renderTerrainFull() {
     invalidateDetail();
-    if (M.job) M.job.cancel = true;
+    stopJob();
     // 一部だけを描き直している途中なら、それも含めて全体を描く
     M.tpart = null;
     exactPart();
-    const job = { y: 0, cancel: false, rows: 4 };
+    const job = { y: 0, cancel: false, rows: 4, stop: null };
     M.job = job;
     const iw = M.base.width;
     const ih = M.base.height;
     M.progress.hidden = false;
+    /** y0〜y1 の行の色が決まった：地形の絵と、陸の形の絵に写す。n … いままでにできた行の数 */
+    const put = (y0, y1, n) => {
+      M.baseCtx.putImageData(M.img, 0, 0, 0, y0, iw, y1 - y0);
+      M.maskCtx.putImageData(M.maskImg, 0, 0, 0, y0, iw, y1 - y0);
+      M.maskRev++;
+      markLive(0, y0 / M.res, M.W, y1 / M.res);
+      M.progress.textContent = `地形を描いています… ${Math.round((n / ih) * 100)}%`;
+      if (n < ih) return;
+      // 描き終えたら、陸地の形に合わせる領域の塗りや川も含めて、場面の画像をこまに分けて作り直す。
+      // それまでは、前の地図の絵（作り直したとき）か、地形だけの絵（開いたとき）を見せておく
+      M.job = null;
+      M.live = null;
+      if (M.scene) { M.progress.hidden = true; M.sceneStandIn = true; }
+      else M.progress.textContent = '地名や素材を描いています…';
+    };
     const step = () => {
       if (job.cancel || !M) return;
       // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
@@ -916,24 +964,48 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         job.y = y1;
       }
       sliceUsed(t0);
-      M.baseCtx.putImageData(M.img, 0, 0, 0, y0, iw, job.y - y0);
-      M.maskCtx.putImageData(M.maskImg, 0, 0, 0, y0, iw, job.y - y0);
-      M.maskRev++;
-      markLive(0, y0 / M.res, M.W, job.y / M.res);
-      M.progress.textContent = `地形を描いています… ${Math.round((job.y / ih) * 100)}%`;
+      put(y0, job.y, job.y);
       if (job.y < ih) requestAnimationFrame(step);
-      else {
-        // 描き終えたら、陸地の形に合わせる領域の塗りや川も含めて、場面の画像をこまに分けて作り直す。
-        // それまでは、前の地図の絵（作り直したとき）か、地形だけの絵（開いたとき）を見せておく
-        M.job = null;
-        M.live = null;
-        if (M.scene) { M.progress.hidden = true; M.sceneStandIn = true; }
-        else M.progress.textContent = '地名や素材を描いています…';
-      }
       drawTerrain();
     };
     // 1こま目は、地図の枠と紙だけを先に見せる（開いた直後の待ちを短く）。地形は次のこまから描く
-    requestAnimationFrame(() => { if (!job.cancel) requestAnimationFrame(step); });
+    const here = () => requestAnimationFrame(() => { if (!job.cancel) requestAnimationFrame(step); });
+    const H0 = M.H.slice(); const B0 = M.B.slice(); let n = 0; let last = null;
+    job.stop = NS.MapLand.paint({ key: ZOOM.landKey(M), map: M.map, H: H0, B: B0, res: M.res, w: iw, h: ih, mask: true, raw: true, fields: true }, {
+      band: (y0, y1, img, mask) => {
+        if (job.cancel || !M) return;
+        M.img.data.set(img, y0 * iw * 4); M.maskImg.data.set(mask, y0 * iw * 4); n += y1 - y0;
+        if (n < ih) { put(y0, y1, n); drawTerrain(); } else last = [y0, y1];
+      },
+      done: (F) => {
+        if (job.cancel || !M) return;
+        job.stop = null;
+        // 描いてもらっている間に、筆などで地形を変えていたら、変えた後の形で描き直す
+        if (H0.some((v, i) => v !== M.H[i]) || B0.some((v, i) => v !== M.B[i])) { put(last[0], last[1], n - 1); renderTerrainFull(); return; }
+        E.giveFields(M.H, F);
+        put(last[0], last[1], n);
+        drawTerrain();
+      },
+      fail: (why) => { console.warn('画面の裏では地形を描けないので、画面の側で描きます', why); job.stop = null; if (!job.cancel && M) here(); },
+    });
+    if (job.stop) warmScene(job); else here();
+  }
+  /** 地形を描いてもらっている間に、木や町の絵と、地名の幅を用意しておく（そのあとの、地名や素材の絵が早くできる） */
+  function warmScene(job) {
+    if (M.scene) return;
+    const m = viewMap(); const pk = palKey(); const g = document.createElement('canvas').getContext('2d'); let i = 0;
+    const step = () => {
+      if (!M || M.job !== job) return;
+      const budget = sliceBudget(8); const t0 = performance.now();
+      while (i < m.stamps.length && performance.now() - t0 < budget) {
+        const s = m.stamps[i++]; const a = AS.BY_ID[s.a]; if (!a) continue;
+        AS.sprite(s.a, s.v, pk, AS.lineScaleFor(s.s), s.tint);
+        const name = stampName(s); if (name) { const f = stampLabelFont(s, a); measureLabel(g, name, f.size, f.weight, 'serif', 0); }
+      }
+      sliceUsed(t0);
+      if (i < m.stamps.length) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
   /**
    * 高さを変えたマスから、地形の絵が変わりうる所までの幅（地図の座標）。海岸からの距離（波線・海岸の影・海の深さの色）は
@@ -1525,7 +1597,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   // ───── レイヤー ─────
-  const LAYERS = [['terrain', '地形'], ['areas', '領域'], ['paths', '道・川'], ['stamps', '素材'], ['labels', '文字'], ['deco', '枠・縮尺・題名・マス目']];
+  const LAYERS = [['terrain', '地形'], ['areas', '領域'], ['paths', '道・川'], ['stamps', '素材'], ['labels', '文字'], ['deco', '枠・縮尺・題名・重ねる線']];
   function layerHidden(k) { return !!(M.map.layers[k] && M.map.layers[k].hidden); }
   function layerLocked(k) { return !!(M.map.layers[k] && (M.map.layers[k].locked || M.map.layers[k].hidden)); }
   function layersPane() {
@@ -1545,14 +1617,15 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
   // ───── 入力 ─────
   function bindEvents() {
-    const c = M.canvas;
-    c.addEventListener('pointerdown', onDown);
-    c.addEventListener('pointermove', onMove);
-    c.addEventListener('pointerup', onUp);
-    c.addEventListener('pointercancel', onUp);
-    c.addEventListener('pointerleave', () => { M.hover = null; draw(true); });
-    c.addEventListener('contextmenu', (e) => e.preventDefault());
-    c.addEventListener('dblclick', (e) => {
+    // 動かしている間は、受け皿（M.pad）が canvas の上に出る。どちらにさわっても、同じように動く
+    const on = (name, fn, opts) => [M.canvas, M.pad].forEach((c) => c.addEventListener(name, fn, opts));
+    on('pointerdown', onDown);
+    on('pointermove', onMove);
+    on('pointerup', onUp);
+    on('pointercancel', onUp);
+    M.canvas.addEventListener('pointerleave', () => { M.hover = null; if (!GLIDE.on()) draw(true); }); // 動かしている間なら、止まったときに描き直す
+    on('contextmenu', (e) => e.preventDefault());
+    on('dblclick', (e) => {
       if (M.draft) { e.preventDefault(); finishDraft(); return; }
       if (PREF.tool === 'measure' && M.measure && !M.measure.done) {
         e.preventDefault();
@@ -1562,7 +1635,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         draw(true);
       }
     });
-    c.addEventListener('wheel', (e) => {
+    on('wheel', (e) => {
       e.preventDefault();
       ZOOM.wheel();
       const w = toWorld(e);
@@ -1571,8 +1644,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       } else {
         M.ox -= e.deltaX;
         M.userMoved = true;
-        navigating();
-        draw(true);
+        glide();
       }
     }, { passive: false });
     M.onKey = onKey;
@@ -1884,8 +1956,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       M.ox = cx - wx * z;
       M.oy = cy - wy * z;
       M.userMoved = true;
-      navigating();
-      draw(true);
+      glide();
       return;
     }
     M.hover = w;
@@ -1926,8 +1997,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       M.ox = d.ox + (w.sx - d.sx);
       M.oy = d.oy + (w.sy - d.sy);
       M.userMoved = true;
-      navigating();
-      draw(true);
+      glide();
     } else if (d.kind === 'stroke') {
       const dist = Math.hypot(w.x - d.last.x, w.y - d.last.y);
       const radius = PREF.tool === 'scatter' ? PREF.scatter.size : PREF.tool === 'erase' ? PREF.erase.size : PREF.brush.size * M.map.cell;
@@ -2009,6 +2079,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function onUp(e) {
     M.pointers.delete(e.pointerId);
     if (M.pointers.size < 2) M.pinch = null;
+    if (M.navigating && !M.pointers.size) navigating(60); // 指が離れた：待たずに、すぐ描き直す
     const d = M.drag;
     if (!d) return;
     if (d.kind === 'stroke') { endStroke(); return; }
@@ -2737,6 +2808,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    */
   function draw(viewOnly) {
     if (!M || !M.ctx) return;
+    M.mustDraw = true;
     if (!viewOnly) {
       const rev0 = M.contentRev || 0;
       const add = M.adding;
@@ -2788,6 +2860,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    */
   function drawTerrain(maskChanged) {
     if (!M || !M.ctx) return;
+    M.mustDraw = true;
     M.sceneDirty = true;
     M.terrainView = (M.terrainView || 0) + 1;
     // 陸地マスクが変わった（陸の形が変わった）ときは、取っておいた層の川・領域の塗りが古くなる（手が止まったら用意し直す）。
@@ -2818,11 +2891,16 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     } else terrainRect(r[0], r[1], r[2], r[3]);
   }
 
-  /** 拡大・移動の操作中（止まってから少しして、くっきり描き直す） */
-  function navigating() {
+  /** 拡大・移動で、見え方だけが変わった。止まるまでは、描いてある絵をずらす・のばす（描き直さない） */
+  function glide() {
+    navigating();
+    if (!M.raf) M.raf = requestAnimationFrame(frame);
+  }
+  /** 拡大・移動の操作中（止まってから少しして、くっきり描き直す）。ms … 止まったとみなすまでの時間（指を離したときは短く） */
+  function navigating(ms) {
     M.navigating = true;
     clearTimeout(M.navTimer);
-    M.navTimer = setTimeout(() => { if (!M) return; M.navigating = false; draw(true); ZOOM.look(); if (TERRAIN_TOOLS.includes(PREF.tool)) scheduleLivePrep(); }, 170);
+    M.navTimer = setTimeout(() => { if (!M) return; M.navigating = false; draw(true); ZOOM.look(); if (TERRAIN_TOOLS.includes(PREF.tool)) scheduleLivePrep(); }, ms || 170);
   }
 
   /** 場面の画像の最大の細かさ（大きすぎる画像は端末の負担になる）。low … 拡大した所の、くわしい地図の紙（せまい範囲なので、もう少しこまかく） */
@@ -2906,7 +2984,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // 画面の絵を作り直している間は休む（見えている絵が先。場面の画像は地図を動かすときの下絵）
     if (M.navigating || (M.drag && M.drag.kind !== 'pan') || M.job || busy || (M.viewJob && !J.urgent)) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
     // この こまの持ち時間を、ほかの仕事が使い切っていたら、次のこまに回す
-    const budget = sliceBudget(J.urgent ? 12 : 8);
+    // 開いた直後（まだ地形しか出ていない）は、少し長めに（早く仕上げる）
+    const budget = sliceBudget(J.urgent ? 12 : 8, M.scene ? 30 : 42);
     if (budget <= 0) { J.raf = requestAnimationFrame(() => stepSceneJob(J)); return; }
     const t0 = performance.now();
     if (!J.canvas) {
@@ -4165,17 +4244,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (!M) return;
       M.detailTimer = 0;
       if (M.navigating) return;
-      const padX = (x1 - x0) * 0.25;
-      const padY = (y1 - y0) * 0.25;
-      const rx = Math.max(0, Math.floor(x0 - padX));
-      const ry = Math.max(0, Math.floor(y0 - padY));
-      const rw = Math.min(M.W, Math.ceil(x1 + padX)) - rx;
-      const rh = Math.min(M.Hpx, Math.ceil(y1 + padY)) - ry;
-      if (rw <= 0 || rh <= 0) return;
-      const pw = Math.ceil(rw * res);
-      const ph = Math.ceil(rh * res);
-      if (pw * ph > 6e6) return; // 大きすぎる場合はあきらめる
-      const job = { cancel: false, x0: rx, y0: ry, x1: rx + rw, y1: ry + rh, res };
+      const r = ZOOM.room(M, x0, y0, x1, y1, res);
+      if (!r || r.res < M.res * 1.15) return; // 基本の絵と、こまかさがほとんど変わらない
+      const k = r.res;
+      const rx = r.x0;
+      const ry = r.y0;
+      const pw = Math.ceil((r.x1 - rx) * k);
+      const ph = Math.ceil((r.y1 - ry) * k);
+      const job = { cancel: false, x0: rx, y0: ry, x1: r.x1, y1: r.y1, res: k };
       if (M.detailJob) M.detailJob.cancel = true;
       M.detailJob = job;
       const canvas = document.createElement('canvas');
@@ -4198,14 +4274,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         while (y < ph && performance.now() - t0 < budget) {
           const y2 = Math.min(ph, y + rows);
           const t1 = performance.now();
-          E.renderTerrain(M.map, M.H, M.B, img, 0, y, pw, y2, res, null, rx, ry);
+          E.renderTerrain(M.map, M.H, M.B, img, 0, y, pw, y2, k, null, rx, ry);
           rows = Math.max(1, Math.min(48, Math.round(((y2 - y) * 4) / Math.max(0.25, performance.now() - t1))));
           y = y2;
         }
         sliceUsed(t0);
         if (y < ph) { requestAnimationFrame(step); return; }
         g.putImageData(img, 0, 0);
-        M.detail = { canvas, x: rx, y: ry, w: pw / res, h: ph / res, res, ready: true };
+        M.detail = { canvas, x: rx, y: ry, w: pw / k, h: ph / k, res: k, ready: true };
         M.detailJob = null;
         draw(true);
       };
@@ -4249,6 +4325,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (!M || !M.ctx) return;
     M.raf = 0;
     ZOOM.tick();
+    if (!M.mustDraw && GLIDE.move()) return; // 見え方だけが変わった：描いてある絵をずらす
+    M.mustDraw = false;
+    paint();
+    GLIDE.drawn();
+  }
+  /** 画面の絵を描く */
+  function paint() {
     // 筆で変えた地形を、このこまの分だけまとめて描く（塗っている間は下書き）
     flushTerrain(M.drag && M.drag.kind === 'stroke' ? M.drag : null);
     const ctx = M.ctx;
@@ -4538,7 +4621,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    *   'all'＝全部（書き出し・場面の画像） / 'mid'＝地形より上で、紙の質感より下 / 'top'＝縮尺・凡例・題名・経緯線の度数・枠 /
    *   'objects'＝opts.only の素材・文字・道・領域だけ（動かしている物を、取っておいた絵に重ねるとき） /
    *   'under'＝下の層だけ（陸の領域の塗り・方位線・川・航路や国境・山や木。'mid' の最初に描く物）。
-   * opts.underCache（'scene'＝場面の画像 / 'view'＝画面の大きさ）を渡すと、下の層は取っておいた画像を貼る
+   * opts.underCache（'scene'＝場面の画像 / 'view'＝画面の大きさ）を渡すと、下の層は取っておいた画像を貼る。
+   * opts.plain：文字も目盛りの線も描かない（くわしい地図の下に敷く、地形だけの絵。js/views/map-far.js）
    */
   function renderMap(ctx, view, opts) {
     const it = renderSteps(ctx, view, opts);
@@ -4604,7 +4688,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const reach = MID && M.reach ? updateReach() : null;
     if (reach) drawReach(ctx, pl, reach, 'bands');
     // 道の太さ：縮小して見ているときは、細くなりすぎないよう少し太く（書き出しは少しだけ）
-    const cssScale = view.editing ? S / (M.dpr || 1) : 1;
+    const cssScale = view.editing ? view.css || S / (M.dpr || 1) : 1; // view.css … 見せるときの大きさが、描く細かさとちがう絵（まわりの下絵）
     pathBoost = view.editing ? (cssScale < 1 ? Math.min(1.8, Math.pow(1 / cssScale, 0.6)) : 1) : 1.15;
     const order = ['river', 'stream', 'route', 'trail', 'road', 'highway', 'rail', 'wall', 'border'];
     const sorted = layerHidden('paths') || TOP && !MID ? [] : m.lines.slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
@@ -4659,13 +4743,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       setWorld();
       yield ctx.canvas;
     }
-    if (MID && st.grid && st.grid !== 'none' && !layerHidden('deco')) drawGrid(ctx, st, pl);
+    if (MID && st.grid && st.grid !== 'none' && !opts.plain && !layerHidden('deco')) drawGrid(ctx, st, pl);
     // 到達圏の区切りの線は、森や山の絵の上に（文字の下）
     if (reach) drawReach(ctx, pl, reach, 'lines');
     if (TRIPS && st.journey && !layerHidden('paths')) drawJourney(ctx, pl);
     yield ctx.canvas;
     const textRects = [];
-    if ((MID || OBJ) && !layerHidden('labels')) {
+    if ((MID || OBJ) && !opts.plain && !layerHidden('labels')) {
       const shown = new Set(); let words = 0; // 字は、縁取りと中身で2回描くので重い。少しずつ区切る
       for (const ar of m.areas) {
         const title = layerHidden('areas') ? '' : areaTitle(ar);
@@ -4725,7 +4809,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (TRIPS && st.history && !layerHidden('labels')) drawHistory(ctx, pl, avoid);
     if (TRIPS && st.journey && !layerHidden('paths')) drawJourneyBadges(ctx, pl, avoid);
     // 地名の場所は、縁の度数の置き場所を決めるのに使う（'top' だけ描くときのために取っておく）
-    if (MID && view.editing) M.lastTextRects = textRects;
+    if (MID && view.editing && !opts.plain) M.lastTextRects = textRects;
     if (!layerHidden('deco')) {
       if (ALL) { yield* banded(() => drawFinish(ctx, st)); yield ctx.canvas; }
       if (TOP && !M.low) {
@@ -4734,10 +4818,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         if (st.legend) furniture.push(drawLegend(ctx, pl));
         if (st.title && st.title !== 'none' && m.name) furniture.push(drawTitle(ctx, m.name + (st.era && eraAt() && st.eraTitle !== false ? `（${st.era}）` : ''), st.title, pl));
         // 経緯線の度数は、題名・縮尺・凡例・方位記号・地名を避けて、地図の縁に
-        if (st.grid === 'geo') {
-          const g = geoOf(M.map);
-          if (g && !g.whole) drawGeoLabels(ctx, st, pl, g, furniture.concat(MID ? textRects : (M.lastTextRects || []), compassRects()));
-        }
+        const lines = geoLines(st);
+        if (lines) drawGeoLabels(ctx, st, pl, lines, furniture.concat(MID ? textRects : (M.lastTextRects || []), compassRects()));
         drawFrame(ctx, st.frame || 'simple', pl);
       }
     }
@@ -6305,43 +6387,28 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
   }
 
-  /** 経緯線の、地図の上の位置（緯線の y・経線の x）と間隔。g は geoOf の経緯の範囲 */
-  function geoLines(g) {
-    const step = E.geoStep(g);
-    const xOf = (lon) => (lon - g.lon0) / (g.lon1 - g.lon0) * M.W;
-    const yOf = (lat) => (g.lat0 - lat) / (g.lat0 - g.lat1) * M.Hpx;
-    const lats = [];
-    const lons = [];
-    // 地図の縁ぎりぎりの線は引かない（枠と重なる）
-    for (let i = Math.ceil(g.lat1 / step - 1e-9); i * step <= g.lat0 + 1e-9; i++) { const y = yOf(i * step); if (y > 3 && y < M.Hpx - 3) lats.push([i * step, y]); }
-    for (let i = Math.ceil(g.lon0 / step - 1e-9); i * step <= g.lon1 + 1e-9; i++) { const x = xOf(i * step); if (x > 3 && x < M.W - 3) lons.push([i * step, x]); }
-    return { step, lats, lons, xOf, yOf };
+  /** いまの地図に引く、緯度と経度の線（世界地図の一部と、国や地方の現実の地図。js/mapengine.js の graticule）。線を出していない・世界地図のときは null */
+  function geoLines(st) {
+    if (st.grid !== 'geo' && st.grid !== 'latlon') return null;
+    const g = geoOf(M.map);
+    return g && g.whole ? null : E.graticule(M.map, g);
   }
   /**
-   * 経緯線（世界地図から切り出した地図）：きりのよい間隔（長い方の向きに7本ほど）の緯線・経線。
+   * 緯度と経度の線（世界地図の一部と、国や地方の現実の地図）：きりのよい間隔（長い方の向きに7本ほど）。
    * 赤道は太く、回帰線と極圏は点線（世界地図の経緯線と同じ描き方）。度数は drawGeoLabels で地図の縁に
    */
-  function drawGeoGrid(ctx, st, pl, g) {
-    const { lats, lons, yOf } = geoLines(g);
-    const W = M.W;
-    const Hh = M.Hpx;
+  function drawGeoGrid(ctx, st, pl, q) {
+    const pen = (list, width, dash) => {
+      if (!list.length) return;
+      ctx.setLineDash(dash);
+      ctx.beginPath();
+      list.forEach((l) => l.runs.forEach((r) => r.forEach((p, i) => { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); })));
+      strokeGraticule(ctx, st, pl, width);
+    };
     ctx.save();
-    ctx.beginPath();
-    lats.forEach(([lat, y]) => { if (lat) { ctx.moveTo(0, y); ctx.lineTo(W, y); } });
-    lons.forEach(([, x]) => { ctx.moveTo(x, 0); ctx.lineTo(x, Hh); });
-    strokeGraticule(ctx, st, pl, 0.6);
-    if (g.lat0 > 0 && g.lat1 < 0) {
-      ctx.beginPath();
-      ctx.moveTo(0, yOf(0)); ctx.lineTo(W, yOf(0));
-      strokeGraticule(ctx, st, pl, 1.3);
-    }
-    const special = [23.44, -23.44, 66.56, -66.56].filter((lat) => lat < g.lat0 && lat > g.lat1);
-    if (special.length) {
-      ctx.setLineDash([6, 5]);
-      ctx.beginPath();
-      special.forEach((lat) => { ctx.moveTo(0, yOf(lat)); ctx.lineTo(W, yOf(lat)); });
-      strokeGraticule(ctx, st, pl, 0.7);
-    }
+    pen(q.lines.filter((l) => l.axis === 'lon' || l.v), 0.6, []);
+    pen(q.marks.filter((l) => !l.v), 1.3, []);
+    pen(q.marks.filter((l) => l.v), 0.7, [6, 5]);
     ctx.restore();
   }
   /**
@@ -6349,8 +6416,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    * Esri ArcGIS Pro の経緯線も、度数は経緯線が地図の縁に届く所に付ける）。
    * 題名・縮尺・凡例・方位記号・地名と重なる所は省き、左の縁で省いた緯度は右の縁に
    */
-  function drawGeoLabels(ctx, st, pl, g, avoid) {
-    const { lats, lons, yOf } = geoLines(g);
+  function drawGeoLabels(ctx, st, pl, q, avoid) {
     const W = M.W;
     const Hh = M.Hpx;
     const frame = st.frame || 'simple';
@@ -6372,20 +6438,27 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       out.push([t, x, y, align, slant]);
       return true;
     };
-    lons.forEach(([lon, x]) => {
-      const t = E.fmtGeo(lon, 'lon');
-      put(t, x + 3, Hh - inset - fs * 0.75, 'left');
-      put(t, x + 3, inset + fs * 0.75, 'left');
+    /** 線が、縦の位置（k = 1）や横の位置（k = 0）の v を通る所 */
+    const at = (runs, k, v) => {
+      for (const r of runs) for (let i = 1; i < r.length; i++) { const a = r[i - 1]; const b = r[i]; if (a[k] !== b[k] && (a[k] - v) * (b[k] - v) <= 0) return a[1 - k] + (b[1 - k] - a[1 - k]) * (v - a[k]) / (b[k] - a[k]); }
+      return null;
+    };
+    /** 横の位置 x から、文字の幅だけの間で、線のいちばん上（しるしは -1）か、いちばん下（1）。曲がった線に、文字が重ならないように */
+    const edge = (runs, x, w, side) => { const l = [at(runs, 0, x), at(runs, 0, x + w)].filter((v) => v != null); return l.length ? (side < 0 ? Math.min(...l) : Math.max(...l)) : null; };
+    q.lines.filter((l) => l.axis === 'lon').forEach((l) => {
+      const t = E.fmtGeo(l.v, 'lon');
+      [Hh - inset - fs * 0.75, inset + fs * 0.75].forEach((y) => { const x = at(l.runs, 1, y); if (x != null) put(t, x + 3, y, 'left'); });
     });
-    lats.forEach(([lat, y]) => {
-      const t = E.fmtGeo(lat, 'lat');
-      if (!put(t, inset + 4, y - fs * 0.72, 'left')) put(t, W - inset - 4, y - fs * 0.72, 'right');
+    q.lines.filter((l) => l.axis === 'lat').forEach((l) => {
+      const t = E.fmtGeo(l.v, 'lat'); const w = ctx.measureText(t).width;
+      const a = edge(l.runs, inset + 4, w, -1); const b = edge(l.runs, W - inset - 4 - w, w, -1);
+      if (a == null || !put(t, inset + 4, a - fs * 0.72, 'left')) { if (b != null) put(t, W - inset - 4, b - fs * 0.72, 'right'); }
     });
     // 赤道（太い線）・回帰線と極圏（点線）には、線の名前を小さな斜体で（地図帳のならわし）。右の縁の近く、だめなら左の縁
-    [[66.56, '北極圏'], [23.44, '北回帰線'], [0, '赤道'], [-23.44, '南回帰線'], [-66.56, '南極圏']].forEach(([lat, t]) => {
-      const y = yOf(lat);
-      if (y < inset + fs * 2 || y > Hh - inset - fs * 2) return;
-      if (!put(t, W - inset - 6, y - fs * 0.72, 'right', 0.18)) put(t, inset + 6, y + fs * 0.78, 'left', 0.18);
+    q.marks.forEach((l) => {
+      const t = MARK_NAME[l.v]; const w = ctx.measureText(t).width * 1.05; const far = (y) => y != null && y >= inset + fs * 2 && y <= Hh - inset - fs * 2;
+      const a = edge(l.runs, W - inset - 6 - w, w, -1); const b = edge(l.runs, inset + 6, w, 1);
+      if (!far(a) || !put(t, W - inset - 6, a - fs * 0.72, 'right', 0.18)) { if (far(b)) put(t, inset + 6, b + fs * 0.78, 'left', 0.18); }
     });
     ctx.restore();
     const ink = st.palette === 'night' ? '#e8dcc0' : '#3a2e24';
@@ -6402,8 +6475,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   function drawGrid(ctx, st, pl) {
-    if (st.grid === 'latlon') { drawLatLon(ctx, st, pl); return; }
-    if (st.grid === 'geo') { const g = geoOf(M.map); if (g && !g.whole) drawGeoGrid(ctx, st, pl, g); return; }
+    if (st.grid === 'latlon' || st.grid === 'geo') { const q = geoLines(st); if (q) drawGeoGrid(ctx, st, pl, q); else if (st.grid === 'latlon') drawLatLon(ctx, st, pl); return; }
     const s = M.low ? M.sheet : { f: 1, X0: 0, Y0: 0 }; // くわしい地図でも、もとの地図と同じマス
     const size = (st.gridSize || 12) * M.map.cell * s.f;
     const ox = s.X0 * M.map.cell; const oy = s.Y0 * M.map.cell;
@@ -6620,7 +6692,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (!f || fontLoaded.has(key + weight) || typeof document === 'undefined' || !document.fonts) return;
     fontLoaded.add(key + weight);
     // 字が読み込めたら描き直す（取っておいた画像は前の字の形なので、もう使わない）
-    document.fonts.load(`${weight || 400} 20px ${f.family}`, '地図あア国').then(() => { dropKept(); draw(); }).catch(() => {});
+    document.fonts.load(`${weight || 400} 20px ${f.family}`, '地図あア国').then(() => { measureCache.clear(); dropKept(); draw(); }).catch(() => {});
   }
 
   /** 文字を描く（字間・縦書き・回転・曲線・縁取り）。戻り値は当たり判定用の大きさ */
@@ -8771,7 +8843,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const widthKm = m.gw * kpc;
     const circ = pl.circumference;
     const where = `舞台「${pl.name}」`;
-    if (m.style.world || m.style.grid === 'latlon') {
+    if (E.isWorld(m)) {
       const want = E.cellKm(circ / m.gw);
       const ratio = widthKm / circ;
       if (Math.abs(ratio - 1) < 0.03) return h('p', { class: 'small muted planet-scale ok' }, `${where}の赤道一周（約${UI.fmtNum(circ)}km）と同じ縮尺です。距離や旅の日数は、この星の大きさで測られます。`);
@@ -8783,6 +8855,57 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       return h('div', { class: 'planet-scale warn' }, h('p', { class: 'small' }, `この地図の横幅（約${UI.fmtNum(Math.round(widthKm))}km）は、${where}の一周（約${UI.fmtNum(circ)}km）の半分を超えています。国や地方の地図なら縮尺を小さくし、星全体の地図なら「マス目」を「経緯線（世界地図）」にしてください。`));
     }
     return null;
+  }
+  const MARK_NAME = { 66.56: '北極圏', 23.44: '北回帰線', 0: '赤道', '-23.44': '南回帰線', '-66.56': '南極圏' };
+  /** 「35°30′N」を「北緯35度30分」に */
+  function geoWords(v, axis) {
+    const a = Math.round(Math.abs(v) * 60); const n = `${Math.floor(a / 60)}度${a % 60 ? a % 60 + '分' : ''}`;
+    return (axis === 'lat' ? (v > 0 ? '北緯' : '南緯') : (((v + 180) % 360 + 360) % 360 - 180 > 0 ? '東経' : '西経')) + n;
+  }
+  /**
+   * 「地図に重ねる線」：緯度と経度の線・マス目。はじめは「なし」。
+   * 緯度と経度の線は、何の線かを、線の見本（細い線・太い線・点線）といっしょに、その場で書く。この地図に出ている線だけ
+   */
+  function linesPart(m, set) {
+    const st = m.style; const geo = geoOf(m); const q = geo && geo.whole ? null : E.graticule(m, geo);
+    const kind = q ? 'geo' : 'latlon'; const cur = st.grid === 'latlon' || st.grid === 'geo' ? kind : st.grid || 'none';
+    const list = [['none', 'なし'], [kind, '緯度と経度の線' + (q || st.world ? '' : '（星全体の地図として）')], ['square', '方眼（四角いマス目）'], ['hex', '六角形のマス目（ヘックス）']];
+    const pick = h('select', { class: 'input', onchange: (e) => {
+      const v = e.target.value;
+      pushUndo();
+      if (v === kind && !(st.gridOpacity >= 0.35)) st.gridOpacity = 0.35;
+      st.grid = v;
+      commit(); draw(); renderInspector();
+    } }, list.map(([v, l]) => h('option', { value: v, selected: v === cur }, l)));
+    return [
+      UI.field('地図に重ねる線', pick, cur === 'none' ? '緯度と経度の線や、マス目を、地図の上に重ねられます。' + (st.rhumb ? '海に広がる細い線は、飾りの「方位線」です。下の「方位線」の印を外すと消えます。' : '') : null),
+      cur === kind ? lineNote(m, q) : null,
+      cur === 'square' || cur === 'hex' ? UI.field('マスの大きさ', h('input', { class: 'input input-num', type: 'number', min: 2, max: 80, value: st.gridSize || 12, onchange: (e) => set('gridSize', Math.max(2, parseInt(e.target.value, 10) || 12)) })) : null,
+      cur === 'square' ? h('label', { class: 'check', title: '方眼の列に A・B・C…、行に 1・2・3… の番地を振ります（「黒霧の森は F7」のように場所を言えます）' },
+        h('input', { type: 'checkbox', checked: !!st.gridLabels, onchange: (e) => set('gridLabels', e.target.checked) }), 'マス目に番地（A1・B2…）を付ける') : null,
+    ];
+  }
+  /** 緯度と経度の線の見方 */
+  function lineNote(m, q) {
+    const has = (v) => !q || q.marks.some((l) => l.v === v);
+    const both = (a, b) => [a, b].filter(has).map((v) => MARK_NAME[v]).join('・');
+    const row = (look, ...text) => h('li', null, h('i', { class: 'line-look' + (look ? ' ' + look : ''), 'aria-hidden': 'true' }), h('span', null, ...text));
+    const tropic = both(23.44, -23.44); const polar = both(66.56, -66.56);
+    const lat = q ? (q.lines.find((l) => l.axis === 'lat' && l.v) || {}).v : 30; const lon = q ? (q.lines.find((l) => l.axis === 'lon' && Math.abs(l.v % 180) > 1e-6) || {}).v : 150;
+    const eg = [[lat, 'lat'], [lon, 'lon']].filter(([v]) => v).map(([v, axis]) => `「${E.fmtGeo(v, axis)}」は${geoWords(v, axis)}`);
+    const earth = !!(m.real || (m.region && m.region.laea)); // 現実の世界の地図か（空想の世界では「地球」と書かない）
+    const day = has(23.44) ? (has(-23.44) ? '夏至や冬至の日' : '夏至の日') : '冬至の日';
+    return h('div', { class: 'line-key small' },
+      h('p', null, `緯度と経度の線です。${earth ? '地球の上' : '世界の中'}の位置を表す目印で、国境や道ではありません。`),
+      h('ul', null,
+        row('', '細い線：横が緯度（北か南か）、縦が経度（東か西か）'),
+        has(0) ? row('thick', '太い線：赤道（北極と南極の、ちょうど真ん中）') : null,
+        tropic ? row('dash', `点線：${tropic}（${day}に、太陽が真上に来る所）`) : null,
+        polar ? row('dash', `点線：${polar}の境目（ここより${has(66.56) ? (has(-66.56) ? '北や南' : '北') : '南'}では、太陽が1日じゅう沈まない日があります）`) : null),
+      eg.length ? h('p', null, `地図のはしの数字は、${eg.join('、')}のことです。`) : null,
+      q && q.bent ? h('p', null, '丸い地球を平らに写しているので、線は少し曲がります。') : null,
+      !earth && (tropic || polar) ? h('p', null, '点線の場所は、地球と同じくらい傾いた星として、引いています。') : null,
+      h('p', null, '消すときは、上の欄で「なし」を選びます。枠や題名は、そのまま残ります。'));
   }
   function mapPane() {
     const p = P();
@@ -8809,13 +8932,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       h('div', { class: 'grid-2' },
         sel('title', [['none', 'なし'], ['plain', '文字だけ'], ['banner', '帯（リボン）'], ['plaque', '額（飾り枠）']], '題名'),
         sel('frame', [['none', 'なし'], ['simple', 'シンプル'], ['ornate', '古地図風']], '枠')),
+      linesPart(m, set),
       UI.field('国・領域の塗り方', h('select', { class: 'input', onchange: (e) => { set('areaStyle', e.target.value); renderInspector(); } },
         [['fill', '中まで塗る'], ['edge', 'ふちだけ塗る（うすれる色の帯）']].map(([v, l]) => h('option', { value: v, selected: (st.areaStyle || (E.PALETTES[st.palette] || {}).areaStyle || 'fill') === v }, l)))),
       UI.field('地名の大きさ', h('select', { class: 'input', onchange: (e) => { set('labelScale', parseFloat(e.target.value)); renderInspector(); } },
         [[0.65, 'とても小さく'], [0.8, '小さめ'], [1, 'ふつう'], [1.25, '大きめ'], [1.55, 'とても大きく']].map(([v, l]) => h('option', { value: v, selected: (st.labelScale || 1) === v }, l)))),
-      h('div', { class: 'grid-2' },
-        sel('grid', [['none', 'なし'], ['square', '方眼'], ['hex', '六角形（ヘックス）']].concat(geo && !geo.whole ? [['geo', '経緯線（度数つき）']] : [], [['latlon', '経緯線（世界地図）']]), 'マス目'),
-        UI.field('マスの大きさ', h('input', { class: 'input input-num', type: 'number', min: 2, max: 80, value: st.gridSize || 12, onchange: (e) => set('gridSize', Math.max(2, parseInt(e.target.value, 10) || 12)) }))),
       UI.field('縮尺（1マス＝何km）', h('input', { class: 'input input-num', type: 'number', min: 0.01, step: 0.5, value: st.kmPerCell, onchange: (e) => { set('kmPerCell', Math.max(0.01, parseFloat(e.target.value) || 1)); renderInspector(); } }),
         `地図の横幅 ≒ ${UI.fmtNum(Math.round(m.gw * st.kmPerCell))} km`),
       planetScaleRow(),
@@ -8850,7 +8971,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('label', { class: 'check', title: '海・湖・川の名前を、地図のならわしどおり斜めの字（斜体）にします（国土地理院の図式の傾斜体・海外の地形図の青い斜体）' },
           h('input', { type: 'checkbox', checked: st.waterSlant !== false, onchange: (e) => set('waterSlant', e.target.checked) }), '水の名前を斜体に')),
       st.legend ? sel('legendPos', [['br', '右下'], ['bl', '左下'], ['tr', '右上'], ['tl', '左上']], '凡例の位置') : null,
-      st.ice && (st.world || st.grid === 'latlon') ? UI.field('極の氷の広さ', h('select', { class: 'input', onchange: (e) => { set('iceEdge', parseFloat(e.target.value), true); renderInspector(); } },
+      st.ice && E.isWorld(m) ? UI.field('極の氷の広さ', h('select', { class: 'input', onchange: (e) => { set('iceEdge', parseFloat(e.target.value), true); renderInspector(); } },
         (() => {
           const cur = st.iceEdge > 0 ? st.iceEdge : 0.86;
           const opts = [[0.93, 'せまい'], [0.86, '地球くらい'], [0.72, '広い（寒い星）'], [0.55, 'とても広い（氷河期の星）'], [0.25, 'ほとんど氷（凍った星）']];
@@ -8860,8 +8981,6 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       st.journey ? journeyPane() : null,
       st.history ? historyPane() : null,
       eraPane(),
-      st.grid === 'square' ? h('label', { class: 'check', title: '方眼の列に A・B・C…、行に 1・2・3… の番地を振ります（「黒霧の森は F7」のように場所を言えます）' },
-        h('input', { type: 'checkbox', checked: !!st.gridLabels, onchange: (e) => set('gridLabels', e.target.checked) }), 'マス目に番地（A1・B2…）を付ける') : null,
       seaLevelRow(),
       h('div', { class: 'row wrap' },
         btn('山・森を置き直す', { icon: 'mountain', small: true, title: '今の地形（高さ・地面）に合わせて、山・丘・森などを自動で置き直します', onClick: replantDialog }),
@@ -8917,10 +9036,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   V.shown = () => (M && M.map) || null;
   /** 拡大して、くわしい地図を見せているか（テストや案内用） */
   V.zoomed = () => (M ? ZOOM.state() : null);
+  /** 動かしている間に、絵をずらしただけの回数と、描き直した回数（試験用） */
+  V.glided = () => (M ? Object.assign({ on: GLIDE.on() }, GLIDE.count()) : null);
   /** もとの地図の座標 → 画面（ブラウザの窓）の座標（テストや案内用） */
   V.toScreen = (x, y) => {
     if (!M || !M.map || !M.canvas) return null;
-    const [a, b] = ZOOM.toSheet(x, y); const r = M.canvas.getBoundingClientRect();
+    const [a, b] = ZOOM.toSheet(x, y); const r = M.stage.getBoundingClientRect();
     return [r.left + M.ox + a * M.zoom, r.top + M.oy + b * M.zoom];
   };
   V.selection = () => (M && M.sel ? M.sel.slice() : []);
@@ -8947,7 +9068,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     let xa = sp.x0 * k;
     let xb = (sp.x0 + sp.w) * k;
     if (st.f) { const t = xa; xa = -xb; xb = -t; }
-    const cr = M.canvas.getBoundingClientRect();
+    const cr = M.stage.getBoundingClientRect();
     const left = cr.left + M.ox + (st.x + xa) * M.zoom;
     const right = cr.left + M.ox + (st.x + xb) * M.zoom;
     const top = cr.top + M.oy + (st.y + sp.y0 * k) * M.zoom;
@@ -8964,7 +9085,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const zone = opts && opts.zone;
     if (zone) {
       // 地図の見えている所（スマートフォンで下の「詳細」が開いているときは、その上まで）
-      const zr = M.canvas.getBoundingClientRect();
+      const zr = M.stage.getBoundingClientRect();
       const seenBottom = Math.min(zr.bottom, zr.top + viewCenter().cy * 2);
       const t = Math.max(zone.top, zr.top) + 8; const b = Math.min(zone.bottom, seenBottom) - 8;
       if (b - t < r.bottom - r.top) return false;
@@ -8984,7 +9105,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       centerOn(wx, wy, Math.min(16, M.zoom * minPx / size));
       return;
     }
-    const cr = M.canvas.getBoundingClientRect();
+    const cr = M.stage.getBoundingClientRect();
     const vc = viewCenter();
     const bottom = cr.top + vc.cy * 2;
     if (r.cx < cr.left + 24 || r.cx > cr.right - 24 || r.cy < cr.top + 24 || r.cy > bottom - 24) centerOn(st.x, st.y);

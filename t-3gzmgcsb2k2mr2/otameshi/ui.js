@@ -347,6 +347,11 @@
     if (dry) { p.maps = ['日本（枠を広げた）']; return; }
     await NS.MapReal.load(); const r = await NS.RealMap.makeSoftly('c:JPN', { seed: 5 }, { wait: () => new Promise((k) => setTimeout(k, 0)), say() {}, stop: () => false }); p.maps = [r.map || r];
   }];
+  /** 現実の世界地図（線を出す・開く・広げて横へ動かす） */
+  const WORLD = ['world', '練習帳：世界の地図', async (p, dry) => {
+    if (dry) { p.maps = ['世界']; return; }
+    await NS.MapReal.load(); const r = await NS.RealMap.makeSoftly('world', { seed: 5 }, { wait: () => new Promise((k) => setTimeout(k, 0)), say() {}, stop: () => false }); p.maps = [r.map || r];
+  }];
   /** 国が8つある、例の地図（国の範囲を見る・直す）。新しく作る地図と同じように、はじめから中まで塗る */
   function exampleNations(p, dry) {
     if (dry) { p.maps = ['エルデの大陸']; return; }
@@ -444,6 +449,8 @@
     rights: ['権利と、使うときの決まりを読む', 'book', () => NS.Rights.open()],
     real: ['現実の世界から地図を作ってみる', 'globe', () => openExample(...REAL, toEmptyMap, '地図がまだない練習帳です。「現実の世界から作る」を押して、好きな国や島を選んでみてください')],
     zoom: ['日本の地図を、拡大してみる', 'search', slowly(() => openExample(...ZOOM, toLook, '日本の地図を、別の練習帳に作りました。2本の指で広げると（パソコンではホイール）、くわしい地図に替わります'))],
+    lines: ['世界の地図に、線を出してみる', 'globe', slowly(() => openExample(...WORLD, toLook, '世界の地図を、別の練習帳に作りました。上の「地図の設定」を押して、「地図に重ねる線」で、線を出したり消したりできます'))],
+    move: ['世界の地図を、広げて動かしてみる', 'hand', slowly(() => openExample(...WORLD, toLook, '世界の地図を、別の練習帳に作りました。2本の指で広げて（パソコンではホイール）、横へ動かしてみてください'))],
     nations: ['国の範囲を見て、直してみる', 'polygon', slowly(() => openExample(...NATIONS, toLook, '国が8つある地図を、別の練習帳に作りました。国の中を押すと、範囲が光ります。「広げる」「分ける」も試せます'))],
     erase: ['地図の「消す」を試す', 'eraser', slowly(() => openExample(...ISLAND, toMap, '島の地図を、別の練習帳に作りました。「消す」と「海・湖」でなぞって、ちがいを試せます'))],
     ask: ['質問してみる', 'ask', () => NS.AskView.open()],
@@ -474,6 +481,7 @@
     real: () => openExample(...REAL, toEmptyMap),
     nations: () => openExample(...NATIONS, toLook),
     zoom: () => openExample(...ZOOM, toLook),
+    world: () => openExample(...WORLD, toLook),
     ask: () => openExample(...ROWS, () => { App.navigate('home'); return until(() => document.querySelector('.home-ask')); }), // 作品を開いておくと、答えの下に「〇〇を開く」が出る
     ai: () => { App.navigate('home'); App.openSettings('ai'); return until(() => document.querySelector('.modal .ai-bill')); },
   }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key) || INFO.shows.indexOf(a.key) - INFO.shows.indexOf(b.key)); // 今回の新しいものを先に。あとは --show に書いた順

@@ -163,6 +163,15 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const nearAt = (name) => { const s = near(name); const r = s && NS.Views.map.stampRect(s.id); if (!r) return null; const side = s.lp === 'left' ? [66, 14] : s.lp === 'right' || !s.lp ? [14, 66] : [36, 36]; return { left: r.cx - side[0], top: r.cy - 16, right: r.cx + side[1], bottom: r.cy + 16, width: side[0] + side[1], height: 32, cx: r.cx, cy: r.cy }; }; // 名前の出ている側もかこむ
   const small = () => { const m = NS.Views.map.shown && NS.Views.map.shown(); return m ? m.stamps.filter((x) => x.gen === 'town').length : 0; };
   const CITY = [139.72, 35.69]; const WARD = '新宿区'; const WARD2 = '霧の宿';
+  // ───── 地図の線・地図の動き ─────
+  const AFRICA = [-6, 11]; // 西アフリカ（海と陸と国境がある所）
+  const lineField = () => { const f = [...document.querySelectorAll('.map-inspector .field')].find((e) => { const l = e.querySelector('.field-label'); return l && l.textContent.trim() === '地図に重ねる線'; }); return f && seen(f.querySelector('select')); };
+  const gridNow = () => NS.Views.map.current().style.grid;
+  const lineNote = () => seen(q('.map-inspector .line-key'));
+  /** くわしい地図が出そろって、しばらく変わらなくなったら、地図を返す（動かした直後は、前のくわしい地図がまだ残っていることがある） */
+  const calm = () => { let since = 0; return () => { if (!sheet()) { since = 0; return null; } since = since || performance.now(); return performance.now() - since > 700 ? q('.map-canvas') : null; }; };
+  /** 画面の真ん中から、右（左）へなぞる線 */
+  const swipe = (dx) => { const r = q('.map-canvas').getBoundingClientRect(); const d = Math.min(r.width * 0.34, 300) * dx; const [x, y] = [r.left + r.width / 2 - d, r.top + r.height * 0.45]; return Array.from({ length: 14 }, (_, i) => [x + (d * 2) * i / 13, y]); };
   const realm = (name) => { const a = NS.Views.map.current().areas.find((x) => x.name === name); return a && NS.Areas.keyOf(a); };
   /** その国の広さ（升の数） */
   const wide = (name) => { const m = NS.Views.map.current(); const E = NS.MapEngine; const t = NS.Areas.table(m, E.decodeHeights(m.height, m.gw * m.gh)); return NS.Areas.counts(t)[t.list.findIndex((g) => g.name === name)]; };
@@ -373,6 +382,30 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: `拡大したまま、名前も直せます。「${WARD}」を、物語の町の名前にしてみます。`, at: () => (nearAt(WARD) ? spot(() => nearAt(WARD) || nearAt(WARD2)) : null), act: async (s, a) => { const r = nearAt(WARD); if (!(await a.trace(q('.map-canvas'), [[r.cx, r.cy], [r.cx, r.cy]]))) return false; a.clear(); const box = await a.find(nameBox, 4000); return !!box && a.type(box, WARD2); }, more: 2400, then: nameBox, wait: 2200, ok: () => !!near(WARD2) && !near(WARD) },
         { say: '「全体」を押すと、もとの地図に戻ります。直したことは、残っています。', at: () => q('.map-topbar button', '全体'), act: 'tap', then: () => (sheet() ? null : drawn()), wait: 2400, ok: () => !sheet() && !!drawn() },
         { say: '道路や建物は、もとのデータに無いので出ません。空想の地図は、今までどおりです。', at: () => ground(CITY, 60), wait: 1800, ok: () => !!drawn() },
+      ],
+    },
+    {
+      key: 'lines', name: '地図の線', title: '地図の線：何の線か分かる', icon: 'globe', own: 'lines',
+      what: '地図の上のまっすぐな線は、緯度と経度の線です。新しい地図では最初は出ません。出す所に、説明を付けました。',
+      open: () => ex.world(), close: () => ex.seal('world'),
+      steps: [
+        { say: '現実の世界地図です。新しく作った地図には、緯度や経度の線がありません。', at: () => ground([-30, 5], 60), slow: 40000, wait: 1600, ok: () => !!drawn() && gridNow() === 'none' },
+        { say: '線を出したいときは、「地図の設定」を押します。', at: () => q('.map-topbar button.map-set'), act: 'tap', then: lineField, wait: 1800, ok: () => !!lineField() && !lineNote() },
+        { say: '「地図に重ねる線」で、「緯度と経度の線」を選びます。', at: lineField, act: async (el, a) => { if (!(await a.press(el))) return false; const o = [...el.options].find((x) => x.textContent === '緯度と経度の線'); el.value = o.value; el.dispatchEvent(new Event('change', { bubbles: true })); a.clear(); return !!(await a.find(lineNote)); }, then: lineNote, wait: 2600, ok: () => gridNow() !== 'none' && !!lineNote() },
+        { say: 'すぐ下に、何の線かの説明が出ます。太い線は赤道、点線は北回帰線などです。', at: lineNote, wait: 3600, more: 3600, ok: () => /国境や道ではありません/.test(lineNote().textContent) && /赤道/.test(lineNote().textContent) && /北回帰線/.test(lineNote().textContent) },
+        { say: '「なし」にすると、線だけが消えます。枠や題名は、そのまま残ります。', at: lineField, act: async (el, a) => { if (!(await a.press(el))) return false; el.value = 'none'; el.dispatchEvent(new Event('change', { bubbles: true })); a.clear(); return !!(await a.find(lineField)); }, then: lineField, wait: 2400, ok: () => gridNow() === 'none' && !lineNote() },
+      ],
+    },
+    {
+      key: 'move', name: '地図の動き', title: '地図：開く・動かすのを軽く', icon: 'hand', own: 'move',
+      what: '広げている間を、なめらかにしました。開くのを早くして、横へ動かしたときの粗い絵も、出ないようにしました。',
+      open: () => ex.world(), close: () => ex.seal('world'),
+      steps: [
+        { say: '現実の世界地図です。見たい所を、2本の指で広げます。', at: () => ground(AFRICA, 46), slow: 40000, act: async (s, a) => { await widen(AFRICA, 9, a); a.clear(); return !!(await a.find(() => (sheet() ? q('.map-canvas') : null), 40000)); }, then: () => (sheet() ? ground(AFRICA, 90) : null), more: 5200, wait: 3200, ok: () => !!sheet() },
+        { say: '広げたまま、横へ動かします。まず「移動」を選びます。', at: () => tool('pan'), act: 'tap', wait: 900, ok: () => tool('pan').getAttribute('aria-pressed') === 'true' },
+        { say: '前は、ここで、もとの地図の大きな粗い絵が出ていました。いまは、同じ大きさの絵が続きます。', at: () => (onMap() && sheet() ? q('.map-canvas') : null), ring: false, act: async (el, a) => { for (const d of [-1, -1]) { if (!(await a.trace(el, swipe(d)))) return false; await a.rest(500); } a.clear(); return !!(await a.find(calm(), 40000)); }, more: 3400, wait: 2600, ok: () => !!sheet() },
+        { say: '開くのも、早くしました。ほかの画面に行って、戻ってみます。', at: () => side('write'), act: 'tap', then: () => side('map'), wait: 1200, ok: () => NS.App.route === 'write' },
+        { say: '「地図」を押すと、閉じたばかりの地図は、待たずに出ます。', at: () => side('map'), act: 'tap', then: drawn, wait: 2200, ok: () => NS.App.route === 'map' && !!drawn() },
       ],
     },
     {

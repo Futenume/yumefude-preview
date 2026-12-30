@@ -9,7 +9,7 @@ let ok = 0; let ng = 0;
 const assert = (c, m) => { if (c) { ok++; console.log('  ✓ ' + m); } else { ng++; console.log('  ✗ ' + m); } };
 const SORRY = /練習帳だけ/;
 /** 新しいところへ行けるボタン：上に並ぶボタン（tries）か、「動かして見る」の話に付く「自分でさわる」（題は title にある） */
-const OWN = { zoom: 'zoom', period: 'period', proof: 'proof', book: 'book', pen: 'pen', rights: 'rights', terms: 'rights', nations: 'nations', real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
+const OWN = { zoom: 'zoom', lines: 'lines', move: 'move', period: 'period', proof: 'proof', book: 'book', pen: 'pen', rights: 'rights', terms: 'rights', nations: 'nations', real: 'real', maint: 'maint', notes: 'notes', months: 'months', aicost: 'aicost', news: 'news', people: 'people', nation: 'nation', gift: 'gift', timeline: 'dots', days: 'sizes' };
 const has = (pv, key) => pv.evaluate(([k, s]) => (OTAMESHI_INFO.tries || []).includes(k) || (OTAMESHI_INFO.shows || []).includes(s), [key, OWN[key] || '']);
 const button = (pv, label) => pv.locator('.otameshi-note .btn', { hasText: label }).or(pv.locator(`.otameshi-note .show-own[title="${label}"]`)).first();
 
@@ -153,7 +153,7 @@ async function main(browser, base, dev, name) {
     await pv.mouse.move(at[0], at[1]); await pv.evaluate(([x, y]) => { const c = document.querySelector('.map-canvas'); for (let i = 0; i < 20; i++) c.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaY: -90 })); }, at);
     await pv.waitForFunction(() => { const z = Tsuzuri.Views.map.zoomed(); return z && z.sheet && !z.waiting; }, null, { timeout: 60000 });
     const w = await pv.evaluate(async () => { await Tsuzuri.App.saveNow(); const V = Tsuzuri.Views.map; return { towns: V.shown().stamps.filter((s) => s.gen === 'town').length, slow: V.zoomed().slow, practice: Tsuzuri.App.project.practice === true, over: document.documentElement.scrollWidth - innerWidth }; });
-    assert(w.towns > 5 && !w.slow && w.practice && w.over <= 1 && crew.length === 1 && crew[0].startsWith(PREFIX) && asked.length >= 3 && asked.every((u) => u.startsWith(PREFIX)), `「日本の地図を、拡大してみる」で、拡大した所の、くわしい地図が出る（町${w.towns}・計算は画面の裏で・読んだ部品とデータ${asked.length}つは、お試し版の中のもの）`);
+    assert(w.towns > 5 && !w.slow && w.practice && w.over <= 1 && crew.length >= 1 && crew.every((u) => u.startsWith(PREFIX)) && asked.length >= 3 && asked.every((u) => u.startsWith(PREFIX)), `「日本の地図を、拡大してみる」で、拡大した所の、くわしい地図が出る（町${w.towns}・計算は画面の裏の${crew.length}つで・読んだ部品とデータ${asked.length}つは、お試し版の中のもの）`);
     ctx.off('request', hear); pv.off('worker', born); await pv.evaluate(() => Tsuzuri.App.navigate('home')); await same('地図を拡大した');
   }
   if (await has(pv, 'nations')) {

@@ -600,7 +600,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const nm = `地図「${m.name || '地図'}」`;
       const kpc = (m.style && m.style.kmPerCell) || 4;
       const width = m.gw * kpc;
-      const world = m.style && (m.style.world || m.style.grid === 'latlon');
+      const world = m.style && (m.style.world || (m.style.grid === 'latlon' && !m.real && !m.region)); // 国や地方の地図は、線を出していても、星全体の地図ではない（js/mapengine.js の isWorld と同じ考え方）
       if (world && Math.abs(width / circ - 1) > 0.1) out.push({ level: 'info', mapId: m.id, message: `${nm}は世界地図ですが、横幅（約${fmt(width)}km）が${where}の赤道一周（約${fmt(circ)}km）と合っていません。地図の設定の「惑星の大きさに合わせる」で揃えると、距離や旅の日数が${where}の大きさで出ます` });
       else if (!world && width > circ * 0.5) out.push({ level: 'warning', mapId: m.id, message: `${nm}の横幅（約${fmt(width)}km）が、${where}の一周（約${fmt(circ)}km）の半分を超えています。縮尺（1マス＝何km）を確かめてください` });
       if (other && st.water === 'none') {

@@ -1213,7 +1213,7 @@
     style.symbolScale = world ? 0.5 : Math.round(clamp(0.98 - 0.27 * Math.log10(Math.max(1, v.km)), 0.5, 1) * 100) / 100;
     style.stain = world ? 0.18 : 0.1; // 広い海に、しみのむらが目立たないように
     if (world || W > 1380) style.labelScale = world ? 0.65 : 0.8; // 広い地図は、地名を小さめに
-    if (world) { style.grid = 'latlon'; style.gridOpacity = 0.35; style.world = true; style.ice = 'both'; style.iceEdge = 0.97; }
+    if (world) { style.gridOpacity = 0.35; style.world = true; style.ice = 'both'; style.iceEdge = 0.97; }
     const map = {
       id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: it.name, gw: v.gw, gh: v.gh, cell: CELL, seed,
       height: E.encodeHeights(t.H), biome: E.encodeBiomes(t.B), stamps: [], lines: [], areas: [], labels: [],

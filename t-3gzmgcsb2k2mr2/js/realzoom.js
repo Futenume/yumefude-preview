@@ -417,9 +417,10 @@
     const st = JSON.parse(JSON.stringify(map.style)); const bs = scaleOf(base.world ? 1e9 : base.km); const bl = base.world ? 0.65 : map.gw * CELL > 1380 ? 0.8 : 1;
     const ratio = clamp((+map.style.symbolScale || bs) / bs, 0.4, 2.5); const tr = clamp((+map.style.labelScale || 1) / bl, 0.4, 2.5);
     st.symbolScale = Math.round(clamp(scaleOf(v.km) * ratio, 0.3, 1.6) * 100) / 100; st.labelScale = TEXT / clamp(W / 92, 9, 18) * tr;
-    st.kmPerCell = (+map.style.kmPerCell || base.km) / f; st.world = false; st.ice = false; delete st.iceEdge; st.stain = 0; st.vignette = false; st.rhumb = false; if (st.grid === 'latlon') st.grid = base.world ? 'geo' : 'none';
+    st.kmPerCell = (+map.style.kmPerCell || base.km) / f; st.world = false; st.ice = false; delete st.iceEdge; st.stain = 0; st.vignette = false; st.rhumb = false; if (st.grid === 'latlon') st.grid = 'geo';
     const sheet = { id: map.id, name: map.name, gw, gh, cell: CELL, seed, H: t.H, B: t.B, stamps: [], lines: [], areas: [], labels: [], style: st, layers: JSON.parse(JSON.stringify(map.layers || {})), sheet: { k, f, X0, Y0, gw, gh, km: v.km, src } };
-    if (base.world) sheet.region = { geo: { lon0: X0 / f / map.gw * 360 - 180, lat0: 90 - Y0 / f / map.gh * 180, lon1: (X0 + gw) / f / map.gw * 360 - 180, lat1: 90 - (Y0 + gh) / f / map.gh * 180, ts: 0 } };
+    if (base.world) sheet.region = { geo: { lon0: X0 / f / map.gw * 360 - 180, lat0: 90 - Y0 / f / map.gh * 180, lon1: (X0 + gw) / f / map.gw * 360 - 180, lat1: 90 - (Y0 + gh) / f / map.gh * 180, ts: 0, step: E.geoStep({ lon0: 0, lon1: 280 / f / map.gw * 360, lat0: 0, lat1: 0 }) } }; // 経緯線の間隔は、段で決める（紙の広さで変えると、となりの紙や下絵と、線がずれる）
+    else sheet.sheet.laea = { lon0: base.P.lon0, lat0: base.P.lat0, km: v.km, left: v.left, top: v.top, span: 280 * v.km };
     /** 紙の物に id を付け、もとの地図の物（あれば）の、名前や色などを写す */
     const count = new Map(); const sign = (q, key, skip) => {
       const from = keep.get(key); const n = count.get(key) || 0; count.set(key, n + 1);

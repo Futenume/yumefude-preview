@@ -889,6 +889,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) prev[y * gw + x] = H[y * gw + x];
     return F;
   }
+  /** 別の所（js/realwork.js）で、同じ高さから計算した場 F を、高さ H の場として使う（同じ計算を2度しない） */
+  function giveFields(H, F) { if (F && F.prev && F.prev.length === H.length) fieldCache.set(H, F); }
   function updateFields(H, F, x0, y0, x1, y1, full) {
     const { gw, gh, cell } = F;
     const cx = (v) => Math.max(0, Math.min(gw - 1, v));
@@ -1121,6 +1123,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // offX, offY：画像の左上がワールド座標のどこか（拡大表示用の細かい部分画像）
     offX = offX || 0;
     offY = offY || 0;
+    // ざらつきの模様は、地図の上の場所で決める（一部だけを描いた画像でも、描き始めた所によらず、同じ所は同じ模様になる）
+    const hx = Math.round(offX * res);
+    const hy = Math.round(offY * res);
     const md = mask ? mask.data : null;
     const pal = PALETTES[(map.style && map.style.palette) || 'parchment'] || PALETTES.parchment;
     const shade = !map.style || map.style.hillshade !== false;
@@ -1184,6 +1189,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     };
     const W = img.width;
     const data = img.data;
+    const T0 = img.top || 0; // data に入っているのが、画像の何行めからか（帯に分けて、別々の所で描くとき。js/realwork.js）
     rx0 = Math.max(0, rx0 | 0); ry0 = Math.max(0, ry0 | 0);
     rx1 = Math.min(W, Math.ceil(rx1)); ry1 = Math.min(img.height, Math.ceil(ry1));
     for (let py = ry0; py < ry1; py += st) {
@@ -1306,8 +1312,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         } else {
           c = ramp(pal.ramp, h);
           // 地面の境目を、マス目の角ばりではなく、ゆるやかに波打つ形にする（細かなざらつきも少し残す）
-          const jx = (vnoise(wx * 0.11 + 13.1, wy * 0.11) - 0.5) * 1.7 + (vnoise(wx * 0.5 + 3.3, wy * 0.5) - 0.5) * 0.5 + (hash2(px, py, 1337) - 0.5) * 0.12;
-          const jy = (vnoise(wx * 0.11, wy * 0.11 + 7.7) - 0.5) * 1.7 + (vnoise(wx * 0.5, wy * 0.5 + 5.1) - 0.5) * 0.5 + (hash2(py, px, 1338) - 0.5) * 0.12;
+          const jx = (vnoise(wx * 0.11 + 13.1, wy * 0.11) - 0.5) * 1.7 + (vnoise(wx * 0.5 + 3.3, wy * 0.5) - 0.5) * 0.5 + (hash2(px + hx, py + hy, 1337) - 0.5) * 0.12;
+          const jy = (vnoise(wx * 0.11, wy * 0.11 + 7.7) - 0.5) * 1.7 + (vnoise(wx * 0.5, wy * 0.5 + 5.1) - 0.5) * 0.5 + (hash2(py + hy, px + hx, 1338) - 0.5) * 0.12;
           let b = 0;
           if (B) {
             // まわり4マスの地面の色を、境目がなめらかな曲線になるように混ぜる（拡大しても階段状にならない）
@@ -1449,10 +1455,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           }
         }
         if (pal.paper) {
-          const n = (hash2(px, py, 99) - 0.5) * pal.paper * 2;
+          const n = (hash2(px + hx, py + hy, 99) - 0.5) * pal.paper * 2;
           c = [c[0] + n, c[1] + n, c[2] + n];
         }
-        const o = (py * W + px) * 4;
+        const o = ((py - T0) * W + px) * 4;
         // 下書きで、海岸線から6画素より近い所は、陸地マスクだけは1画素ずつ正しく求める
         // （ますの真ん中で6画素離れていれば、4つの画素とも真ん中と同じ値になる。ほぼ平らな海岸などのごくまれな例外は、
         //  手を離した後の仕上げで直る）
@@ -1475,7 +1481,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           // 切り抜いた層を描き直さずに済む）
           for (let dy = 0; dy < st && py + dy < ry1; dy++) {
             for (let dx = 0; dx < st && px + dx < rx1; dx++) {
-              const o2 = ((py + dy) * W + px + dx) * 4;
+              const o2 = ((py - T0 + dy) * W + px + dx) * 4;
               if (dx || dy) { data[o2] = data[o]; data[o2 + 1] = data[o + 1]; data[o2 + 2] = data[o + 2]; data[o2 + 3] = 255; }
               if (md && (dx || dy)) { md[o2] = 255; md[o2 + 1] = 255; md[o2 + 2] = 255; md[o2 + 3] = md[o + 3]; }
             }
@@ -1863,8 +1869,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const style = defaultStyle(opts.palette);
     if (!pr.world) style.climate = climate;
     if (pr.world) {
-      // 世界地図：経緯線・極地の氷・惑星の縮尺（横幅＝赤道一周。地球ならおよそ4万km）
-      style.grid = 'latlon';
+      // 世界地図：極地の氷・惑星の縮尺（横幅＝赤道一周。地球ならおよそ4万km）。緯度と経度の線は、はじめは出さない（「地図の設定」の「地図に重ねる線」で出す）
       style.gridOpacity = 0.35;
       const pl = opts.planet || {};
       style.ice = planetIce(pl);
@@ -5402,6 +5407,18 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   // ───── 経緯（世界地図と、世界地図から切り出した地図） ─────
+  /** 世界地図から切り出した地図の、経緯の範囲（region.geo）。数がおかしいもの・ないものは null */
+  function regionGeo(map) {
+    const g = map && map.region && map.region.geo;
+    return g && [g.lon0, g.lat0, g.lon1, g.lat1].every(Number.isFinite) && g.lon1 > g.lon0 && g.lat0 > g.lat1 ? g : null;
+  }
+  /**
+   * 星全体の地図か（横幅＝赤道一周として、距離や縮尺を考える地図）。世界地図として作ったものと、空想の地図に「緯度と経度の線」を出したもの。
+   * 国や地方の地図（現実の世界の国の地図・世界地図から切り出した地図）は、線を出していても、星全体ではない
+   */
+  function isWorld(map) {
+    const st = map && map.style; return !!st && (!!st.world || (st.grid === 'latlon' && !azimuthal(map) && !regionGeo(map)));
+  }
   /**
    * 地図の経緯の範囲。世界地図（経緯線の地図）は星全体（左上の角が西経180°・北緯90°）、
    * 世界地図から切り出した地図は region.geo（左上の角と右下の角の経度・緯度と、縮尺の正しい緯度 ts）。ほかは null。
@@ -5409,10 +5426,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    */
   function mapGeo(map) {
     if (!map || !map.style) return null;
-    if (map.style.world || map.style.grid === 'latlon') return { lon0: -180, lat0: 90, lon1: 180, lat1: -90, ts: 0, whole: true };
-    const g = map.region && map.region.geo;
-    if (!g || ![g.lon0, g.lat0, g.lon1, g.lat1].every(Number.isFinite) || !(g.lon1 > g.lon0) || !(g.lat0 > g.lat1)) return null;
-    return { lon0: g.lon0, lat0: g.lat0, lon1: g.lon1, lat1: g.lat1, ts: Number.isFinite(g.ts) ? g.ts : 0, whole: false };
+    if (isWorld(map)) return { lon0: -180, lat0: 90, lon1: 180, lat1: -90, ts: 0, whole: true };
+    const g = regionGeo(map); if (!g) return null;
+    const o = { lon0: g.lon0, lat0: g.lat0, lon1: g.lon1, lat1: g.lat1, ts: Number.isFinite(g.ts) ? g.ts : 0, whole: false }; if (STEPS.includes(g.step)) o.step = g.step; return o;
   }
   /** 地図の上の点（ピクセル）の [経度, 緯度] */
   function geoAt(map, g, x, y) {
@@ -5437,11 +5453,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
   /**
    * 経緯線を引く「きりのよい間隔」（度）。経度・緯度とも同じ間隔で、長い方の向きにおよそ7本まで
-   * （15′・30′・1°・2°・5°・10°・15°・20°・30°）
+   * （15′・30′・1°・2°・5°・10°・15°・20°・30°）。g.step … 間隔が、もう決めてあるとき（拡大した所の、くわしい地図）
    */
+  const STEPS = [0.25, 0.5, 1, 2, 5, 10, 15, 20, 30];
   function geoStep(g) {
-    const span = Math.max(g.lon1 - g.lon0, g.lat0 - g.lat1);
-    return [0.25, 0.5, 1, 2, 5, 10, 15, 20, 30].find((s) => s >= span / 7) || 30;
+    if (g.step) return g.step; const span = Math.max(g.lon1 - g.lon0, g.lat0 - g.lat1);
+    return STEPS.find((s) => s >= span / 7) || 30;
   }
   /** 度数の表記（北緯40度30分 → 「40°30′N」、赤道・本初子午線は「0°」） */
   function fmtGeo(v, axis) {
@@ -5452,6 +5469,68 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const t = deg + '°' + (min ? String(min).padStart(2, '0') + '′' : '');
     if (!a || (axis === 'lon' && a === 180 * 60)) return t;
     return t + (axis === 'lat' ? (v > 0 ? 'N' : 'S') : (v > 0 ? 'E' : 'W'));
+  }
+  /**
+   * 国や地方の、現実の世界の地図の写し方（ランベルト正積方位図法。js/realmap.js の laea と同じ式）。経度・緯度と、地図の上の点（ピクセル）を行き来する。
+   * もとの地図（map.real）・拡大した所のくわしい地図（map.sheet.laea）・範囲を切り出した地図（map.region.laea）。ほかの地図は null
+   */
+  function azimuthal(map) {
+    const r = map && ((map.sheet && map.sheet.laea) || (map.region && map.region.laea) || (map.real && !map.real.world ? map.real : null));
+    if (!r || ![r.lon0, r.lat0, r.km, r.left, r.top].every(Number.isFinite) || !(r.km > 0)) return null;
+    const EARTH = 6371.007; const d = Math.PI / 180; const s0 = Math.sin(r.lat0 * d); const c0 = Math.cos(r.lat0 * d); const px = map.cell / r.km;
+    return {
+      lon0: r.lon0, lat0: r.lat0, span: r.span || Math.max(map.gw, map.gh) * r.km,
+      /** 裏側に近い所は、紙の上で限りなく遠くなるので null */
+      to(lon, lat) {
+        const l = (lon - r.lon0) * d; const s = Math.sin(lat * d); const c = Math.cos(lat * d); const near = s0 * s + c0 * c * Math.cos(l);
+        if (near < -0.8) return null;
+        const k = EARTH * Math.sqrt(2 / (1 + near));
+        return [(k * c * Math.sin(l) - r.left) * px, (r.top - k * (c0 * s - s0 * c * Math.cos(l))) * px];
+      },
+      from(x, y) {
+        const X = r.left + x / px; const Y = r.top - y / px; const rho = Math.hypot(X, Y);
+        if (rho < 1e-6) return [r.lon0, r.lat0];
+        const c = 2 * Math.asin(Math.min(1, rho / (2 * EARTH))); const sc = Math.sin(c); const cc = Math.cos(c);
+        return [r.lon0 + Math.atan2(X * sc, rho * c0 * cc - Y * s0 * sc) / d, Math.asin(Math.max(-1, Math.min(1, cc * s0 + Y * sc * c0 / rho))) / d];
+      },
+    };
+  }
+  const FINE = [1 / 60, 2 / 60, 5 / 60, 10 / 60].concat(STEPS); // 小さな島の地図では、1分・2分・5分・10分ごとにも
+  const GEO_MARKS = [66.56, 23.44, 0, -23.44, -66.56]; // 北極圏・北回帰線・赤道・南回帰線・南極圏
+  /**
+   * 緯度と経度の線の、地図の上の形：{ lines: [{ axis 'lat'|'lon', v 度, runs }], marks: [{ v, runs }] }。runs … つながった点の並びの一覧。
+   * marks は、赤道・回帰線・極圏のうち、この地図に入るもの。bent … 目で見て曲がっている。g … 世界地図の一部の経緯の範囲（mapGeo。まっすぐな線）。
+   * 無ければ、国や地方の現実の地図の、写し方に合わせて曲がった線。どちらでもない地図は null
+   */
+  function graticule(map, g) {
+    const W = map.gw * map.cell; const Hh = map.gh * map.cell; const lines = [];
+    const each = (a, b, step, fn) => { for (let i = Math.ceil(a / step - 1e-9); i * step <= b + 1e-9; i++) fn(i * step); };
+    if (g) {
+      const step = geoStep(g); const xOf = (lon) => (lon - g.lon0) / (g.lon1 - g.lon0) * W; const yOf = (lat) => (g.lat0 - lat) / (g.lat0 - g.lat1) * Hh;
+      // 地図の縁ぎりぎりの線は引かない（枠と重なる）
+      each(g.lat1, g.lat0, step, (v) => { const y = yOf(v); if (y > 3 && y < Hh - 3) lines.push({ axis: 'lat', v, runs: [[[0, y], [W, y]]] }); });
+      each(g.lon0, g.lon1, step, (v) => { const x = xOf(v); if (x > 3 && x < W - 3) lines.push({ axis: 'lon', v, runs: [[[x, 0], [x, Hh]]] }); });
+      return { lines, marks: GEO_MARKS.filter((v) => v < g.lat0 && v > g.lat1).map((v) => ({ v, runs: [[[0, yOf(v)], [W, yOf(v)]]] })) };
+    }
+    const q = azimuthal(map); if (!q) return null;
+    // 地図に入っている経度と緯度の範囲：縁をたどって調べる。極が入っている地図（南極大陸など）は、経度をひとまわり
+    let w = 180; let e = -180; let s = 90; let n = -90; const SIDE = 48;
+    const see = (x, y) => { const p = q.from(x, y); const l = p[0] - q.lon0; if (l < w) w = l; if (l > e) e = l; if (p[1] < s) s = p[1]; if (p[1] > n) n = p[1]; };
+    for (let i = 0; i <= SIDE; i++) { const a = W * i / SIDE; const b = Hh * i / SIDE; see(a, 0); see(a, Hh); see(0, b); see(W, b); }
+    const pole = (v) => { const p = q.to(q.lon0, v); return !!p && p[0] > 0 && p[0] < W && p[1] > 0 && p[1] < Hh; };
+    const north = pole(90); const south = pole(-90); const mx = (e - w) * 0.02; const my = (n - s) * 0.02;
+    w = north || south ? -180 : Math.max(-180, w - mx); e = north || south ? 180 : Math.min(180, e + mx); n = north ? 90 : Math.min(90, n + my); s = south ? -90 : Math.max(-90, s - my);
+    // 間隔：長い方の向きに、7本ほど。緯度の高い所では、経度の間隔を広げて、ます目が細長くならないように
+    const far = q.span / 7 / 111.2; const pick = (v) => FINE.find((x) => x >= v) || 30; const latStep = pick(far); const lonStep = north || south ? 30 : pick(far / Math.max(0.05, Math.cos(q.lat0 * Math.PI / 180)));
+    const inside = (p) => p[0] > -4 && p[0] < W + 4 && p[1] > -4 && p[1] < Hh + 4;
+    const trace = (at) => { const runs = []; let run = null; for (let i = 0; i <= 64; i++) { const p = at(i / 64); if (!p) { run = null; continue; } if (!run) runs.push(run = []); run.push(p); } return runs.filter((r) => r.length > 1 && r.some(inside)); };
+    const along = (v) => trace((t) => q.to(q.lon0 + w + (e - w) * t, v)); const add = (to, o) => { if (o.runs.length) to.push(o); };
+    each(s, n, latStep, (v) => { if (Math.abs(v) < 90) add(lines, { axis: 'lat', v, runs: along(v) }); });
+    each(q.lon0 + w, q.lon0 + e, lonStep, (v) => add(lines, { axis: 'lon', v, runs: trace((t) => q.to(v, s + (n - s) * t)) }));
+    const marks = []; GEO_MARKS.forEach((v) => { if (v > s && v < n) add(marks, { v, runs: along(v) }); });
+    // 曲がって見えるか：横の線のまん中が、両はしを結んだまっすぐな線から、地図の幅の1%よりずれている
+    const bent = lines.some((l) => l.axis === 'lat' && l.runs.some((r) => { const a = r[0]; const b = r[r.length - 1]; const c = r[r.length >> 1]; const k = Math.hypot(b[0] - a[0], b[1] - a[1]); return k < 1 || Math.abs((b[0] - a[0]) * (a[1] - c[1]) - (a[0] - c[0]) * (b[1] - a[1])) / k > W * 0.01; }));
+    return { lines, marks, bent };
   }
   /**
    * 以前に作った、世界地図から切り出した地図（region.geo がない）の経緯の範囲を、元の地図と切り出した範囲から求める。
@@ -5568,7 +5647,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // 縮尺：南北の1マスの長さ（世界地図から切り出したときは、星の半径と1マスの緯度の幅から。東西も真ん中の緯度で同じ長さになる）
     st.kmPerCell = Math.round((sg ? geoRadius(src, sg) * d2r * (sg.lat0 - sg.lat1) / src.gh : (src.style.kmPerCell || 4)) / zoom * 100) / 100;
     // 世界地図の経緯線は、切り出した地図では「その範囲の経緯線」に（度数を地図の縁に付ける）
-    if (st.grid === 'latlon') st.grid = sg ? 'geo' : 'none';
+    const az = azimuthal(src);
+    if (st.grid === 'latlon') st.grid = sg || az ? 'geo' : 'none';
     st.world = false;
     st.ice = false;
     const map = {
@@ -5583,6 +5663,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       // 左上の角と右下の角の経度・緯度と、縮尺の正しい緯度（経緯線・距離・面積に使う）
       const r4 = (v) => Math.round(v * 1e4) / 1e4;
       map.region.geo = { lon0: r4(lonAt(x0)), lat0: r4(latAt(y0)), lon1: r4(lonAt(x1)), lat1: r4(latAt(y1)), ts: r4(ts) };
+    } else if (az) {
+      const r = (src.region && src.region.laea) || src.real; // 国や地方の現実の地図の一部：緯度と経度の線を、正しい所に引けるように
+      map.region.laea = { lon0: r.lon0, lat0: r.lat0, km: r.km / zoom, left: r.left + x0 / cell * r.km, top: r.top - y0 / cell * r.km };
     }
     // 線（川・道・国境など）
     const pieces = new Map();
@@ -6464,7 +6547,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   NS.MapEngine = {
-    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, FIELD_REACH, autoStamps, thinTrees, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
-    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, evenEdges, rdp, placeRegionNames, autoFeatureNames, regionMap, mapGeo, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
+    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, giveFields, FIELD_REACH, autoStamps, thinTrees, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
+    encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, evenEdges, rdp, placeRegionNames, autoFeatureNames, regionMap, mapGeo, azimuthal, graticule, isWorld, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
