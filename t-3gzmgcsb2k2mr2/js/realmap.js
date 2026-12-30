@@ -23,6 +23,7 @@
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const smooth = (v, a, b) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const r1 = (v) => Math.round(v * 10) / 10;
+  const COAST_GROW = 2; // 国の色の帯を、岸の側だけ外へふくらませる幅（マス）
 
   // ───────────────── データを読む ─────────────────
   let D = null; // 読み込んだデータ
@@ -911,6 +912,122 @@
     return col.map((c) => C[c]);
   }
 
+  /** 輪の中の面積（マス²。時計回りは負） */
+  function ringArea(pts) { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j][0] * pts[i][1] - pts[i][0] * pts[j][1]; return a / 2; }
+  /** 輪を、地図の外（余白ぶんだけ外まで）で切り落とす（Sutherland–Hodgman） */
+  function clipRing(pts, gw, gh, pad) {
+    const sides = [[1, 0, pad], [-1, 0, gw + pad], [0, 1, pad], [0, -1, gh + pad]]; // a*x + b*y + c >= 0 が、地図の中（余白ぶんだけ外まで）
+    let out = pts;
+    sides.forEach(([a, b, c]) => {
+      if (!out.length) return;
+      const inn = (p) => a * p[0] + b * p[1] + c >= 0;
+      const cut = (p, q) => { const dp = a * p[0] + b * p[1] + c; const dq = a * q[0] + q[1] * b + c; const t = dp / (dp - dq); return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
+      const next = [];
+      out.forEach((q, i) => { const p = out[(i - 1 + out.length) % out.length]; const ip = inn(p); const iq = inn(q); if (iq) { if (!ip) next.push(cut(p, q)); next.push(q); } else if (ip) next.push(cut(p, q)); });
+      out = next;
+    });
+    return out;
+  }
+  /**
+   * 輪の点を間引く。国境の所はそのまま（点線と同じ線のまま）、岸の所だけ粗くする
+   * （岸は陸の形で切り抜くので、細かくても見た目は変わらず、点の数だけが増える）
+   */
+  /** 点が、輪の中にあるか（マスの座標の点の並び） */
+  function inPts(x, y, pts) {
+    let hit = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const a = pts[i]; const b = pts[j];
+      if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
+    }
+    return hit;
+  }
+
+  /** 線（アーク）1本を、マスの座標の点の並びにして間引く。国どうしで同じ線は同じ点になる（帯がずれないように） */
+  function arcPts(rs, a, coast, cache) {
+    if (!cache.has(a)) {
+      const c = rs.arcCells(a); const p = new Array(c.length / 2);
+      for (let i = 0; i < p.length; i++) p[i] = [c[i * 2], c[i * 2 + 1]];
+      cache.set(a, p.length > 2 ? simplify(p, coast ? 0.8 : 0.16) : p);
+    }
+    return cache.get(a);
+  }
+
+  function growCoast(pts, coast, grow) {
+    const n = pts.length; const TAPER = Math.max(2.5, grow * 3); // 国境から、何マスかけて 0 にするか
+    const d = new Float64Array(n).fill(Infinity); let any = false;
+    for (let i = 0; i < n; i++) if (!coast[i]) { d[i] = 0; any = true; }
+    if (any) {
+      const step = (i, j) => { const L = Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]); if (d[i] + L < d[j]) d[j] = d[i] + L; };
+      for (let r = 0; r < 2; r++) { for (let i = 0; i < n; i++) step(i, (i + 1) % n); for (let i = n - 1; i >= 0; i--) step(i, (i - 1 + n) % n); }
+    }
+    const sgn = ringArea(pts) > 0 ? 1 : -1; // 外むきの向き
+    return pts.map((p, i) => {
+      const g = grow * Math.min(1, d[i] / TAPER);
+      if (!(g > 0)) return p;
+      const a = pts[(i - 1 + n) % n]; const b = pts[(i + 1) % n];
+      const dx = b[0] - a[0]; const dy = b[1] - a[1]; const L = Math.hypot(dx, dy);
+      return L ? [p[0] + sgn * dy / L * g, p[1] - sgn * dx / L * g] : p;
+    });
+  }
+  /**
+   * 国の形（色の帯）を、国境の点線とまったく同じ線から作る。同じ国の形どうしで分け合う線は国の中の線なので使わず、
+   * 外にむいた線だけをつないで輪にする。岸の線だけ、少し外へふくらませる（塗りは陸の形で切り抜くので、岸との間にすき間ができないように）。
+   * 返り値：国ごとの [{ pts（マスの座標）, area }]（作れなかった国は null）
+   */
+  function shapesOf(rs, of, n, gw, gh, grow) {
+    const regOf = (i) => of[rs.R[i].s];
+    const thin = new Map(); // 線ごとの、間引いた点（同じ線は1回だけ）
+    const kOf = (x, y) => Math.round(x * 32) + ',' + Math.round(y * 32);
+    const got = Array.from({ length: n }, () => []);
+    rs.R.forEach((r, i) => {
+      const g = regOf(i);
+      if (g < 0) return;
+      // 穴（内側の輪）は、中によその国があるときだけ使う（湖は、国の色をそのまま塗る）
+      if (r.hole && !r.l.some((q) => (rs.uses.get(q < 0 ? ~q : q) || []).some((j) => regOf(j) >= 0 && regOf(j) !== g))) return;
+      r.l.forEach((q) => {
+        const a = q < 0 ? ~q : q; const u = rs.uses.get(a) || [];
+        if (u.length > 1 && u.every((j) => regOf(j) === g)) return; // 同じ国どうしで分け合う、国の中の線
+        got[g].push([a, q < 0, u.length < 2, !!r.hole]);
+      });
+    });
+    return got.map((list) => {
+      if (!list.length) return null;
+      const seg = list.map(([a, back, coast, hole]) => {
+        const q = arcPts(rs, a, coast, thin); const m = q.length; const pts = new Array(m);
+        for (let i = 0; i < m; i++) pts[i] = q[back ? m - 1 - i : i];
+        return { pts, coast, hole, used: false };
+      });
+      const from = new Map();
+      seg.forEach((s, i) => { const k = kOf(s.pts[0][0], s.pts[0][1]); if (!from.has(k)) from.set(k, []); from.get(k).push(i); });
+      const out = [];
+      seg.forEach((s0, i0) => {
+        if (s0.used) return;
+        const pts = []; const coast = []; let i = i0; let shut = false;
+        const head = kOf(s0.pts[0][0], s0.pts[0][1]);
+        for (let guard = 0; i != null && guard < 20000; guard++) {
+          const s = seg[i]; s.used = true;
+          for (let k = 0; k + 1 < s.pts.length; k++) { pts.push(s.pts[k]); coast.push(s.coast); }
+          const e = s.pts[s.pts.length - 1];
+          if (kOf(e[0], e[1]) === head) { shut = true; break; }
+          i = (from.get(kOf(e[0], e[1])) || []).find((j) => !seg[j].used);
+          if (i === undefined) i = null;
+        }
+        if (!shut || pts.length < 3) return;
+        const P = pts; const C = coast;
+        const area = Math.abs(ringArea(P));
+        if (area <= 0.35) return; // 小さすぎるかけらは除く（ふくらませる前の大きさで決める）
+        const ring = clipRing(grow > 0 ? growCoast(P, C, grow) : P, gw, gh, 3);
+        if (ring.length > 2) out.push({ pts: ring, area, hole: !!s0.hole });
+      });
+      // 穴（中によその国がある所）は、いちばん小さい、それを囲む輪の穴にする
+      const whole = out.filter((q) => !q.hole);
+      out.filter((q) => q.hole).forEach((q) => {
+        const o = whole.filter((r) => inPts(q.pts[0][0], q.pts[0][1], r.pts)).sort((a, b) => a.area - b.area)[0];
+        if (o) (o.holes = o.holes || []).push(q.pts);
+      });
+      return whole;
+    });
+  }
   function regionsOf(v, rs, t, opts) {
     const E = NS.MapEngine; const { gw, gh } = v; const N = gw * gh; const w2 = gw * 2; const h2 = gh * 2;
     const of = new Int16Array(D.shapes.length).fill(-1); const regs = []; let jp = -1;
@@ -932,15 +1049,6 @@
     // 名前の置き場所を決めるための表（1マスごと・陸だけ）
     const lab = new Int16Array(N).fill(-1); const size = new Array(regs.length).fill(0);
     for (let k = 0; k < N; k++) if (t.land[k] && rs.ring[k] >= 0) { const g = of[rs.R[rs.ring[k]].s]; lab[k] = g; if (g >= 0) size[g]++; }
-    // 塗る範囲（2倍の細かさ）。岸の外へ少しはみ出させる（塗りは陸の形で切り抜かれるので、岸との間にすきまができない）
-    const L2 = new Int16Array(N * 4); let edge = [];
-    for (let i = 0; i < L2.length; i++) L2[i] = rs.own2[i] < 0 ? -1 : of[rs.own2[i]] < 0 ? -2 : of[rs.own2[i]];
-    for (let i = 0; i < L2.length; i++) if (L2[i] >= 0) { const x = i % w2; if ((x && L2[i - 1] === -1) || (x < w2 - 1 && L2[i + 1] === -1) || (i >= w2 && L2[i - w2] === -1) || (i < L2.length - w2 && L2[i + w2] === -1)) edge.push(i); }
-    for (let pass = 0; pass < 5; pass++) {
-      const next = [];
-      edge.forEach((i) => { const x = i % w2; const put = (j) => { if (L2[j] === -1) { L2[j] = L2[i]; next.push(j); } }; if (x) put(i - 1); if (x < w2 - 1) put(i + 1); if (i >= w2) put(i - w2); if (i < L2.length - w2) put(i + w2); });
-      edge = next;
-    }
     // 境の線：2つの範囲が分けあう線を、組ごとにつなぐ
     const pairs = new Map();
     rs.uses.forEach((l, a) => {
@@ -952,13 +1060,33 @@
       pairs.get(key).push(rs.arcCells(a));
     });
     const color = colorsOf(regs.length, size, Array.from(pairs.keys(), (k) => k.split(',').map(Number)));
-    const box = regs.map(() => [w2, h2, -1, -1]);
-    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const g = L2[y * w2 + x]; if (g < 0) continue; const b = box[g]; if (x < b[0]) b[0] = x; if (x > b[2]) b[2] = x; if (y < b[1]) b[1] = y; if (y > b[3]) b[3] = y; }
-    const areas = []; const px = (q) => r1(q * CELL / 2);
+    // 国の形（色の帯）は、国境の点線とまったく同じ線から作る（帯と点線がずれないように）
+    const shapes = shapesOf(rs, of, regs.length, gw, gh, COAST_GROW);
+    // 線がつながらなかった国だけ、マスの表からたどる（念のための備え）
+    const need = regs.map((g, i) => (size[i] && !(shapes[i] && shapes[i].length) ? i : -1)).filter((i) => i >= 0);
+    if (need.length) {
+      const L2 = new Int16Array(N * 4); let edge = [];
+      for (let i = 0; i < L2.length; i++) L2[i] = rs.own2[i] < 0 ? -1 : of[rs.own2[i]] < 0 ? -2 : of[rs.own2[i]];
+      // 岸の外へ少しはみ出させる（塗りは陸の形で切り抜かれるので、岸との間にすきまができない）
+      for (let i = 0; i < L2.length; i++) if (L2[i] >= 0) { const x = i % w2; if ((x && L2[i - 1] === -1) || (x < w2 - 1 && L2[i + 1] === -1) || (i >= w2 && L2[i - w2] === -1) || (i < L2.length - w2 && L2[i + w2] === -1)) edge.push(i); }
+      for (let pass = 0; pass < 5; pass++) {
+        const next = [];
+        edge.forEach((i) => { const x = i % w2; const put = (j) => { if (L2[j] === -1) { L2[j] = L2[i]; next.push(j); } }; if (x) put(i - 1); if (x < w2 - 1) put(i + 1); if (i >= w2) put(i - w2); if (i < L2.length - w2) put(i + w2); });
+        edge = next;
+      }
+      const box = regs.map(() => [w2, h2, -1, -1]);
+      for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { const g = L2[y * w2 + x]; if (g < 0) continue; const b = box[g]; if (x < b[0]) b[0] = x; if (x > b[2]) b[2] = x; if (y < b[1]) b[1] = y; if (y > b[3]) b[3] = y; }
+      need.forEach((i) => { if (box[i][2] < 0) return; shapes[i] = E.traceRegion(L2, w2, h2, i, 14, 0.8, box[i]).map((q) => ({ pts: q.pts.map(([x, y]) => [x / 2, y / 2]), area: q.area / 4 })); });
+    }
+    const areas = [];
     regs.forEach((g, i) => {
       g.group = E.sid(); g.size = size[i];
-      if (box[i][2] < 0 || !size[i]) return;
-      E.traceRegion(L2, w2, h2, i, 14, 0.8, box[i]).forEach(({ pts, area }) => areas.push({ id: 'ar' + E.sid(), points: pts.map(([x, y]) => [px(x), px(y)]), color: color[i], opacity: 0.36, name: g.name, land: true, group: g.group, gen: 'country', _a: area, _k: 'c' + g.code }));
+      (shapes[i] || []).forEach(({ pts, area, holes }) => {
+        const mu = (q) => q.map(([x, y]) => [r1(x * CELL), r1(y * CELL)]);
+        const a = { id: 'ar' + E.sid(), points: mu(pts), color: color[i], opacity: 0.36, name: g.name, land: true, group: g.group, gen: 'country', _a: area, _k: 'c' + g.code };
+        if (holes && holes.length) a.holes = holes.map(mu);
+        areas.push(a);
+      });
     });
     areas.sort((a, b) => b._a - a._a).forEach((a) => { delete a._a; });
     const borders = [];
