@@ -476,6 +476,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const o = raw && typeof raw === 'object' ? raw : {};
     const str = (v, n) => (typeof v === 'string' ? v.slice(0, n || 200) : '');
     const pick = (v, list, d) => (list.some(([k]) => k === v) ? v : d);
+    const fine = [...new Set((Array.isArray(o.fine) ? o.fine : []).filter((x) => typeof x === 'string' && /^[a-z0-9]{1,12}$/.test(x)))].slice(-200); // 「これでよい」にした知らせの印
     return {
       kind: pick(o.kind, SETTING_KINDS, ''),
       name: str(o.name, 60),
@@ -498,6 +499,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       noEarth: !!o.noEarth,
       note: str(o.note, 4000),
       elements: (Array.isArray(o.elements) ? o.elements : []).filter((x) => x && typeof x === 'object').slice(0, 50).map((x) => ({ name: str(x.name, 40), desc: str(x.desc, 400) })),
+      ...(fine.length ? { fine } : {}),
     };
   }
   /** 本文で調べることがあるか（地球の時間と違う・月や太陽の数が違う・季節がない・地球の地名を出さない） */
@@ -609,18 +611,127 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       }
     });
   }
+  const deg = (t) => `${String(Math.round(t * 10) / 10).replace('-', '−')}℃`;
+  /**
+   * 星そのものの食い違い（海が液体でいられるか・空気が残るか・大きさと重力が合うか）。
+   * A：Planet.air の結果。because(re, k)：舞台のメモなどに、その理由が書いてあるか（k … TOLD の、どの話か）。crowd：人物がいるか（いれば、息のことは人物のほうで言う）
+   */
+  function starIssues(st, A, where, because, LIQ_OK, crowd, out) {
+    const Pl = NS.Planet;
+    const t = st.tempC;
+    const say = (level, message) => out.push({ level, message });
+    // 海
+    if (st.water === 'sea' && st.atmosphere === 'none') say('warning', '大気がない（真空の）星では、液体の水は蒸発するか凍るかして、海のままではいられません');
+    else if (st.water === 'sea' && !because(LIQ_OK, 'sea')) {
+      if (A.boil == null) say('warning', `${where}の気圧（地球の${st.pressure}倍）は低すぎて、液体の水の海は残れません（氷から、じかに水蒸気になります。水が液体でいられるのは、地球の約0.006倍からです）`);
+      else if (t >= Pl.CRITICAL) say('warning', `${where}の平均気温は${deg(t)}です。約374℃より熱いと、気圧がどんなに高くても、液体の水の海は残れません`);
+      else if (t >= A.boil) say('warning', `${where}の平均気温は${deg(t)}ですが、気圧が地球の${st.pressure}倍の星では、水は約${Math.round(A.boil)}℃で沸いてしまいます。液体の水の海があるなら、気圧をもっと高くするか、海の場所だけ涼しいなどの理由が要ります`);
+      else if (t <= -10) say('warning', `${where}の平均気温は${deg(t)}ですが、液体の水の海があります。海の水は約−2℃で凍ります（地球の計算では、星全体の平均が0℃を下回るころから、海のほとんどが凍っていくとされます）。凍らない理由（地熱で温かい・海の場所だけ暖かいなど）を舞台のメモに書いておきましょう`);
+      else if (t < 0) say('info', `${where}の平均気温は${deg(t)}で、海の多くが氷におおわれる寒さです（地球の平均は約15℃）。赤道の近くだけ凍らずに残る、などと決めておけます`);
+    }
+    if (st.water === 'ice' && t > 0 && !because(/魔|呪|溶けな|融けな|とけな|理由/, 'sea')) say('warning', `${where}の水は凍っている設定ですが、平均気温は${deg(t)}です。0℃より暖かい所では氷はとけるので、平均気温を0℃より下にするとそろいます（地球の平均は約15℃）`);
+    if (st.water === 'other') {
+      const q = Pl.liquidAt(st.liquid, t, A.p);
+      if (st.atmosphere === 'none' && !(q && q.calm)) say('warning', `大気がない（真空の）星では、${st.liquid || 'メタン'}のような蒸発しやすい液体は、海のままではいられません（溶岩や溶けた金属のように、蒸発しにくい物なら残れます）`);
+      else if (q && q.state === 'solid' && !because(/熱|火山|魔|理由/, 'sea')) say('info', `${where}の平均気温は${deg(t)}ですが、${q.name}は約${deg(Math.round(q.melt))}より冷たいと固まります。${q.name}の海があるなら、海の下から熱が出ているなどの理由があると、説得力が増します`);
+      else if (q && q.state === 'gas' && !q.calm && !because(/魔|理由/, 'sea')) say('warning', q.boil > q.melt
+        ? `${where}の平均気温は${deg(t)}ですが、この気圧では、${q.name}は約${deg(Math.round(q.boil))}で気体になります。${q.name}の海にするなら、平均気温を${deg(Math.round(q.melt))}〜${deg(Math.round(q.boil))}にするとそろいます`
+        : `${where}の気圧（地球の${st.pressure}倍）は低すぎて、${q.name}は液体の海でいられません`);
+    }
+    // 空気
+    if (st.atmosphere !== 'none' && A.none && !crowd) say('info', `${where}の気圧は地球の${st.pressure}倍しかなく、人の体にとっては、大気がないのとほぼ同じです（火星は約0.006倍）`);
+    if (A.p >= 0.1 && Pl.leaks(st.size, st.gravity, t) && !because(/魔|結界|ドーム|人工|装置|機械|補[うっわ]|空気を(?:作|つく|生み)|作り続け|作られ続け|[わ湧]き出|噴き出|吹き出|吐き出|留め|とどめ|閉じ込め|逃げな|空気が残|理由/)) say('info', `${where}は、大きさと重力から、空気が宇宙へ逃げやすい星です（星を飛び出す速さが秒速 約${Pl.about(Pl.escapeKmS(st.size, st.gravity))}km。地球は約11km、空気のほとんどを失った火星は約5km）。空気が残っている理由があると、説得力が増します`);
+    // 大きさと重力（星が何でできているか）
+    if (st.size !== 1 || st.gravity !== 1) {
+      const q = Pl.gravities(st.size);
+      const g = st.gravity;
+      const both = `大きさ（地球の${st.size}倍）`;
+      const fit = Pl.about(Pl.sizeFor(g));
+      if (g > q.iron * 1.1) { if (!because(/中性子|縮退|人工重力|魔力|魔[法術](?:で|によ|の力|のおかげ)|理由/)) say('warning', `${both}に対して、重力（${g}倍）が強すぎます。鉄だけでできた星でも、この大きさなら重力は約${Pl.about(q.iron)}倍までで、岩や鉄の星ではありえない重さです（地球のような岩の星にするなら、大きさを約${fit}倍にするとそろいます）`); }
+      else if (g > q.heavy) { if (!because(/鉄|金属|重い|人工重力|魔力|魔[法術](?:で|によ|の力|のおかげ)|理由/)) say('info', `${both}と重力（${g}倍）から、${where}は、ほとんど鉄でできた重い星になります（地球のような岩の星にするなら、大きさは約${fit}倍がめやすです）`); }
+      else if (g < q.ice * 0.9) { if (!because(/ガス|雲|浮|空中|空洞|人工重力|魔力|魔[法術](?:で|によ|の力|のおかげ)|理由/)) say('warning', `${both}に対して、重力（${g}倍）が弱すぎます。${5.51 * g / st.size < 1 ? '水より軽い星になり' : '水や氷だけの星よりも軽く'}、地面のない、ガスの星の重さです（地球のような岩の星にするなら、大きさを約${fit}倍にするとそろいます）`); }
+      else if (g < q.rock * 0.9 && !because(/氷|水の星|水が多|ガス|空洞|軽い|人工重力|魔力|魔[法術](?:で|によ|の力|のおかげ)|理由/)) say('info', `${both}の岩の星なら、重力は約${Pl.about(q.rock)}〜${Pl.about(q.earth)}倍になります。重力が${g}倍の${where}は、水や氷がとても多いか、厚いガスをまとった、軽い星です（地球のような岩の星にするなら、大きさは約${fit}倍がめやすです）`);
+    }
+    const least = Pl.shortestDay(st.size, st.gravity);
+    if (st.dayHours < least && !because(/魔|理由/)) say('warning', `一日が${fmtH(st.dayHours)}時間だと、赤道では回る勢いが重力に勝って、地面の物が飛んでいってしまいます（${where}では、約${Pl.about(least)}時間が限りです）`);
+  }
+  /** 舞台の空気を、ひと言で（「酸素は地球の平地の約50%ぶん（標高 約5,500mと同じくらい）・水は約82℃で沸く」） */
+  function airText(raw) {
+    const st = normSetting(raw);
+    const A = NS.Planet.air(st);
+    const water = A.boil == null ? '水は液体でいられない' : `水は約${Math.round(A.boil)}℃で沸く`;
+    if (st.atmosphere === 'none') return '空気がない（真空）。音は伝わらず、火も燃えない・' + water;
+    const ox = A.bad ? (A.bad === 'toxic' ? '体に毒の空気' : '酸素がない（火も燃えない）')
+      : A.none ? '人の体には、空気がないのとほぼ同じ'
+        : st.atmosphere === 'rich' ? '酸素が地球より濃い'
+          : Math.abs(A.eq - 1) < 0.02 ? '酸素は地球の平地と同じ'
+            : A.eq > 1 ? `酸素は地球の平地の約${NS.Planet.about(A.eq)}倍ぶん`
+              : `酸素は地球の平地の約${Math.round(A.eq * 100)}%ぶん（標高 約${A.alt.toLocaleString('ja-JP')}mと同じくらい）`;
+    return [ox, water, A.fire === 'easy' ? '火がつきやすく、燃え広がりやすい' : A.fire === 'hard' ? '酸素の割合が低いので、火は燃えにくい' : ''].filter(Boolean).join('・');
+  }
+  // ───── 「わけ」が書いてあるか（書いてあれば、知らせない）─────
+  // 知らせの文で「こう書けます」と勧めた言葉は、必ずここにも入れる（tests/planet.test.js で確かめている）
+  /** 息をする道具・場所・魔法（だれでも助かるもの） */
+  const BREATH_AID = '真空|宇宙服|防護服|ドーム|呼吸器|呼吸用|マスク|防毒|ガスマスク|酸素ボンベ|ボンベ|結界|加護|魔[力法術]で(?:生き|息|呼吸|守|空気)|魔[力法術]の(?:膜|泡|空気)|空気の(?:膜|泡|玉|層)';
+  /** 息をしなくてよい・慣れている体（その体の人や生き物だけのもの） */
+  const BREATH_BODY = '呼吸しない|呼吸を?必要としない|呼吸が?(?:いら|要ら)ない|息をしない|息を?しなくて|適応|慣れ|体の(?:しくみ|仕組み|つくり)が|を吸(?:って|い|う)|光合成|鉱物の体|結晶の体|機械の体|人工の体|(?:空気|酸素|呼吸)[をがは]?(?:あまり|ほとんど)?(?:必要とし|いら|要ら)な|(?:薄い空気|少ない酸素|毒)(?:の中)?でも|毒(?:に(?:耐|強|慣)|が(?:効|き)か)';
+  const BREATH_OK = new RegExp(`${BREATH_AID}|${BREATH_BODY}`);
+  const BREATH_AID_RE = new RegExp(BREATH_AID);
+  const FLY_OK = /魔力|魔法|浮く|浮か|浮遊|ガス袋|気嚢|反重力|風を操/;
+  const STRONG_OK = /骨が太|骨は太|太い骨|背が低|背は低|がっしり|頑丈|丈夫|重力に|水中|水の中|海で暮ら|魔力|魔法|低い姿勢|慣れ|四つ足|四足|四本足|車輪|車いす|車椅子|強化服|外骨格|人工重力/;
+  const COLD_OK = /寒|氷|雪|冬眠|毛皮|凍|地熱|温泉|暖|温か|あたたか|特別な服/;
+  const HEAT_OK = /暑|熱|冷|涼|日陰|地下|夜/;
+  const LIQ_OK = /地熱|塩分?が濃|塩辛|塩から|温泉|火山|魔力|魔[法術](?:で|によ|の力|のおかげ)|暖か|温か|あたたか|涼し|凍らな|沸[かき]な|理由/;
+  const MIX_OK = /混ざり方|割合|窒素|ヘリウム|慣れ/;
+  // その話をしている文か
+  const AIR = /空気|大気|息|呼吸|酸素|気圧|真空|外に出|外で/;
+  const WEIGHT = /重力|体重|重い|重く|重さ|軽い|軽く|体つき|体の/;
+  const ALL = /空気|大気|息|呼吸|酸素|気圧|真空|重力|重い|重さ|軽い|海|水|湖|氷|凍|沸|気温|暑|寒|熱/;
+  /*
+   * 「舞台のメモ（理由づけ）」は、わけを書くための欄。決まった言葉でなくても、わけと読めれば、書いてあると見る。
+   * [その話をしている文か, 同じ文の中の、わけらしい言葉（〜ので・〜だけ・道具・暮らし方）, それだけで、わけと分かる言葉]
+   */
+  const LINK = 'ので|だから|[いたるう]から[、。]|ため[、にの]|おかげ|せい[でか、]|ように|ぶん[、だ]|だけ|しか(?:な|い)|限られ|でも|ても|平気|平然|大丈夫|問題[なは]|なじ|慣|に強[いく]|耐|適応|進化|守|防|浄|装置|道具|機械|仕掛|薬|首飾|指輪|魔法|魔術|魔力|魔石|精霊|加護|呪|人工|特別|打ち消|弱め|分解|無害|置きか|作[らりるっ]';
+  const TOLD = {
+    air: [/空気|大気|息|呼吸|酸素|気圧|外[にへではを]|毒|瘴気|霧/, new RegExp(`${LINK}|服|面をつけ|面を着け|袋|缶|布|吐き出|[がを]出[るすし]|きれい|満た|まとわ|こして|温室|地下|洞窟|谷|低地|塔|天井|屋根|内側|部屋|基地|風車|持ち歩|背負`), /地下|地の底|土の下|洞窟|トンネル|天井|屋根|(?:丸い|透明な|光の|薄い)?膜|殻の|壁の[内中]|密閉|気密|温室|(?:船|艦|基地|施設|建物|部屋|塔|城)の中|船で暮ら|谷の?底|低地|高い塔|肺[がはをに]|血[がは]濃|機械に?(?:置き|変え|なっ)|機械の(?:体|人)|人形|体を作り[変か]え|空気[のがもは]?濃|酸素[のがもは]?(?:濃|多)|峡谷|低い土地|岩の中|(?:びん|瓶)の中|管を通|頭巾|幽霊|霊体|(?:空気|酸素)の(?:実|びん|瓶|井戸|袋|石|部屋)|何ともな|毒[^。]{0,8}(?:食べる|栄養|遠の|消え|禁じ)/],
+    sea: [/海|波|氷|凍|沸|蒸発/, /ので|だから|[いたるう]から[、。]|ため[、に]|おかげ|せい[でか、]|ように|熱|火山|魔力|魔法|魔術|呪|精霊|加護|装置|機械|人工|塩|しょっぱ|成分|まじ|混[ざじ]|固まらな|凍らな|沸[かき]な|蒸発しな|とけ|溶け|融け|ぬるい|暖|温|あたたか|涼|昼の側|片面|赤道|だけ[^。]{0,8}(?:凍|開|残|液|海|光)|かき[回混]|引力|油|(?:氷|海面|表面)[^。]{0,14}下/, /(?!)/],
+    cold: [/(?!)/, /(?!)/, /火[をのでが]|炎|薪|たきび|焚|毛|脂肪|地の底|土の下|地下|洞窟|火山|赤道|低地|谷|太陽の石|着込|厚着|南[にの]/],
+    heat: [/(?!)/, /(?!)/, /土の下|洞窟|極地|極の|果て|北[のに]|高台|高地|山の上|高い山|谷|風の通|布|日よけ|日傘|うろこ|鱗|焼けな|水辺|オアシス|海辺|(?:朝|夕)[^。]{0,8}(?:働|動|出|歩|起き|だけ)/],
+    weight: [/重力|重さ|体重|体を|体[がは]/, new RegExp(`${LINK}|石[をがで]|軽く|浮`), /床を?は[っい]|這|はって進|橇|そりに|乗り物|装甲|補助具|(?:水|湖|海)の中|泳いで|横にな|寝たまま|筋肉|筋力|背骨|鍛え|(?:骨|体|足|腕|腰|首)[^。]{0,8}(?:太|短|強|頑丈|丈夫|低|二本|四本|六本|金属|鉄)|[四六八]本の?足|平屋|腹ばい|背[がは][^。]{0,14}(?:低|しかな|子ども)|空に浮/],
+  };
+  /** 空気の薄さの「せいで起きること」（空はいつも黒い、など）は、息ができるわけではないので、除いてから読む */
+  const memoOf = (note) => String(note || '').replace(/ため息|息をの[むみん]/g, '').replace(/(?:空気|大気|酸素)[がはも](?:ほとんど|まったく)?(?:な|薄|うす|少な)[いく](?:ので|から|ため)/g, '').split(/[。\n！？!?]/);
+  const toldIn = (memo, k) => memo.some((s) => (TOLD[k][0].test(s) && TOLD[k][1].test(s)) || TOLD[k][2].test(s));
+  /** 知らせの印（「これでよい」にしたものを覚えておく）。名前や人数が変わっても同じ印、数字が変わったら別の印になる */
+  function issueKey(it, words) {
+    let s = it.message; words.forEach((w) => { if (w) s = s.split(w).join('＿'); });
+    s = `${it.entryId || it.mapId || ''}|${s.replace(/（\d+人）|\d+種の生き物/g, '')}`;
+    let a = 0x811c9dc5; let b = 5381;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = (Math.imul(b, 33) + c) >>> 0; }
+    return (a.toString(36) + b.toString(36)).slice(0, 12);
+  }
+
   /*
    * opts（なくてよい）：{ people: true } で人物にかかわるもの（about: 'people'）だけ、
    * { entryId } でその項目にかかわるもの（entryId が同じ）だけを返す。
    * 人物や生物の欄を開くときに、ほかの生き物の体の大きさまで計算しないため。
+   * 「これでよい」にした知らせは返さない。{ all: true } なら、fine: true を付けて返す。
    */
   function settingIssues(project, opts) {
     const out = [];
-    const st = project && project.rules && project.rules.setting;
-    if (!st) return out;
+    const raw = project && project.rules && project.rules.setting;
+    if (!raw) return out;
+    const st = normSetting(raw); // 書きかけの変な値（0より小さい重力など）でも、計算できるように
     opts = opts || {};
-    const want = (list) => (opts.people ? list.filter((it) => it.about === 'people') : opts.entryId ? list.filter((it) => it.entryId === opts.entryId) : list);
     const entries = (project.entries || []);
+    const place = st.name ? `「${st.name}」` : st.kind !== 'space' ? 'この星' : 'この場所';
+    const want = (list) => {
+      const l = opts.people ? list.filter((it) => it.about === 'people') : opts.entryId ? list.filter((it) => it.entryId === opts.entryId) : list;
+      const fine = new Set(st.fine || []);
+      const nameOf = (it) => { const e = it.entryId ? entries.find((x) => x.id === it.entryId) : null; return e && e.name; };
+      l.forEach((it) => { it.key = issueKey(it, [place, nameOf(it)]); if (fine.has(it.key)) it.fine = true; });
+      return opts.all ? l : l.filter((it) => !it.fine);
+    };
     // 出自と舞台（地球が舞台なのに異世界へ転生・転移した、など）は、どの舞台でも確かめる
     const chars = entries.filter((e) => e.type === 'character');
     const onEarth = ['japan', 'japan-past', 'earth'].includes(st.kind);
@@ -634,56 +745,62 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     mapIssues(project, st, out);
     if (!isOtherWorld(st)) return want(out);
     const Cr = NS.Creature;
-    const where = st.name ? `「${st.name}」` : 'この星';
+    const Pl = NS.Planet;
+    const globe = st.kind !== 'space'; // 宇宙船・宇宙基地なら、星としての計算（海・空気が逃げるか・星の重さ）はしない
+    const where = place;
     const reasons = [st.note, project.rules.world].join('\n');
     const has = (text, re) => re.test(String(text || ''));
-    const BREATH_OK = /呼吸しない|呼吸を?必要としない|息をしない|息を?しなくて|真空|宇宙服|防護服|ドーム|呼吸器|マスク|酸素ボンベ|結界|魔力で(?:生き|息|呼吸)|適応|〜?を吸って生き|吸って生きる|光合成|鉱物の体|結晶の体|機械の体/;
-    const FLY_OK = /魔力|魔法|浮く|浮か|浮遊|ガス袋|気嚢|反重力|風を操/;
-    const STRONG_OK = /骨が太|重力に強|重力に耐|水中|海で暮ら|魔力|魔法|低い姿勢/;
-    const COLD_OK = /寒|氷|雪|冬眠|毛皮|凍|耐寒|地熱|温泉/;
-    const LIQ_OK = /地熱|塩分?が濃|温泉|火山|魔力|理由/;
+    // 理由は、「舞台のメモ」と世界観の説明のほか、「世界の設定メモ」（魔法・気候など）に書いてあってもよい。ただし、同じ文の中で、その話をしているとき
+    const notes = Object.values(project.rules.bible || {}).filter((x) => typeof x === 'string').join('\n').split(/[。\n！？!?]/);
+    const memo = memoOf(st.note);
+    const told = (k) => toldIn(memo, k);
+    const why = (re, topic) => has(reasons, re) || notes.some((s) => topic.test(s) && re.test(s));
     const text = (e) => [e.name, ...Object.values(e.fields || {}), e.notes, ...((e.custom || []).map((c) => c.k + ' ' + c.v)), ...((e.gifts || []).map((g) => [g.name, g.effect, g.limit].join(' ')))].join('\n');
     const creatures = entries.filter((e) => e.type === 'creature');
     const atm = st.atmosphere;
+    const A = Pl.air(st);
     // 1. 惑星そのもの
-    if (st.water === 'sea' && st.tempC <= -30 && !has(reasons, LIQ_OK)) out.push({ level: 'warning', message: `${where}の平均気温は${st.tempC}℃ですが、液体の水の海があります。凍らない理由（塩分が濃い・地熱で温かい・海の場所だけ暖かいなど）を設定メモに書いておきましょう` });
-    if (st.water === 'sea' && st.tempC >= 100 && st.pressure <= 1.5 && !has(reasons, LIQ_OK)) out.push({ level: 'warning', message: `${where}の平均気温は${st.tempC}℃で、水は沸騰してしまいます。液体の水の海があるなら、気圧が高い・海の場所だけ涼しいなどの理由が要ります` });
-    if (atm === 'none' && ['sea', 'other'].includes(st.water)) out.push({ level: 'warning', message: `大気がない（真空の）星では、液体の海はすぐに蒸発するか凍ってしまいます` });
-    if (atm !== 'none' && st.pressure <= 0.01) out.push({ level: 'info', message: `気圧がほとんどゼロなので、「大気がない」とほぼ同じです` });
-    if (st.gravity < 0.3 && (atm === 'rich' || st.pressure > 1) ) out.push({ level: 'info', message: `重力が弱い星（地球の${st.gravity}倍）は、厚い大気を宇宙へ逃がしやすいです。大気が濃い理由があると説得力が増します` });
-    // 1b. 大きさと重力（星の密度）
-    const pf = planetFacts(st);
-    if (st.size !== 1 || st.gravity !== 1) {
-      if (pf.density > 20 && !has(reasons, /中性子|縮退|魔力|理由/)) out.push({ level: 'warning', message: `大きさ（地球の${st.size}倍）と重力（${st.gravity}倍）から、${where}の密度は約${pf.density}g/cm³です。鉄（7.9）や鉛（11.3）よりずっと重く、岩の星ではありえない重さです（大きさを大きくするか、重力を弱くするとそろいます）` });
-      else if (pf.density > 11) out.push({ level: 'info', message: `${where}の密度は約${pf.density}g/cm³で、鉛（11.3）なみに重い星です。重い金属でできた星、などの理由があると説得力が増します` });
-      else if (pf.density < 1 && !has(reasons, /ガス|雲|浮|空中|魔力|理由/)) out.push({ level: 'warning', message: `大きさ（地球の${st.size}倍）に比べて重力（${st.gravity}倍）が弱く、${where}は密度が約${pf.density}g/cm³の、水より軽い星になります。地面のない、ガスの星の重さです（重力を強くするか、大きさを小さくするとそろいます）` });
-      else if (pf.density < 2.2) out.push({ level: 'info', message: `${where}の密度は約${pf.density}g/cm³で、岩より軽い（氷や水が多い）星です` });
-    }
+    if (globe) starIssues(st, A, where, (re, k) => why(re, ALL) || !!k && told(k), LIQ_OK, chars.length > 0, out);
     // 2. 人物
     const people = chars;
-    // 地球から体ごと来た人物（転移・時間移動）は、地球の体のまま
+    // 地球から体ごと来た人物（転移・時間移動）は、地球の体のまま（その星の人の体のことは、わけにならない）
+    const others = memo.filter((s) => !/肺|血|体|慣|適応|進化|生まれ|育つ|住民|種族|人形|平気|耐/.test(s));
     chars.filter((e) => EARTH_BODY.includes((e.fields || {}).origin)).forEach((e) => {
       const t = text(e);
       const nm = e.name || '（名前のない人物）';
-      const ok = has(t + '\n' + reasons, BREATH_OK);
-      if ((atm === 'none' || atm === 'no-oxygen' || atm === 'toxic') && !ok) out.push({ about: 'people', entryId: e.id, level: 'error', message: `地球から体ごと来た${nm}は、${where}の大気（${atm === 'none' ? '真空' : atm === 'toxic' ? '有毒' : '酸素がない'}）では息ができません（召喚の魔法で守られている、などの理由を書いておきましょう）` });
-      else if (atm === 'thin' && !ok) out.push({ about: 'people', entryId: e.id, level: 'info', message: `${where}は酸素が薄く、地球から来た${nm}ははじめ息苦しく感じるはずです` });
+      const ok = has(t, BREATH_OK) || why(BREATH_AID_RE, AIR) || toldIn(others, 'air');
+      if ((A.none || A.bad) && !ok) out.push({ about: 'people', entryId: e.id, level: 'error', message: `地球から体ごと来た${nm}は、${where}の大気（${atm === 'none' ? '真空' : A.none ? '気圧がほとんどない' : atm === 'toxic' ? '有毒' : '酸素がない'}）では息ができません（召喚の魔法で守られている、などの理由を書いておきましょう）` });
+      else if ((A.lack === 'deadly' || A.lack === 'hard') && !ok) out.push({ about: 'people', entryId: e.id, level: 'warning', message: `${where}の酸素は、地球の平地の約${Math.round(A.eq * 100)}%ぶんしかなく、地球から体ごと来た${nm}は、${A.lack === 'deadly' ? '助けがなければ、長くは生きられません' : '慣れても、長くは暮らせません'}（召喚の魔法で守られている、などの理由を書いておきましょう）` });
+      else if (A.lack === 'thin' && !ok) out.push({ about: 'people', entryId: e.id, level: 'info', message: `${where}は酸素が薄く、地球から来た${nm}ははじめ息苦しく感じるはずです` });
       if (st.gravity >= 1.4) out.push({ about: 'people', entryId: e.id, level: 'info', message: `地球の重力に慣れた${nm}には、${where}（重力${st.gravity}倍）では体が重く感じられます（体重60kgなら${Math.round(60 * st.gravity)}kgぶん）` });
       else if (st.gravity <= 0.6) out.push({ about: 'people', entryId: e.id, level: 'info', message: `地球の重力に慣れた${nm}は、${where}（重力${st.gravity}倍）では軽く高く跳べるはずです` });
-      if (Math.abs(st.dayHours - 24) >= 3) out.push({ about: 'people', entryId: e.id, level: 'info', message: `一日が${fmtH(st.dayHours)}時間の${where}で、地球から来た${nm}ははじめ眠る時間がずれるはずです（時差ぼけのような描写のきっかけに）` });
+      if (Math.abs(st.dayHours - 24) >= 2) out.push({ about: 'people', entryId: e.id, level: 'info', message: `一日が${fmtH(st.dayHours)}時間の${where}では、地球から来た${nm}の体の時計（約24時間）が合わず、眠くなる時間が毎日ずれていくはずです（時差ぼけのような描写のきっかけに）` });
     });
     // 地球の記憶がある人物と「地球の地名が出てこない世界」
     const earthlings = chars.filter((e) => FROM_EARTH.includes((e.fields || {}).origin));
     if (st.noEarth && earthlings.length) out.push({ about: 'people', level: 'info', message: `「地球・日本の地名が出てこない世界」にしていますが、${earthlings.map((e) => e.name).join('、')}は地球の記憶がある人物です。回想や台詞では地球・日本が出てきても自然なので、本文の知らせは「参考」として出します` });
     if (people.length) {
-      const peopleOk = has(reasons, BREATH_OK) || people.some((e) => has(text(e), BREATH_OK));
-      if (atm === 'none' && !peopleOk) out.push({ about: 'people', level: 'error', message: `${where}には大気がなく、人は外で息ができません。人物（${people.length}人）が外でどう過ごすか（宇宙服・ドームの街・魔法など）を設定メモに書いておきましょう` });
-      else if ((atm === 'no-oxygen' || atm === 'toxic') && !peopleOk) out.push({ about: 'people', level: 'warning', message: `${where}の大気は${atm === 'toxic' ? '有毒' : '酸素がなく'}、地球の人は息ができません。人物が何を吸って生きるか（その星の人の体のしくみ・呼吸器など）を書いておきましょう` });
-      else if (atm === 'thin' && !peopleOk) out.push({ about: 'people', level: 'info', message: `${where}は酸素が薄く、地球の人なら高い山の上のように息苦しくなります（その星で生まれた人なら、体が慣れている、と書いておけます）` });
-      if (st.gravity >= 2 && !has(reasons, STRONG_OK)) out.push({ about: 'people', level: 'warning', message: `重力が地球の${st.gravity}倍あり、地球の人は立っているのもつらい重さです。その星の人の体のつくり（背が低い・骨が太いなど）を決めておきましょう` });
+      // 「呼吸に使う気体」に酸素ではないものが書いてあれば、何を吸って生きるかは、もう決めてある（空気がない星は別）
+      const other = !!st.breath && !/^(?:酸素|空気|普通の空気|ふつうの空気|O2|O₂)$/i.test(st.breath.trim());
+      const peopleOk = why(BREATH_OK, AIR) || told('air') || people.some((e) => has(text(e), BREATH_OK)) || other && !A.none;
+      if (atm === 'none' && !peopleOk) out.push({ about: 'people', level: 'error', message: `${where}には大気がなく、人は外で息ができません。人物（${people.length}人）が外でどう過ごすか（宇宙服・ドームの街・魔法など）を舞台のメモに書いておきましょう` });
+      else if (A.none && !peopleOk) out.push({ about: 'people', level: 'error', message: `${where}の気圧は地球の${st.pressure}倍しかなく、体温で体の水分が沸いてしまう低さなので、人は宇宙服なしでは外に出られません。人物（${people.length}人）が外でどう過ごすか（宇宙服・ドームの街・魔法など）を舞台のメモに書いておきましょう` });
+      else if (A.bad && !peopleOk) out.push({ about: 'people', level: 'warning', message: `${where}の大気は${atm === 'toxic' ? '有毒で' : '酸素がなく'}、地球の人は息ができません。人物が何を吸って生きるか（その星の人の体のしくみ・呼吸器など）を書いておきましょう` });
+      else if (A.lack && !peopleOk) {
+        const how = `${where}の酸素は、地球の平地の約${Math.round(A.eq * 100)}%ぶん`;
+        if (A.lack === 'deadly') out.push({ about: 'people', level: 'warning', message: `${how}です。エベレストの頂上（約33%ぶん）より少なく、地球の人は長くは生きられません。人物がどうやって補うか（その星の人の体のしくみ・呼吸器など）を書いておきましょう` });
+        else if (A.lack === 'hard') out.push({ about: 'people', level: 'warning', message: `${how}（標高 約${A.alt.toLocaleString('ja-JP')}mと同じくらい）です。地球で人が一年中暮らす町は標高 約5,100mまでで、それより薄い所では、慣れても長くは暮らせないとされます（その星で生まれた人なら、体のしくみがちがう、と書いておけます）` });
+        else out.push({ about: 'people', level: 'info', message: `${how}（標高 約${A.alt.toLocaleString('ja-JP')}mの山の上くらい）で、地球の人なら息苦しくなります（その星で生まれた人なら、体が慣れている、と書いておけます）` });
+      } else if (A.much && !peopleOk && !why(MIX_OK, AIR)) {
+        if (A.much === 'narcosis') out.push({ about: 'people', level: 'warning', message: `気圧が地球の${st.pressure}倍の${where}は、深さ約${Pl.about((st.pressure - 1) * 10).toLocaleString('ja-JP')}mの海の中と同じです。地球の空気と同じ混ざり方なら、窒素で酔ったように頭が働かなくなり、酸素も多すぎて体に毒です（空気の混ざり方がちがう、などと舞台のメモに書いておきましょう）` });
+        else out.push({ about: 'people', level: 'info', message: `${where}の空気は、${atm === 'rich' ? '酸素が濃いうえに気圧も高く' : `酸素が地球の平地の約${Pl.about(A.eq)}倍ぶんあり`}、地球の人がずっと吸い続けると肺を痛めるとされる多さです（その星で生まれた人なら、体が慣れている、と書いておけます）` });
+      }
+      const strong = why(STRONG_OK, WEIGHT) || told('weight');
+      if (st.gravity >= 4 && !strong) out.push({ about: 'people', level: 'warning', message: `重力が地球の${st.gravity}倍あります。よく鍛えた人でも、歩けるのは約4倍までと見積もられていて、地球の人は立って暮らせません。その星の人の体のつくり（背が低い・骨が太いなど）を決めておきましょう` });
+      else if (st.gravity >= 2 && !strong) out.push({ about: 'people', level: 'info', message: `重力が地球の${st.gravity}倍あり、体重60kgの人なら、いつも約${Math.round(60 * (st.gravity - 1))}kgの荷物を背負っているようなものです。その星の人の体のつくり（背が低い・骨が太いなど）を決めておきましょう` });
       else if (st.gravity <= 0.3) out.push({ about: 'people', level: 'info', message: `重力が地球の${st.gravity}倍しかなく、人は軽く跳ねるように歩きます。物を投げる・落とす場面の描き方に気をつけましょう` });
-      if (st.tempC <= -40 && !has(reasons, COLD_OK)) out.push({ about: 'people', level: 'info', message: `${where}の平均気温は${st.tempC}℃です。人が寒さをしのぐ方法（暖かい街・特別な服など）を決めておきましょう` });
-      if (st.tempC >= 60 && !has(reasons, /暑|熱|冷|日陰|地下|夜/)) out.push({ about: 'people', level: 'info', message: `${where}の平均気温は${st.tempC}℃です。人が暑さをしのぐ方法（地下の街・夜に動くなど）を決めておきましょう` });
+      if (st.tempC <= -20 && !why(COLD_OK, ALL) && !told('cold')) out.push({ about: 'people', level: 'info', message: `${where}の平均気温は${deg(st.tempC)}です。とても寒い町として知られるシベリアのベルホヤンスクでも、一年の平均は約−14℃です。人が寒さをしのぐ方法（暖かい街・特別な服など）を決めておきましょう` });
+      if (st.tempC >= 35 && !why(HEAT_OK, ALL) && !told('heat')) out.push({ about: 'people', level: 'info', message: `${where}の平均気温は${deg(st.tempC)}です。地球で人が暮らした、いちばん暑い土地でも、一年の平均は約34℃です。人が暑さをしのぐ方法（涼しい土地だけに住む・地下の街・夜に動くなど）を決めておきましょう` });
     }
     // 3. 生き物
     let coldN = 0;
@@ -695,26 +812,28 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const plan = Cr && Cr.PRESETS[fig.preset] ? Cr.PRESETS[fig.preset].plan : '';
       const aquatic = plan === 'fish' || /^(whale|fish)$/.test(fig.preset || '') || /海|湖|川|水中|沼|深海|水辺|泳/.test((e.fields || {}).habitat || '');
       const breathOk = has(t, BREATH_OK) || aquatic && atm !== 'none' && st.water !== 'none';
-      if (atm === 'none' && !breathOk) out.push({ level: 'error', entryId: e.id, message: `大気のない${where}で、${nm}は息ができません（体のしくみの欄に「呼吸しない」などのしくみを書くと消えます）` });
+      if ((atm === 'none' || A.none && !A.bad) && !breathOk) out.push({ level: 'error', entryId: e.id, message: `${atm === 'none' ? '大気の' : '気圧がほとんど'}ない${where}で、${nm}は息ができません（体のしくみの欄に「呼吸しない」などのしくみを書くと消えます）` });
       else if ((atm === 'no-oxygen' || atm === 'toxic') && !breathOk && !st.breath) out.push({ level: 'warning', entryId: e.id, message: `${where}の大気は${atm === 'toxic' ? '有毒' : '酸素がない'}設定です。${nm}が何を吸って生きるかを、体のしくみの欄か「呼吸に使う気体」に書いておきましょう` });
       if (aquatic && st.water === 'none') out.push({ level: 'error', entryId: e.id, message: `水のない${where}に、水の中・水辺で暮らす${nm}がいます` });
       else if (aquatic && st.water === 'ice' && !has(t, /氷の下|氷の中|地底湖|温泉|地熱/)) out.push({ level: 'warning', entryId: e.id, message: `${where}の水は凍っている設定ですが、${nm}は水の中で暮らします（氷の下の海・地底湖など、暮らせる場所を書いておきましょう）` });
-      else if (aquatic && st.water === 'other' && !has(t, new RegExp(st.liquid ? st.liquid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : 'メタン'))) out.push({ level: 'info', entryId: e.id, message: `${where}の海は${st.liquid || '水ではない液体'}です。${nm}がその中で暮らせるしくみを書いておくと説得力が増します` });
+      else if (aquatic && st.water === 'other' && !has(t, /しくみ|仕組み|耐え|平気|暮らせる/) && !(st.liquid ? t.includes(st.liquid) : /メタン/.test(t))) out.push({ level: 'info', entryId: e.id, message: `${where}の海は${st.liquid || '水ではない液体'}です。${nm}がその中で暮らせるしくみを書いておくと説得力が増します` });
       // 体の重さと翼（重力が強い・空気が薄いと飛びにくい）。どちらでもない星なら、下の2つの知らせは出ないので、体の大きさの計算もしない
-      if (Cr && (st.gravity > 1.05 || st.pressure < 0.95)) {
+      const dense = Math.max(0.05, Pl.airDensity(A.p, st.tempC));
+      if (Cr && (st.gravity / dense > 1.1 || st.gravity >= 1.2)) {
         let ms = null;
         try { ms = Cr.artOf && Cr.artOf(e, fig) ? null : Cr.measure(fig, e.fields || {}); } catch (err) { ms = null; }
         const weight = ms ? (ms.weightSet || ms.weight) : (Cr.parseWeight ? Cr.parseWeight((e.fields || {}).weight) : 0);
-        if (ms && ms.wingArea && (st.gravity > 1.05 || st.pressure < 0.95) && !has(t, FLY_OK)) {
-          const load = weight * st.gravity / (ms.wingArea * Math.max(0.05, st.pressure));
+        if (ms && ms.wingArea && A.none && !has(t, FLY_OK)) out.push({ level: 'warning', entryId: e.id, message: `${atm === 'none' ? '空気の' : '空気がほとんど'}ない${where}では、${nm}は翼で飛べません（翼は空気を押して飛ぶものなので、空気がないと役に立ちません。魔力で浮くなどの理由を、能力か体のしくみの欄に書くと消えます）` });
+        else if (ms && ms.wingArea && st.gravity / dense > 1.1 && !has(t, FLY_OK)) {
+          const load = weight * st.gravity / (ms.wingArea * dense);
           const loadEarth = weight / ms.wingArea;
-          if (load > 25 && loadEarth <= 25 * 1.6) out.push({ level: 'warning', entryId: e.id, message: `重力（地球の${st.gravity}倍）と気圧（${st.pressure}倍）の${where}では、この翼の大きさで${nm}が飛ぶのは難しそうです（魔力で浮くなどの理由を、能力か体のしくみの欄に書くと消えます）` });
+          if (load > 25 && loadEarth <= 25 * 1.6) out.push({ level: 'warning', entryId: e.id, message: `重力（地球の${st.gravity}倍）と空気の濃さ（地球の約${Pl.about(dense)}倍）の${where}では、この翼の大きさで${nm}が飛ぶのは難しそうです（魔力で浮くなどの理由を、能力か体のしくみの欄に書くと消えます）` });
         }
-        if (weight > 50000 && st.gravity >= 1.5 && !aquatic && !has(t, STRONG_OK)) out.push({ level: 'warning', entryId: e.id, message: `重力が地球の${st.gravity}倍の${where}で、${nm}（約${Math.round(weight / 1000)}t）が体を支えるのは難しそうです（骨が太い・水の中で暮らすなどの理由があれば書いておきましょう）` });
+        if (weight > Pl.heaviest(st.gravity) && st.gravity >= 1.2 && !aquatic && !has(t, STRONG_OK)) out.push({ level: 'warning', entryId: e.id, message: `重力が地球の${st.gravity}倍の${where}で、${nm}（約${Math.round(weight / 1000)}t）が体を支えるのは難しそうです（骨が太い・水の中で暮らすなどの理由があれば書いておきましょう）` });
       }
-      if (st.tempC <= -40 && !has(t, COLD_OK)) coldN++;
+      if (st.tempC <= -20 && !has(t, COLD_OK)) coldN++;
     });
-    if (coldN) out.push({ level: 'info', message: `平均${st.tempC}℃の${where}で、${coldN}種の生き物の寒さへの備え（毛皮・冬眠・地熱の近くに住むなど）がまだ書かれていません` });
+    if (coldN) out.push({ level: 'info', message: `平均${deg(st.tempC)}の${where}で、${coldN}種の生き物の寒さへの備え（毛皮・冬眠・地熱の近くに住むなど）がまだ書かれていません` });
     const order = { error: 0, warning: 1, info: 2 };
     return want(out).sort((a, b) => order[a.level] - order[b.level]);
   }
@@ -733,12 +852,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (!lines.length) return [];
     if (isOtherWorld(st)) {
       const pf = planetFacts(st);
-      lines.push(`- 大きさ：直径が地球の${st.size}倍（約${pf.diameter}km・一周約${pf.circumference}km）`);
+      if (st.kind !== 'space') lines.push(`- 大きさ：直径が地球の${st.size}倍（約${pf.diameter}km・一周約${pf.circumference}km）`);
       const atm = (ATMOS.find(([k]) => k === st.atmosphere) || [])[1];
       const wat = (WATERS.find(([k]) => k === st.water) || [])[1];
       lines.push(`- 重力：地球の${st.gravity}倍／一日：${fmtH(st.dayHours)}時間／一年：${fmtH(st.yearDays)}日（地球の約${fmtH(st.yearDays * st.dayHours / (365.25 * 24))}年）`);
       lines.push(`- 月（衛星）：${st.moons}つ${st.moonNames ? `（${st.moonNames}）` : ''}／太陽：${st.suns}つ${st.sunColor ? `（${st.sunColor}い光）`.replace('黄い', '黄色い').replace('オレンジい', 'オレンジ色の') : ''}／季節：${st.seasons === 'yes' ? 'ある' : st.seasons === 'no' ? 'ない' : '決めていない'}／平均気温：${st.tempC}℃`);
-      lines.push(`- 大気：${atm}（気圧：地球の${st.pressure}倍）${st.breath ? `／呼吸に使う気体：${st.breath}` : ''}／水：${wat}${st.water === 'other' && st.liquid ? `（${st.liquid}）` : ''}`);
+      lines.push(`- 大気：${atm}${st.atmosphere === 'none' ? '' : `（気圧：地球の${st.pressure}倍。${airText(st)}）`}${st.breath ? `／呼吸に使う気体：${st.breath}` : ''}／水：${wat}${st.water === 'other' && st.liquid ? `（${st.liquid}）` : ''}`);
       st.elements.filter((x) => x.name).forEach((x) => lines.push(`- 地球にない元素・物質「${x.name}」${x.desc ? '：' + x.desc.replace(/\n/g, ' ') : ''}`));
       if (st.noEarth) lines.push('- 地球・日本の地名は出てこない世界');
     }
@@ -845,7 +964,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function whenRank(w) { return w.y * 1e6 + (w.m || 0) * 1e3 + (w.d || 0); }
 
   NS.WorldRules = {
-    parseNum, parseWhen, whenGap, whenRank, ageAt, SETTING_KINDS, ATMOS, WATERS, SUN_COLORS, normSetting, settingIssues, settingLines, isOtherWorld, planetFacts, heroOf, kanji, roundNice, convertUnit, convertYen, describeAmount, unitTable, scan, active, coinSets,
+    parseNum, parseWhen, whenGap, whenRank, ageAt, SETTING_KINDS, ATMOS, WATERS, SUN_COLORS, normSetting, settingIssues, settingLines, airText, isOtherWorld, planetFacts, heroOf, kanji, roundNice, convertUnit, convertYen, describeAmount, unitTable, scan, active, coinSets,
     REAL_UNITS, TECH, TECH_PRESETS, LOANWORDS, KIND_LABEL, BASE_LABEL, REAL_ERAS,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

@@ -198,7 +198,7 @@
   // ───── 例の入った練習帳（ふだんの練習帳には、手を付けない）─────
   /** 長い文字の並び（地図の高さ）を、短い印にする（同じ中身なら同じ印。そのまま覚えると、保存の場所を使いすぎる） */
   const mark = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return s.length + ':' + (h >>> 0).toString(36); };
-  /** 例の中身（書き直したかどうかを見分ける）。v … 覚え方の版（1 … 種類を見ていなかったころ・2 … 人物と地図を見ていなかったころ・3 … 本文と、地図の形を見ていなかったころ・4 … アイデアのメモを見ていなかったころ・5 … 創作ノートを見ていなかったころ・6 … 地図の名前・町の名前・国の範囲を見ていなかったころ・8 … 食い違いの「確かめた」と「無視」を見ていなかったころ） */
+  /** 例の中身（書き直したかどうかを見分ける）。v … 覚え方の版（1 … 種類を見ていなかったころ・2 … 人物と地図を見ていなかったころ・3 … 本文と、地図の形を見ていなかったころ・4 … アイデアのメモを見ていなかったころ・5 … 創作ノートを見ていなかったころ・6 … 地図の名前・町の名前・国の範囲を見ていなかったころ・8 … 食い違いの「確かめた」と「無視」を見ていなかったころ・9 … 世界観ルールを見ていなかったころ） */
   const contents = (p, v) => JSON.stringify([p.timelineRows || [], p.timeline || [], p.glyphs || []]
     .concat(v >= 2 ? [p.timelineKinds || []] : [])
     .concat(v >= 3 ? [p.entries || [], (p.maps || []).map((m) => [(m.areas || []).map((a) => a.name), (m.labels || []).map((l) => l.text)])] : [])
@@ -207,7 +207,8 @@
     .concat(v >= 6 ? [p.free ? [!!p.free.on, (p.free.cards || []).map((c) => [c.group, c.title, c.reading || '', c.rows, c.body]), p.free.ignore || [], p.free.kinds || {}, p.free.same || {}, p.free.hide || []] : []] : [])
     .concat(v >= 7 ? [(p.maps || []).map((m) => [m.name || '', mark((m.stamps || []).map((s) => (s.name ? s.name + Math.round(s.x) + ',' + Math.round(s.y) : '')).join('/')), mark(JSON.stringify((m.areas || []).map((a) => [a.color, a.points.length, a.points[0]])))])] : [])
     .concat(v >= 8 ? [(p.maps || []).map((m) => (m.real ? mark(JSON.stringify([m.real.edit || {}, m.real.deep || {}, m.real.bare || []])) : ''))] : [])
-    .concat(v >= 9 ? [p.crossOk || [], (p.chapters || []).map((c) => c.ignored || [])] : []));
+    .concat(v >= 9 ? [p.crossOk || [], (p.chapters || []).map((c) => c.ignored || [])] : [])
+    .concat(v >= 10 ? [p.rules || {}] : []));
   /**
    * 例を開く。例は、いつも「はじめの形」で出す。前に開いたときに書き直していたら、それは残したまま、新しい例をもう1冊作る
    * （前に変えたものが最初に出て、直っていないように見えることがないように）。
@@ -230,7 +231,7 @@
       await fill(p); await Store.saveProject(p); made = true;
     }
     await App.openProject(p.id, 'lore');
-    UI.lsSet(KEY, { id: p.id, sign, v: 9, body: contents(await Store.loadProject(p.id), 9) });
+    UI.lsSet(KEY, { id: p.id, sign, v: 10, body: contents(await Store.loadProject(p.id), 10) });
     await go();
     if (NS.Tips) NS.Tips.hide();
     if (!say) return;
@@ -242,7 +243,7 @@
     const KEY = 'tsuzuri.otameshiExample.' + key; const rec = UI.lsGet(KEY, null);
     if (!rec || !App.project || App.project.id !== rec.id) return;
     if (App.saveState !== 'saved') await App.saveNow();
-    UI.lsSet(KEY, Object.assign(rec, { shown: true, v: 9, body: contents(await Store.loadProject(rec.id), 9) }));
+    UI.lsSet(KEY, Object.assign(rec, { shown: true, v: 10, body: contents(await Store.loadProject(rec.id), 10) }));
   }
   const toTimeline = () => App.navigate('lore', { tab: 'timeline' });
   /** f() が何かを返すまで、描き直しのたびに待つ（1.5秒くらいまで） */
@@ -352,6 +353,12 @@
     if (dry) { p.maps = ['世界']; return; }
     await NS.MapReal.load(); const r = await NS.RealMap.makeSoftly('world', { seed: 5 }, { wait: () => new Promise((k) => setTimeout(k, 0)), say() {}, stop: () => false }); p.maps = [r.map || r];
   }];
+  /** 別の惑星が舞台の、例の設定（星の数字を変えて、下の計算と知らせを見る） */
+  const PLANET = ['planet', '練習帳：別の惑星が舞台の話', (p) => {
+    p.rules = { setting: NS.WorldRules.normSetting({ kind: 'planet', name: 'シルヴァ', dayHours: 26, yearDays: 400, moons: 2 }) };
+    p.entries = [{ id: 'ex-lio', type: 'character', name: 'リオ', reading: 'りお', aliases: [], color: '#4a6fa5', fields: { role: '主人公', age: '16' }, custom: [], relations: [], appear: {}, notes: '', gifts: [] }];
+  }];
+  const toStage = () => { App.navigate('lore', { tab: 'rules' }); return until(() => document.querySelector('.stage-body .stage-summary')); };
   /** 国が8つある、例の地図（国の範囲を見る・直す）。新しく作る地図と同じように、はじめから中まで塗る */
   function exampleNations(p, dry) {
     if (dry) { p.maps = ['エルデの大陸']; return; }
@@ -449,6 +456,7 @@
     rights: ['権利と、使うときの決まりを読む', 'book', () => NS.Rights.open()],
     real: ['現実の世界から地図を作ってみる', 'globe', () => openExample(...REAL, toEmptyMap, '地図がまだない練習帳です。「現実の世界から作る」を押して、好きな国や島を選んでみてください')],
     zoom: ['日本の地図を、拡大してみる', 'search', slowly(() => openExample(...ZOOM, toLook, '日本の地図を、別の練習帳に作りました。2本の指で広げると（パソコンではホイール）、くわしい地図に替わります'))],
+    planet: ['舞台の星の数字を変えてみる', 'globe', () => openExample(...PLANET, toStage, '別の惑星が舞台の練習帳です。大気・気圧・大きさ・重力・平均気温を変えると、すぐ下の計算と知らせが変わります')],
     lines: ['世界の地図に、線を出してみる', 'globe', slowly(() => openExample(...WORLD, toLook, '世界の地図を、別の練習帳に作りました。上の「地図の設定」を押して、「地図に重ねる線」で、線を出したり消したりできます'))],
     move: ['世界の地図を、広げて動かしてみる', 'hand', slowly(() => openExample(...WORLD, toLook, '世界の地図を、別の練習帳に作りました。2本の指で広げて（パソコンではホイール）、横へ動かしてみてください'))],
     nations: ['国の範囲を見て、直してみる', 'polygon', slowly(() => openExample(...NATIONS, toLook, '国が8つある地図を、別の練習帳に作りました。国の中を押すと、範囲が光ります。「広げる」「分ける」も試せます'))],
@@ -482,6 +490,7 @@
     nations: () => openExample(...NATIONS, toLook),
     zoom: () => openExample(...ZOOM, toLook),
     world: () => openExample(...WORLD, toLook),
+    planet: () => openExample(...PLANET, toStage),
     ask: () => openExample(...ROWS, () => { App.navigate('home'); return until(() => document.querySelector('.home-ask')); }), // 作品を開いておくと、答えの下に「〇〇を開く」が出る
     ai: () => { App.navigate('home'); App.openSettings('ai'); return until(() => document.querySelector('.modal .ai-bill')); },
   }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key) || INFO.shows.indexOf(a.key) - INFO.shows.indexOf(b.key)); // 今回の新しいものを先に。あとは --show に書いた順

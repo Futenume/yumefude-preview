@@ -183,6 +183,13 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const nationTab = () => seen(q('.map-inspector .insp-tabs .tab[data-tab="nation"]'));
   let wideWas = 0; // 広げる前の広さ
 
+  // ───── 舞台の星の計算 ─────
+  /** 「舞台」の欄（気圧・舞台のメモなど） */
+  const stage = (word) => { const f = [...document.querySelectorAll('.stage-body .field')].find((e) => { const l = e.querySelector('.field-label'); return l && l.textContent.trim().startsWith(word); }); return f && seen(f.querySelector('input, textarea')); };
+  const airLine = () => seen([...document.querySelectorAll('.stage-summary > div')].find((e) => /酸素は|空気がない/.test(e.textContent)));
+  const thin = () => seen([...document.querySelectorAll('.stage-issue')].find((e) => /の酸素は、地球の平地の約/.test(e.textContent)));
+  const guideBtn = () => seen([...document.querySelectorAll('.stage-help .btn')].find((e) => e.textContent.includes('数字のめやす')));
+
   /** 質問を打って、「調べる」を押す */
   const wonder = async (el, a, text) => (await a.type(el, text)) && a.press(q('.modal .ask-submit'));
 
@@ -382,6 +389,19 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: `拡大したまま、名前も直せます。「${WARD}」を、物語の町の名前にしてみます。`, at: () => (nearAt(WARD) ? spot(() => nearAt(WARD) || nearAt(WARD2)) : null), act: async (s, a) => { const r = nearAt(WARD); if (!(await a.trace(q('.map-canvas'), [[r.cx, r.cy], [r.cx, r.cy]]))) return false; a.clear(); const box = await a.find(nameBox, 4000); return !!box && a.type(box, WARD2); }, more: 2400, then: nameBox, wait: 2200, ok: () => !!near(WARD2) && !near(WARD) },
         { say: '「全体」を押すと、もとの地図に戻ります。直したことは、残っています。', at: () => q('.map-topbar button', '全体'), act: 'tap', then: () => (sheet() ? null : drawn()), wait: 2400, ok: () => !sheet() && !!drawn() },
         { say: '道路や建物は、もとのデータに無いので出ません。空想の地図は、今までどおりです。', at: () => ground(CITY, 60), wait: 1800, ok: () => !!drawn() },
+      ],
+    },
+    {
+      key: 'planet', name: '舞台の星の計算', title: '舞台：星の数字を計算し直した', icon: 'globe', own: 'planet',
+      what: '世界観ルールの「舞台」で、酸素や気圧などを決めたときに出る計算を、全部やり直して、まちがいを直しました。',
+      open: () => ex.planet(), close: () => ex.seal('planet'),
+      steps: [
+        { say: '別の惑星が舞台の話です。数字を決めると、空気や重さのことを計算して、下に出します。', at: airLine, wait: 1600, ok: () => /地球の平地と同じ/.test(airLine().textContent) && !thin() },
+        { say: '気圧を、地球の半分にしてみます。前は、息のことを、何も知らせませんでした。', at: () => stage('気圧'), act: (el, a) => a.type(el, '0.5'), then: thin, wait: 1400, ok: () => !!thin() },
+        { say: '酸素の量、何mの山の上と同じか、水が何℃で沸くかが出ます。', at: airLine, wait: 3000, more: 2600, ok: () => /約50%ぶん（標高 約5,500m/.test(airLine().textContent) && /約82℃で沸く/.test(airLine().textContent) },
+        { say: 'このままでは無理のある所は、知らせます。', at: thin, wait: 2600, more: 2400, ok: () => /^注意/.test(thin().textContent.trim()) },
+        { say: 'わけがあって、そのままでよいときは、「これでよい」を押すと消えます。', at: () => (thin() ? seen(thin().querySelector('.stage-ok')) : null), act: 'tap', then: () => seen(q('.stage-fine .btn')), wait: 1800, ok: () => !thin() && /1件/.test(q('.stage-fine').textContent) },
+        { say: '「数字のめやす」を押すと、どのくらいの数字にすればいいかが読めます。', at: guideBtn, act: 'tap', then: () => seen(q('.modal .ask-main')), wait: 3000, ok: () => /星の大きさと重力/.test(q('.modal .ask-main').textContent) },
       ],
     },
     {

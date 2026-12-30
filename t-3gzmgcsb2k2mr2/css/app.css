@@ -360,8 +360,13 @@ select.input { padding-right: 28px; }
 .plot-person { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 700; overflow: hidden; background: #6c7a96; }
 .plot-person img { width: 100%; height: 100%; object-fit: cover; object-position: top; background: #f3ecdc; }
 .stage-summary { margin-top: 4px; }
+.stage-help { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+@media (pointer: coarse) { .stage-help .btn { min-height: 44px; padding: 4px 12px; } }
 .stage-issue .linkish { font: inherit; font-size: 12.5px; background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .stage-issues-h { margin: 10px 0 6px; font-size: 14px; }
+.stage-ok { margin-left: auto; }
+.stage-fine { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; font-size: 13px; color: var(--ink-2); }
+@media (pointer: coarse) { .stage-ok, .stage-fine .btn { min-height: 44px; } }
 .stage-issue-list, .stage-warn ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .stage-issue { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); line-height: 1.65; font-size: 13px; }
 .stage-lv { flex: none; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; color: #fff; background: #6c7a96; }
