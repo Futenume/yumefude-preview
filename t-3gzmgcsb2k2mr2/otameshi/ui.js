@@ -195,6 +195,18 @@
     p.chapters = [{ id: UI.uid('c'), title: '第一話　灯台の夜', body: TOWER }]; delete p.crossOk; delete p.crossAi;
   }
 
+  /** 会話の多い例（読み上げを、人物ごとの声で聞く）。人物に性別と年齢を書いておくと、声の高さが分かれる */
+  const TALK = '「おはよう、トウヤ」\n\u3000ミナが、ふり返って言った。\n「おはよう。ずいぶん早いな」\n\u3000トウヤが、眠そうに答えた。\n「ふたりとも、席に着きなさい」\n\u3000東先生が、うしろから声をかけた。\n「はい」\n「今日は、海へ行く日ですよね」\n\u3000ミナが、目をかがやかせて聞いた。\n「そうだ。船は、十時に出る」\n\u3000東先生は、黒板に大きく時刻を書いた。\n\u3000窓の外では、白い鳥が二羽、ゆっくりと輪を描いていた。';
+  function exampleVoice(p) {
+    const who = (id, name, reading, color, fields) => ({ id, type: 'character', name, reading, aliases: [], color, fields, custom: [], relations: [], appear: {}, notes: '', gifts: [] });
+    p.entries = [
+      who('ex-mina', 'ミナ', 'みな', '#a6607c', { role: '主人公', gender: '女', age: '16', firstPerson: 'わたし' }),
+      who('ex-touya', 'トウヤ', 'とうや', '#4a6fa5', { role: 'ミナの幼なじみ', gender: '男', age: '17', firstPerson: '俺' }),
+      who('ex-azuma', '東先生', 'あずませんせい', '#4f8f84', { role: '担任の先生', gender: '男', age: '52', firstPerson: 'わたし' }),
+    ];
+    p.chapters = [{ id: UI.uid('c'), title: '第一話\u3000海へ行く日', body: TALK }];
+  }
+
   /** 設定と同じ言葉が、本文に1つも出てこない例（意味の近い文が「見てほしい」に並ぶのを見る） */
   const SUNNY = '　黒霧の森では、日ざしが地面まで届いていた。\n　リオは湖へ飛びこんで、向こう岸へ渡った。';
   function exampleNear(p) {
@@ -342,8 +354,10 @@
   const PERIOD = ['period', '練習帳：句点の付け忘れ', examplePeriod];
   const CROSS = ['cross', '練習帳：設定と食い違う文', exampleCross];
   const NEAR = ['near', '練習帳：意味の近い言葉', exampleNear];
+  const VOICE = ['voice', '練習帳：会話の多い場面（読み上げ）', exampleVoice];
   /** 執筆の画面を開いて、波線が付くのを待つ */
   const toMarks = () => { App.navigate('write'); return until(() => document.querySelector('.editor-backdrop .mk')); };
+  const toWrite = () => { App.navigate('write'); return until(() => document.querySelector('.editor-input')); };
   /** 一覧から抜いておく、例の作品（水曜の点検が見つけて、一覧に戻す） */
   function exampleLost(p) { p.chapters = [{ id: UI.uid('c'), title: '第一話　夜明けの郵便局', body: '　夜明け前の郵便局に、あかりがひとつ灯っていた。\n　配達員のトワは、宛名のない手紙を、もう一度すかして見た。\n「これは、どこへ届ければいいんだろう」' }]; }
   const LOST = ['lost', '練習帳：夜明けの郵便局', exampleLost];
@@ -459,6 +473,7 @@
     prize: ['新人賞の一覧を開く', 'trophy', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PrizeDialog.open(); })],
     sites: ['投稿サイト用の書き出しを開く', 'upload', () => openExample(...NOVEL, () => { App.navigate('write'); NS.PublishDialog.open(); })],
     period: ['句点の付け忘れを直してみる', 'pen', () => openExample(...PERIOD, toMarks, '「。」を忘れた行が2つあります。波線を押すと、その場で直せます。下に、自分でも書いてみてください')],
+    voice: ['人物ごとの声で、読み上げてみる', 'volume', () => openExample(...VOICE, toWrite, '会話の多い練習帳です。上のスピーカーのボタンを押すと、人物ごとの声で読みます')],
     near: ['意味の近い言葉の食い違いを見てみる', 'search', () => openExample(...NEAR, () => { App.navigate('lore', { tab: 'check' }); return until(() => document.querySelector('#view .cross-bar')); }, '設定と同じ言葉が本文に1つも出てこない練習帳です。「見てほしい」に、意味の近い文が並びます')],
     cross: ['設定と食い違う所を見つけてみる', 'search', () => openExample(...CROSS, toMarks, '設定と合わない所が3つある練習帳です。波線を押してみてください。「設定資料」→「食い違い」も試せます')],
     proof: ['書いた日の証拠を、ほんとうに残してみる', 'shield', () => openExample(...PROOF, () => { App.navigate('write'); return NS.DateProofDialog.open(); })],
@@ -494,6 +509,7 @@
     period: () => openExample(...PERIOD, toMarks),
     cross: () => openExample(...CROSS, toMarks),
     near: () => openExample(...NEAR, () => { App.navigate('write'); return until(() => document.querySelector('.editor-input')); }),
+    voice: () => openExample(...VOICE, toWrite),
     proof, pen,
     rights: () => { App.navigate('home'); return until(() => document.querySelector('.home-rights')); },
     island: () => openExample(...ISLAND, toMap),

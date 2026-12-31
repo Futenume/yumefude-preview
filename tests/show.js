@@ -4,6 +4,7 @@
 //    見せる所が説明の札にかくれない・札が画面からはみ出さない・キーボードが出ない・動くのは練習帳の中だけ・本番の保存は1文字も変わらない
 //  ・buttons：止める・つづける・画面を押すと止まるだけ（下の物は押されない）・次へ・はじめから・終わる・Esc・スマホの「戻る」・一覧に戻る・動きを減らす設定
 //  ・keep：見るたびに、例がはじめの形に戻る（練習帳は増えない）。見たあとに自分で書き直したものは、残る
+//  ・この browser には端末の声が入っていないので、読み上げの話（voice）のために speechSynthesis をまねたものを入れる（本物の音は出さない）
 const { chromium, devices } = require('playwright');
 const path = require('path');
 const { serve, snapshot, settled, changes, PREFIX } = require('./lib');
@@ -23,6 +24,31 @@ async function open(browser, base, dev, { rate = 0.05, calm = false } = {}) {
     window.OTAMESHI_SHOW_RATE = rate; if (localStorage.getItem('otameshi1:test')) return; localStorage.setItem('otameshi1:test', '1');
     for (const k of ['tourAutoStarted', 'tourOffered', 'tipsOff', 'renameNoticed']) localStorage.setItem('otameshi1:tsuzuri.' + k, 'true'); localStorage.setItem('otameshi1:tsuzuri.tutorialVer', '4');
   }, rate);
+  // 端末の読み上げのまね（この browser には声が入っていないため。本物の音は出さない。1つ読むのに 1.2 秒かかるものとして、自分で読み終わる）
+  await ctx.addInitScript(() => {
+    if (!/^http/.test(location.protocol)) return;
+    const V = window.__sp = { said: [], cur: null, timer: 0, paused: false, voices: [{ name: 'ja-A', lang: 'ja-JP', localService: true, default: true }, { name: 'ja-B', lang: 'ja-JP', localService: true }] };
+    class U extends EventTarget {
+      constructor(text) { super(); this.text = text; this.lang = 'ja-JP'; this.rate = 1; this.pitch = 1; this.voice = null; this.onend = null; this.onerror = null; }
+    }
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, writable: true, value: U });
+    const done = () => { const u = V.cur; V.cur = null; V.timer = 0; if (u && u.onend) u.onend({}); };
+    const fake = {
+      getVoices: () => V.voices,
+      speak(u) {
+        V.said.push({ text: u.text, rate: u.rate, pitch: u.pitch, voice: u.voice ? u.voice.name : '' });
+        V.cur = u; V.paused = false; V.timer = setTimeout(done, 1200);
+      },
+      cancel() { clearTimeout(V.timer); V.timer = 0; V.cur = null; V.paused = false; },
+      pause() { if (V.cur && V.timer) { clearTimeout(V.timer); V.timer = 0; } V.paused = true; },
+      resume() { if (V.cur && V.paused && !V.timer) V.timer = setTimeout(done, 1200); V.paused = false; },
+      addEventListener() {},
+      removeEventListener() {},
+      get speaking() { return !!V.cur; },
+      get paused() { return !!V.paused; },
+    };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, get: () => fake });
+  });
   const t = { ctx, touch: !!dev.hasTouch, errs: [] };
   t.page = await ctx.newPage(); t.page.on('pageerror', (e) => t.errs.push(e.message));
   t.page.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|Failed to load/.test(m.text())) t.errs.push(m.text()); });

@@ -79,6 +79,25 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const proof = (word) => [...document.querySelectorAll('.modal .dp .btn')].find((b) => b.textContent.trim() === word && seen(b)) || null;
   const firm = () => [...document.querySelectorAll('.modal .dp-item')].find((e) => e.querySelector('.dp-chip.is-done')) || null;
 
+  // ───── 読み上げ（人物ごとの声） ─────
+  const LINE = '「ふたりとも、席に着きなさい」'; // 話し手を、夢筆が「トウヤ」と予想してしまう台詞（ほんとうは東先生）
+  const speakBtn = () => seen(q('.editor-toolbar button[title^="読み上げ"]'));
+  /** 読み上げの帯のボタン（「ちがう人」「一時停止」「声の割りあて」など） */
+  const sbtn = (word) => all('.speak-bar .btn').find((e) => seen(e) && e.textContent.includes(word)) || null;
+  const whoChip = () => seen(q('.speak-bar .speak-who'));
+  /** 「この台詞を話している人」の画面の、人物の札 */
+  const sayer = (name) => [...document.querySelectorAll('.modal .chips .btn')].find((e) => seen(e) && e.textContent.trim() === name) || null;
+  /** 「声の割りあて」の画面の、その人の行 */
+  const vrow = (name) => [...document.querySelectorAll('.modal .voice-row')].find((e) => { const n = e.querySelector('.voice-name'); return seen(e) && n && n.textContent === name; }) || null;
+  const fixed = () => { const pref = NS.UI.lsGet('tsuzuri.editorPref', {}) || {}; return Object.values(pref.speakFix || {}).some((v) => v && v.i === 'ex-azuma'); };
+  /** 案内の終わり：開いた画面を閉じ、読み上げを止める */
+  const voiceEnd = async () => {
+    [...document.querySelectorAll('.modal-overlay')].reverse().forEach((o) => { const b = o.querySelector('.modal-header button[title="閉じる"]'); if (b) b.click(); });
+    const stop = sbtn('止める'); if (stop) stop.click();
+    try { window.speechSynthesis.cancel(); } catch (e) { /* 何もしない */ }
+    await ex.seal('voice');
+  };
+
   // ───── 句点の付け忘れ ─────
   /** 本文の、その言葉に付いた波線（下線の写しの中のしるし） */
   const wave = (word) => [...document.querySelectorAll('.editor-backdrop .mk')].find((e) => e.textContent === word) || null;
@@ -256,6 +275,31 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: 'サイトを選ぶと、ボタンも変わります。「カクヨム」を押してみます。', at: () => siteChip('カクヨム'), act: 'tap', then: () => q('.modal .publish-go'), ok: () => /カクヨムを開く/.test(q('.modal .publish-go').textContent) },
         { say: '押すと、文章がコピーされて、カクヨムの画面が新しいタブで開きます（いまは押しません）。', at: () => q('.modal .publish-go') },
         { say: '開いたあとにどこを押すかは、ここで読めます。貼り付けと投稿は、自分で行います。', at: () => q('.modal .publish-guide summary'), act: 'tap', then: () => q('.modal .publish-guide ul'), wait: 3000, ok: () => q('.modal .publish-guide details').open },
+      ],
+    },
+    {
+      key: 'voice', name: '人物ごとの声', title: '読み上げ：台詞を、人物ごとの声で読む', icon: 'volume', own: 'voice',
+      what: 'かぎかっこの台詞を、話す人ごとにちがう声で読みます。地の文は落ち着いた声、だれの台詞か分からないものは共通の声です。話し手は夢筆が予想し、ちがっていたら、押して直せます。',
+      open: () => ex.voice(), close: voiceEnd,
+      steps: [
+        {
+          say: '「執筆」の上にある、スピーカーのボタンです。押すと、カーソルの所から読みます。',
+          at: speakBtn,
+          act: async (el, a) => {
+            const t = q('.editor-input'); const i = t ? t.value.indexOf(LINE) : -1;
+            if (i < 0) return false;
+            t.setSelectionRange(i, i); // 話し手の予想がちがっている台詞から、読み始める
+            if (!(await a.press(el))) return false;
+            return !!(await a.find(() => sbtn('ちがう人'), 15000)); // 台詞を読み始めるまで待つ
+          },
+          then: () => q('.speak-bar'), wait: 2000,
+          ok: () => !!q('.speak-bar') && !q('.speak-bar').hidden && /読み上げ中/.test(q('.speak-bar').textContent),
+        },
+        { say: 'いま読んでいる台詞の、話し手です。「（たぶん）」は、夢筆の予想です。', at: whoChip, wait: 2400, ok: () => !!whoChip() && whoChip().textContent.length > 0 },
+        { say: '予想がちがっていたら、「ちがう人」を押します。', at: () => sbtn('ちがう人'), slow: 15000, act: 'tap', then: () => q('.modal .chips'), wait: 1800, ok: () => !!sayer('東先生') && /この台詞を話している人/.test(q('.modal .modal-header').textContent) },
+        { say: 'この台詞は、東先生の言葉です。選ぶと、その声で読み直します。', at: () => sayer('東先生'), act: 'tap', wait: 2400, ok: () => fixed() },
+        { say: '「声の割りあて」を押すと、人物ごとの高さ・速さ・声を選べます。', at: () => sbtn('声の割りあて'), slow: 15000, act: 'tap', then: () => q('.modal .voice-rows'), wait: 2000, ok: () => !!vrow('ミナ') && !!vrow('トウヤ') && !!vrow('東先生') },
+        { say: '地の文は落ち着いた声、だれの台詞か分からないものは共通の声で読みます。', at: () => vrow('地の文'), wait: 2800, ok: () => !!vrow('地の文') && !!vrow('だれの台詞か分からないとき') },
       ],
     },
     {
