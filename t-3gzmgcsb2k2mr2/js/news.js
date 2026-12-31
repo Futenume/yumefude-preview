@@ -25,6 +25,17 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   // topics … 変わった所ごと。name＝所の名前、at＝開く先（js/places.js の名前。無くてもよい）、lines＝[種類, 文]
   const NEWS = [
     {
+      id: '2027-01-01-3',
+      title: '選べるAIに、安いほうの新しい5.6',
+      topics: [
+        { name: '設定の「AI」', at: 'ai', lines: [
+          ['add', '選べるAIに、ソネットの新しい「5.6」を足しました。これで5つから選べます。'],
+          ['add', '速さと賢さのつり合いが良いAIです。料金は、オーパスの半分（前のソネットと同じ）です。'],
+          ['change', 'はじめの設定と、いま選んでいるAIは、そのままです。選び直さなくても大丈夫です。'],
+        ] },
+      ],
+    },
+    {
       id: '2027-01-01-2',
       title: '指紋・顔でも、開けるようにできます',
       topics: [

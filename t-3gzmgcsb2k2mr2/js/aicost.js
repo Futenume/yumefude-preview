@@ -7,6 +7,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
  *
  * 根拠（2026-12-25 に読んだ、Anthropic の公式の資料）
  *  ・Models overview：Opus 5.6 の名前（claude-opus-5-6）。「どれを使うか迷ったら、たいていの用事は Opus 5.6 から始める」
+ *
+ * 根拠の追加（2027-01-01 に読んだ、Anthropic の公式の資料。本人の要望で Sonnet 5.6 を足したとき）
+ *  ・Models overview・Sonnet のページ：名前は claude-sonnet-5-6。「速さと賢さのいちばん良い組み合わせ」。
+ *    ふだんの作業・範囲のはっきりした用事に向く。考える量は、何も指定しないと medium
+ *  ・Pricing：送る分 2ドル／答え 10ドル（100万トークン）。キャッシュは書き 2.5ドル・読み 0.1ドル。長い文章で高くなる決まりは無い
+ *  ・API and data retention：30日間保存される AI の一覧（Fable 5・Mythos 5・Opus 5.6）に、Sonnet 5.6 は入っていない＝ふつうは保存されない
+ *  ・Server-side fallback：Sonnet 5.6 も、ほかの AI が代わりに答える仕組みに対応している（beta の印 server-side-fallback-2026-07-01）
  *  ・Pricing：下の PRICE。Haiku 5.5 だけ、送る分が10万トークンを超えると高くなる。無料のお試しは無い。いちばん少ない買い方は5ドル
  *  ・Server-side fallback pricing・Refusals and fallback pricing：ほかの AI が代わりに答えたときは、1回ごとに、その AI の料金になる。
  *    断られた分は、答えの途中ならかかる。答えが出る前なら、決まった種類のときだけかかる
@@ -25,6 +32,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     'claude-opus-5-5': { in: 4, out: 20, write: 5, read: 0.2 },
     'claude-opus-5': { in: 5, out: 25, write: 6.25, read: 0.5 },
     'claude-opus-4-8': { in: 5, out: 25, write: 6.25, read: 0.5 },
+    'claude-sonnet-5-6': { in: 2, out: 10, write: 2.5, read: 0.1 },
     'claude-sonnet-5-5': { in: 2, out: 10, write: 2.5, read: 0.1 },
     'claude-sonnet-5': { in: 2, out: 10, write: 2.5, read: 0.2 },
     'claude-haiku-5-5': { in: 0.1, out: 0.5, write: 0.125, read: 0.01, over: 100000, long: { in: 0.5, out: 2.5, write: 0.625, read: 0.05 } },
@@ -34,6 +42,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const MODELS = [
     { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', tag: '新しい', what: 'いちばん新しい Opus。Anthropic が「迷ったら、まずこれ」としている AI です。', price: 'この中では高め（Opus 5.5 と同じ）', keep: 30 },
     { id: FIRST, name: 'Claude Opus 5.5', tag: 'はじめの設定', what: '細かい添削や、むずかしい相談に向いています。', price: 'この中では高め' },
+    { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', tag: '新しい', what: 'いちばん新しい Sonnet。速さと賢さのつり合いが良く、ふだんの作業に向いています。', price: 'Opus の半分（Sonnet 5.5 と同じ）' },
     { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', what: '速くて、Opus より安い AI です。', price: 'Opus の半分' },
     { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', what: 'いちばん安い AI です。かんたんな確かめに向いています。', price: 'Opus の40分の1（とても長い文章を送るときは8分の1）' },
   ];

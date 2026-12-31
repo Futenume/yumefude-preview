@@ -17,7 +17,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const Cost = NS.AICost;
   const { MODELS } = Cost;
   // サーバー側のフォールバックに対応しているモデル
-  const FALLBACK_MODELS = new Set(['claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5']);
+  const FALLBACK_MODELS = new Set(['claude-opus-5-6', 'claude-opus-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5']);
 
   let sdkPromise = null;
   function loadSDK() {
@@ -1106,7 +1106,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       h('div', { class: 'ai-price-wrap' }, h('table', { class: 'ai-price' }, h('caption', null, '100万トークンの料金'),
         h('thead', null, h('tr', null, ['AI', '送る分', '答え'].map((t) => h('th', { scope: 'col' }, t)))),
         h('tbody', null, MODELS.map((m) => { const p = Cost.PRICE[m.id]; return h('tr', null, h('th', { scope: 'row' }, m.name.replace('Claude ', '')), h('td', null, usd(p.in)), h('td', null, usd(p.out))); })))),
-      h('p', { class: 'small ai-note' }, `2026年12月25日に確かめた料金です。トークンは、AI が文章を数えるときの単位です。Haiku 5.5 で、送る分が10万トークンを超えるときは、送る分が${usd(Cost.PRICE['claude-haiku-5-5'].long.in)}、答えが${usd(Cost.PRICE['claude-haiku-5-5'].long.out)}になります。`),
+      h('p', { class: 'small ai-note' }, `2026年12月25日（Sonnet 5.6 は2027年1月1日）に確かめた料金です。トークンは、AI が文章を数えるときの単位です。Haiku 5.5 で、送る分が10万トークンを超えるときは、送る分が${usd(Cost.PRICE['claude-haiku-5-5'].long.in)}、答えが${usd(Cost.PRICE['claude-haiku-5-5'].long.out)}になります。`),
       h('p', { class: 'small ai-note' }, '参考：', link('https://platform.claude.com/docs/en/about-claude/pricing', '料金の表（英語・Anthropic）'), '・', link('https://support.claude.com/en/articles/8977456-how-do-i-pay-for-my-claude-api-usage', '払い方（英語・Anthropic）')));
     // いちばん大事な注意（本人の要望：2026-12-22）。キーを入れる欄の前に置き、入れる前は開いておく。入れたあとは、題だけを残してたたむ。
     // 画面を開いたときは、キーの欄ではなく、いちばん上の料金の所へ移る（data-focus="top"）：先に欄へ移ると、スマホでは注意が画面の上へ隠れ、キーボードも出てしまうため
