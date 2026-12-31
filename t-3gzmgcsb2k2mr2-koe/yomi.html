@@ -3,291 +3,170 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>読み上げの声 — 実際に鳴るかの確認</title>
+<title>声のデータを消す</title>
 <style>
   :root { color-scheme: light dark; --ink: #22202b; --sub: #6b6676; --bg: #fbf9f6; --card: #fff; --line: #e6e1da; --accent: #7a5ea8; --ok: #2f7a4d; --ng: #b23c3c; }
   @media (prefers-color-scheme: dark) {
     :root { --ink: #ece9f2; --sub: #a9a3b5; --bg: #191721; --card: #23202c; --line: #353042; --accent: #b89ccb; --ok: #6fc08c; --ng: #e08a8a; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 16px 14px 56px; background: var(--bg); color: var(--ink);
-    font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; line-height: 1.8; }
-  main { max-width: 680px; margin: 0 auto; }
-  h1 { font-size: 21px; margin: 4px 0 2px; }
-  h2 { font-size: 17px; margin: 24px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); }
+  body { margin: 0; padding: 18px 14px 60px; background: var(--bg); color: var(--ink);
+    font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; line-height: 1.85; }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 21px; margin: 4px 0 6px; }
+  h2 { font-size: 16px; margin: 22px 0 6px; }
   p { margin: 8px 0; }
   .lead { color: var(--sub); font-size: 14px; }
-  .warn { background: #fff6e5; border: 1px solid #e8d4a8; color: #5a4512; border-radius: 12px; padding: 12px 14px; font-size: 14px; }
-  @media (prefers-color-scheme: dark) { .warn { background: #342c18; border-color: #574a28; color: #f0e2c0; } }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 10px 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 13px 15px; margin: 12px 0; }
+  .keep { border-color: #bcd8c4; background: #f2faf4; }
+  @media (prefers-color-scheme: dark) { .keep { background: #1d2a22; border-color: #2f4a38; } }
   button { font: inherit; font-weight: 700; color: #fff; background: var(--accent); border: 0; border-radius: 10px;
-    padding: 13px 20px; min-height: 48px; cursor: pointer; }
-  button.sub { background: transparent; color: var(--accent); border: 1px solid var(--accent); font-weight: 600; min-height: 44px; padding: 10px 14px; }
-  button[disabled] { opacity: .5; }
-  .big { font-size: 28px; font-weight: 700; margin: 4px 0; }
-  .sec { font-size: 15px; color: var(--sub); }
-  .bar { height: 14px; background: var(--line); border-radius: 7px; overflow: hidden; margin: 8px 0 4px; }
-  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
-  .row { display: flex; gap: 8px 10px; flex-wrap: wrap; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
-  .row:last-child { border-bottom: 0; }
-  .who { font-weight: 700; font-size: 14px; min-width: 5.5em; color: var(--accent); }
-  .line { flex: 1 1 13em; font-size: 15px; }
-  .ms { font-size: 13px; color: var(--sub); min-width: 5em; }
-  audio { width: 100%; max-width: 320px; height: 38px; }
-  .note { font-size: 13px; color: var(--sub); }
-  .err { color: var(--ng); font-size: 14px; word-break: break-word; }
-  ul { padding-left: 1.2em; } li { margin: 4px 0; font-size: 14px; }
+    padding: 14px 22px; min-height: 50px; cursor: pointer; width: 100%; }
+  button.sub { background: transparent; color: var(--accent); border: 1px solid var(--accent); font-weight: 600; min-height: 46px; }
+  button[disabled] { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 10px; margin-top: 10px; }
+  .row > * { flex: 1; }
+  .big { font-size: 25px; font-weight: 700; margin: 2px 0; }
+  .ok { color: var(--ok); } .ng { color: var(--ng); }
+  ul { margin: 6px 0; padding-left: 1.3em; }
+  li { margin: 2px 0; }
+  code { font-size: 13px; background: rgba(128,128,128,.14); border-radius: 5px; padding: 1px 5px; }
   .hide { display: none; }
-  input { font: inherit; font-size: 13px; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
 </style>
 </head>
 <body>
 <main>
-  <h1>読み上げの声 — 実際に鳴るかの確認</h1>
-  <p class="lead">人間らしい声の AI を、この端末のブラウザの中だけで動かして、
-    練習帳と同じ会話を<strong>日本語で読ませてみる</strong>ページです。</p>
+  <h1>声のデータを消す</h1>
+  <p class="lead">読み上げの機能は取りやめになりました。この端末に残っている「声のデータ」だけを、このページで消せます。</p>
 
-  <div class="warn">
-    <strong>押すと、約1GB を受け取ります。</strong>Wi-Fi をおすすめします（通信量にご注意ください）。<br>
-    2回目からは端末に残ったものを使うので、受け取り直しません。<br>
-    ここで鳴るのは、<strong>AI に最初から入っている声</strong>です。<u>作者本人の声ではありません。</u>
+  <div class="card keep">
+    <p><b>消えないもの</b></p>
+    <ul>
+      <li>あなたの作品（本文・話）</li>
+      <li>設定資料・アイデア・地図・年表</li>
+      <li>夢筆の設定、ログインの情報</li>
+    </ul>
+    <p class="lead">消すのは、名前が <code>zonos3-web</code> で始まる保存分だけです。ほかの保存場所にはさわりません。</p>
   </div>
 
-  <div class="card">
-    <button id="load">約1GBを読み込んで、ためす</button>
-    <div id="prog" class="hide">
-      <div class="bar"><i id="bar"></i></div>
-      <p class="big" id="pct">0%</p>
-      <p class="sec" id="pinfo"></p>
-    </div>
-    <p class="note" id="status" style="margin-bottom:0"></p>
-    <p class="err" id="err"></p>
+  <h2>この端末の状態</h2>
+  <div class="card" id="state"><p>調べています…</p></div>
+
+  <div id="actions" class="hide">
+    <button id="go">声のデータを消す</button>
   </div>
 
-  <div id="ready" class="hide">
-    <div class="card">
-      <p class="big" id="loadsec"></p>
-      <p class="sec" id="voiceinfo"></p>
-      <button id="one">1文だけ読ませる</button>
-      <button class="sub" id="all">会話を4つ読ませる</button>
-    </div>
-    <h2>読んだもの</h2>
-    <div class="card" id="rows"><p class="note" style="margin:0">まだありません。</p></div>
-    <div id="designwrap" class="hide">
-      <h2>声を変えてみる（女性寄り・子ども寄り）</h2>
-      <div class="card" id="design"></div>
-    </div>
-    <div class="card">
-      <button class="sub" id="copy">結果をコピー</button>
-      <p class="note" id="copied" style="margin-bottom:0"></p>
+  <div id="confirm" class="card hide">
+    <p><b>本当に消しますか？</b></p>
+    <p id="confirm-list"></p>
+    <p class="lead">作品や設定資料は、そのまま残ります。消したあと、元には戻せません。</p>
+    <div class="row">
+      <button id="yes">はい、消します</button>
+      <button id="no" class="sub">やめる</button>
     </div>
   </div>
 
-  <h2>置き場所（ふつうは変えなくて大丈夫です）</h2>
-  <div class="card">
-    <input id="base" value="https://huggingface.co/Zyphra/ZONOS3-Mini/resolve/main/web/" spellcheck="false">
-    <p class="note">AI の本体が置いてある所です。</p>
-  </div>
+  <div id="done" class="card hide"></div>
 
-  <h2>うまくいかないとき</h2>
-  <ul>
-    <li>画面に出た赤い文を、そのまま送ってください。それだけで原因が分かります。</li>
-    <li>「WebGPU」と出たときは、この端末のブラウザが対応していません。Chrome を最新にしてから、もう一度お試しください。</li>
-    <li>途中で止まったときは、Wi-Fi につないでから、ページを開き直してください。受け取り済みの分は残っています。</li>
-  </ul>
-  <p class="note">読み上げの部分は ZONOS3-Mini（Zyphra, Inc.／MIT）を使っています。決まりの全文は zonos/LICENSE-ZONOS3.txt にあります。</p>
+  <h2>この先について</h2>
+  <p>読み上げ（人物ごとに声を変えて読む機能）は、入れないことになりました。夢筆のほかの機能は、これまでどおり使えます。</p>
+  <p class="lead">© 2026 不貞腐ヌメラ</p>
 </main>
+<script>
+(function () {
+  'use strict';
+  var PREFIX = 'zonos3-web';
+  var $ = function (id) { return document.getElementById(id); };
+  var found = [];
 
-<script type="module">
-import { engine, localFetch } from './zonos/engine.js';
-
-const LINES = [
-  { who: 'ミナ', text: 'ねえトウヤ、放課後、屋上に行かない？' },
-  { who: 'トウヤ', text: 'いいけど、鍵は閉まってるんじゃないか。' },
-  { who: '東先生', text: 'おまえたち、そこで何をしている。' },
-  { who: '地の文', text: '風が強くなり、空の色が変わりはじめていた。' },
-];
-const log = [];
-const el = (id) => document.getElementById(id);
-function fmt(n) {
-  if (!isFinite(n)) return '?';
-  if (n >= 1073741824) return (n / 1073741824).toFixed(2) + 'GB';
-  if (n >= 1048576) return (n / 1048576).toFixed(0) + 'MB';
-  return Math.round(n / 1024) + 'KB';
-}
-function jp(m) {
-  m = String(m || '');
-  if (/WebGPU is not available/i.test(m)) return 'このブラウザには WebGPU がありません。Chrome を最新にしてお試しください。（' + m + '）';
-  if (/No WebGPU adapter/i.test(m)) return 'この端末の画面部品（GPU）が、まだ対応していないようです。（' + m + '）';
-  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'AI の本体を受け取れませんでした。回線か、置き場所の許可の問題です。（' + m + '）';
-  if (/quota|QuotaExceeded|space/i.test(m)) return '端末の空き容量が足りないようです。（' + m + '）';
-  return m;
-}
-let voices = [];
-
-el('load').addEventListener('click', async () => {
-  el('load').disabled = true;
-  el('err').textContent = '';
-  el('prog').classList.remove('hide');
-  el('status').textContent = '受け取っています…（途中で画面を消さないでください）';
-  const t0 = performance.now();
-  let last = 0;
-  try {
-    await engine.init((p) => {
-      const pct = p.total ? Math.min(100, Math.round(p.loaded / p.total * 100)) : 0;
-      el('bar').style.width = pct + '%';
-      el('pct').textContent = pct + '%';
-      const sec = (performance.now() - t0) / 1000;
-      const mbps = p.fetched > 0 ? (p.fetched / 1048576) / sec : 0;
-      el('pinfo').textContent = fmt(p.loaded) + ' / ' + fmt(p.total) +
-        '（うち受け取り ' + fmt(p.fetched) + '）　' + sec.toFixed(0) + '秒' +
-        (mbps > 0 ? '　毎秒 ' + mbps.toFixed(1) + 'MB' : '');
-      last = p.total;
-    }, { base: el('base').value.trim() });
-  } catch (e) {
-    el('err').textContent = jp(e && e.message);
-    el('status').textContent = '止まりました。上の赤い文を送ってください。';
-    el('load').disabled = false;
-    log.push('× 読み込み：' + (e && e.message));
-    return;
+  function mb(n) {
+    if (!(n > 0)) return '0';
+    if (n >= 1024 * 1024 * 1024) return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+    if (n >= 100 * 1024 * 1024) return Math.round(n / 1024 / 1024) + ' MB';
+    if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+    return Math.max(1, Math.round(n / 1024)) + ' KB';
   }
-  const secs = (performance.now() - t0) / 1000;
-  el('loadsec').textContent = '読み込みに ' + secs.toFixed(0) + '秒（' + fmt(last) + '）';
-  log.push('○ 読み込み：' + secs.toFixed(0) + '秒 / ' + fmt(last));
-  el('status').textContent = '読み込めました。下のボタンで読ませてみてください。';
-  el('ready').classList.remove('hide');
-  try {
-    const r = await localFetch('/v2/speakers');
-    const j = await r.json();
-    voices = (j.data || j || []).filter(v => v.id);
-    el('voiceinfo').textContent = '使える声：' + voices.length + '種類（例：' +
-      voices.slice(0, 3).map(v => v.label || v.id).join('・') + '）';
-    log.push('○ 声の数：' + voices.length);
-  } catch (e) { el('voiceinfo').textContent = '声の一覧が読めませんでした（' + (e && e.message) + '）'; }
-  loadControls();
-});
 
-async function say(text, voiceId, extra) {
-  const body = Object.assign({
-    text, language: 'ja', format: 'wav', stream: false,
-    speaker_embedding_id: voiceId, speaker_mode: 'reference',
-  }, extra || {});
-  const t0 = performance.now();
-  const r = await localFetch('/v2/generate', {
-    method: 'POST', headers: { 'content-type': 'application/json', 'x-tts-session-id': 'yumefude-test' },
-    body: JSON.stringify(body),
-  });
-  if (!r.ok) {
-    let d = '';
-    try { d = JSON.stringify(await r.json()); } catch (e) { d = 'HTTP ' + r.status; }
-    throw new Error(d);
+  function usage() {
+    if (!navigator.storage || !navigator.storage.estimate) return Promise.resolve(null);
+    return navigator.storage.estimate().then(function (e) { return e && e.usage; }).catch(function () { return null; });
   }
-  const blob = await r.blob();
-  return { url: URL.createObjectURL(blob), secs: (performance.now() - t0) / 1000 };
-}
 
-function addRow(who, text, secs, url, err) {
-  if (el('rows').querySelector('.note')) el('rows').textContent = '';
-  const row = document.createElement('div');
-  row.className = 'row';
-  const w = document.createElement('span'); w.className = 'who'; w.textContent = who;
-  const t = document.createElement('span'); t.className = 'line'; t.textContent = text;
-  row.appendChild(w); row.appendChild(t);
-  if (err) {
-    const e = document.createElement('span'); e.className = 'err'; e.textContent = err;
-    row.appendChild(e);
-    log.push('× ' + who + '：' + err);
-  } else {
-    const ms = document.createElement('span'); ms.className = 'ms'; ms.textContent = secs.toFixed(1) + '秒';
-    const a = document.createElement('audio'); a.controls = true; a.src = url; a.preload = 'auto';
-    row.appendChild(ms); row.appendChild(a);
-    a.play().catch(() => {});
-    log.push('○ ' + who + '：' + secs.toFixed(1) + '秒');
-  }
-  el('rows').appendChild(row);
-}
-
-async function runLines(list) {
-  el('one').disabled = el('all').disabled = true;
-  for (const l of list) {
-    const v = voices[list.indexOf(l) % Math.max(1, voices.length)];
-    el('status').textContent = l.who + 'の分を作っています…';
-    try {
-      const got = await say(l.text, v && v.id);
-      addRow(l.who + '（' + ((v && (v.label || v.id)) || '?') + '）', l.text, got.secs, got.url);
-    } catch (e) {
-      addRow(l.who, l.text, 0, null, jp(e && e.message));
-      break;
+  function look() {
+    if (!window.caches || !caches.keys) {
+      $('state').innerHTML = '<p class="ng">このブラウザでは、保存分を調べられませんでした。</p>'
+        + '<p class="lead">夢筆を開いていたブラウザ（同じアプリ）で、このページを開いてください。</p>';
+      return;
     }
-  }
-  el('status').textContent = '終わりました。';
-  el('one').disabled = el('all').disabled = false;
-}
-
-el('one').addEventListener('click', () => runLines([LINES[0]]));
-el('all').addEventListener('click', () => runLines(LINES));
-
-async function loadControls() {
-  let doc;
-  try {
-    const r = await localFetch('/v2/controls');
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    doc = await r.json();
-  } catch (e) {
-    log.push('・声づくり：使えません（' + (e && e.message) + '）');
-    return;
-  }
-  const ids = [];
-  const walk = (o, pre) => {
-    if (!o || typeof o !== 'object') return;
-    for (const k of Object.keys(o)) {
-      const path = pre ? pre + '.' + k : k;
-      if (/^(sets|directions)$/.test(k)) walk(o[k], pre);
-      else if (o[k] && typeof o[k] === 'object') { ids.push(path); walk(o[k], path); }
-    }
-  };
-  walk(doc, '');
-  const want = ids.filter(s => /(gender|age|pitch|identity|young|female)/i.test(s)).slice(0, 12);
-  const box = el('design');
-  box.textContent = '';
-  const p = document.createElement('p');
-  p.className = 'note';
-  p.textContent = '使えるつまみ：' + (want.length ? want.join('、') : '見つかりませんでした') +
-    '（全部で' + ids.length + '個）';
-  box.appendChild(p);
-  if (!want.length) { el('designwrap').classList.remove('hide'); return; }
-  const presets = [
-    { name: '女性寄り（弱）', ctl: { gender: 1 } },
-    { name: '女性寄り（強）', ctl: { gender: 2 } },
-    { name: '子ども寄り', ctl: { gender: 1, age: -1.5 } },
-  ];
-  for (const ps of presets) {
-    const b = document.createElement('button');
-    b.className = 'sub';
-    b.textContent = ps.name;
-    b.style.margin = '4px 6px 4px 0';
-    b.addEventListener('click', async () => {
-      b.disabled = true;
-      el('status').textContent = ps.name + 'を作っています…';
-      try {
-        const got = await say(LINES[1].text, voices[1] && voices[1].id,
-          { speaker_mode: 'embedding', controls: ps.ctl });
-        addRow(ps.name, LINES[1].text, got.secs, got.url);
-      } catch (e) { addRow(ps.name, LINES[1].text, 0, null, jp(e && e.message)); }
-      el('status').textContent = '終わりました。';
-      b.disabled = false;
+    Promise.all([caches.keys(), usage()]).then(function (r) {
+      var keys = r[0] || [], used = r[1];
+      found = keys.filter(function (k) { return k.indexOf(PREFIX) === 0; });
+      var html = '';
+      if (used > 0) html += '<p>いま夢筆が使っている容量：<b>' + mb(used) + '</b></p>';
+      if (!found.length) {
+        html += '<p class="ok"><b>声のデータは残っていません。</b></p>'
+          + '<p class="lead">消す必要はありません。このページを閉じて大丈夫です。</p>';
+        $('state').innerHTML = html;
+        return;
+      }
+      html += '<p><b>声のデータが見つかりました。</b></p><ul>'
+        + found.map(function (k) { return '<li><code>' + k.replace(/[<>&]/g, '') + '</code></li>'; }).join('')
+        + '</ul><p class="lead">声のデータは、全部で 1 GB ほどあることがあります。</p>';
+      $('state').innerHTML = html;
+      $('actions').classList.remove('hide');
+    }).catch(function (e) {
+      $('state').innerHTML = '<p class="ng">調べられませんでした：' + String(e && e.message || e) + '</p>';
     });
-    box.appendChild(b);
   }
-  el('designwrap').classList.remove('hide');
-}
 
-el('copy').addEventListener('click', async () => {
-  const text = '【読み上げの声：実際に鳴るかの確認】\n' + el('loadsec').textContent + '\n' +
-    el('voiceinfo').textContent + '\n' + log.join('\n') + '\n' + (el('err').textContent || '');
-  try { await navigator.clipboard.writeText(text); el('copied').textContent = 'コピーしました。貼り付けて送ってください。'; }
-  catch (e) { el('copied').textContent = 'コピーできませんでした。画面の文字を長押しして選んでください。'; }
-});
+  $('go').addEventListener('click', function () {
+    $('confirm-list').innerHTML = '消えるのは、この' + found.length + 'つだけです。<br>'
+      + found.map(function (k) { return '<code>' + k.replace(/[<>&]/g, '') + '</code>'; }).join('<br>');
+    $('actions').classList.add('hide');
+    $('confirm').classList.remove('hide');
+    $('yes').focus();
+  });
+
+  $('no').addEventListener('click', function () {
+    $('confirm').classList.add('hide');
+    $('actions').classList.remove('hide');
+  });
+
+  $('yes').addEventListener('click', function () {
+    $('yes').disabled = true; $('no').disabled = true;
+    $('yes').textContent = '消しています…';
+    usage().then(function (before) {
+      return Promise.all(found.map(function (k) {
+        return caches.delete(k).then(function (ok) { return { name: k, ok: ok }; },
+          function (e) { return { name: k, ok: false, err: String(e && e.message || e) }; });
+      })).then(function (res) { return { before: before, res: res }; });
+    }).then(function (out) {
+      return usage().then(function (after) { return { before: out.before, after: after, res: out.res }; });
+    }).then(function (out) {
+      var bad = out.res.filter(function (x) { return !x.ok; });
+      var html = bad.length
+        ? '<p class="ng"><b>消せなかったものがあります。</b></p><ul>' + bad.map(function (x) { return '<li><code>' + x.name.replace(/[<>&]/g, '') + '</code></li>'; }).join('') + '</ul>'
+          + '<p class="lead">もう一度、このページを開き直して押してみてください。</p>'
+        : '<p class="big ok">消えました。</p>';
+      html += '<p><b>作品・設定資料・設定は、そのまま残っています。</b></p>';
+      if (out.before > 0 && out.after != null && out.before > out.after) {
+        html += '<p class="lead">容量：' + mb(out.before) + ' → ' + mb(out.after)
+          + '（' + mb(out.before - out.after) + ' 空きました）</p>';
+      }
+      html += '<p class="lead">数字がすぐに変わらないことがあります。そのときは、少し待ってから開き直してください。</p>';
+      $('confirm').classList.add('hide');
+      $('done').innerHTML = html;
+      $('done').classList.remove('hide');
+      look();
+    }).catch(function (e) {
+      $('confirm').classList.add('hide');
+      $('done').innerHTML = '<p class="ng">消せませんでした：' + String(e && e.message || e) + '</p>';
+      $('done').classList.remove('hide');
+    });
+  });
+
+  look();
+})();
 </script>
 </body>
 </html>
