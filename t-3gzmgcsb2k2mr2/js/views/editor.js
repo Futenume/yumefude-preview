@@ -884,6 +884,23 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     });
   }
 
+  /**
+   * この端末に入っている日本語の声の数を、そのまま伝える。
+   * 1つしかない端末では、声色（声そのもの）は変えられず、高さと速さだけの違いになる。
+   * それを隠さずに書き、声を足す場所も案内する（名前は端末ごとにちがうので、断定しない）。
+   */
+  function voiceCount(list) {
+    if (!list || !list.length) return null;
+    const names = list.map((v) => v.name).filter(Boolean).join('、');
+    if (list.length === 1) {
+      return h('div', { class: 'card small' },
+        h('p', null, `この端末に入っている日本語の声は、1つだけです（${names}）。`),
+        h('p', null, '声そのもの（声色）は取りかえられないので、人物のちがいは「高さ」と「速さ」だけになります。'),
+        h('p', null, '端末の設定の「音声読み上げ」（「テキスト読み上げ」などの名前のこともあります）で日本語の声を足すと、人物ごとに別の声で読めるようになります。置き場所の名前は、端末によってちがいます。'));
+    }
+    return h('p', { class: 'small muted' }, `この端末に入っている日本語の声は、${list.length}つです（${names}）。人物ごとに、別の声を選べます。`);
+  }
+
   /** 声の割りあてを見る・変える */
   function openVoiceSet() {
     const list = jaVoices();
@@ -938,6 +955,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       body: h('div', { class: 'stack' },
         h('p', { class: 'small muted' }, '台詞は人物ごとの声、地の文は落ち着いた声で読みます。声は、この端末に入っているものだけを使います（どこにも送りません）。'),
         h('p', { class: 'small muted' }, '性別と年齢を設定資料に書いておくと、女性は高め・男性は低め・子どもはさらに高めに、自動で分けます。'),
+        voiceCount(list),
         !list.length ? h('p', { class: 'small' }, 'この端末には日本語の声が見つかりません。端末の設定で日本語の音声を入れると、人物ごとに分けられます。') : null,
         rows),
       actions: [{ label: '閉じる', primary: true }],
