@@ -187,10 +187,17 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
     (say['-'] || []).forEach((x) => add(N - 1, x, 1));
     yield;
-    const df = new Map(); sum.forEach((m) => m.forEach((v, k) => df.set(k, (df.get(k) || 0) + 1)));
+    // 答えが増えても1回の区切りが長くならないように、64こごとに手を止める
+    const df = new Map();
+    for (let no = 0; no < N; no++) { sum[no].forEach((v, k) => df.set(k, (df.get(k) || 0) + 1)); if (no % 64 === 63) yield; }
+    yield;
     const idf = new Map(); df.forEach((n, k) => idf.set(k, Math.log(1 + N / n)));
     const all = new Map(); const tot = new Array(N).fill(0); let T = 0;
-    sum.forEach((m, no) => m.forEach((v, k) => { const x = v * idf.get(k); all.set(k, (all.get(k) || 0) + x); tot[no] += x; T += x; }));
+    yield;
+    for (let no = 0; no < N; no++) {
+      sum[no].forEach((v, k) => { const x = v * idf.get(k); all.set(k, (all.get(k) || 0) + x); tot[no] += x; T += x; });
+      if (no % 64 === 63) yield;
+    }
     const V = all.size; const post = new Map();
     yield;
     for (let no = 0; no < N; no++) {

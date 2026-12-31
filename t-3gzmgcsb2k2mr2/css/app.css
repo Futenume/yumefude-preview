@@ -1881,26 +1881,6 @@ html.kbd-up .rm { min-height: 0; }
 }
 
 /* ───── 読み上げ ───── */
-.editor-backdrop mark.mk-speak { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 3px; text-decoration: none; }
-.speak-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--surface); }
-.speak-bar[hidden] { display: none; }
-.speak-state { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
-.speak-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: speakPulse 1.2s ease-in-out infinite; }
-.speak-dot.paused { animation: none; opacity: 0.4; }
-@keyframes speakPulse { 50% { opacity: 0.35; transform: scale(0.8); } }
-@media (prefers-reduced-motion: reduce) { .speak-dot { animation: none; } }
-/* 読み上げ：いま読んでいる人（台詞は人物ごとの声、地の文は落ち着いた声） */
-.speak-who { display: inline-flex; align-items: center; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; }
-.speak-who.line { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 36%, var(--line)); }
-.speak-line { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--surface-2); font-size: 15px; }
-.voice-rows { display: flex; flex-direction: column; gap: 8px; }
-.voice-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.voice-row .voice-name { flex: 1 1 7em; min-width: 6em; font-weight: 600; font-size: 14px; }
-.voice-row label { display: inline-flex; align-items: center; gap: 4px; }
-.voice-row .input { width: auto; padding-top: 3px; padding-bottom: 3px; }
-@media (max-width: 560px) { .voice-row { gap: 6px; } .voice-row .voice-name { flex-basis: 100%; } }
-.speak-opt { display: inline-flex; align-items: center; gap: 6px; }
-.speak-opt .input { width: auto; padding-top: 3px; padding-bottom: 3px; }
 
 /* ───── 伏線 ───── */
 .fs-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
