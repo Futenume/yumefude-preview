@@ -11,6 +11,7 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   'use strict';
   const NS = window.Tsuzuri; const { q, spot } = window.OTAMESHI_SHOW;
   const all = (sel) => [...document.querySelectorAll('#view ' + sel)];
+  const txt = (el) => (el && el.textContent) || '';
   const by = (sel, word) => all(sel).find((e) => e.textContent.replace(/^＋/, '').trim().startsWith(word)) || null;
 
   // ───── 人物 ─────
@@ -218,6 +219,19 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: '機械が読むので、まちがいもあります。そのときは「これはちがう」で消せます。', at: () => { const e = under('ナギ', '十五歳'); return e && [...e.querySelectorAll('.btn')].find((b) => b.textContent.includes('これはちがう')); }, ok: () => !!under('ナギ', '十五歳') },
         { say: '気に入ったものは、「設定資料に入れる」で、設定資料に移せます。', at: () => inCard('ナギ', '設定資料に入れる'), act: 'tap', then: noteDlg, wait: 2600, ok: () => !!noteDlg() && /灯台守の見習い/.test(noteDlg().textContent) },
         { say: '入れるものを選んで「入れる」を押すと、設定資料の人物になります。', at: () => dlgBtn('入れる'), act: 'tap', then: () => noteCard('ナギ') && noteCard('ナギ').querySelector('.note-in'), wait: 2800, ok: () => NS.App.project.entries.some((e) => e.name === 'ナギ' && e.fields.role === '灯台守の見習い') },
+      ],
+    },
+    {
+      key: 'namehint', name: '名前の付け方', title: '名前を考える：名前の付け方のヒント', icon: 'dice', own: 'namehint',
+      what: '「名前を考える」の中に、名前の決め方のコツを入れました。選んでいる作り方に合わせたヒントも出ます。',
+      open: () => ex.namehint(), close: () => ex.seal('people'),
+      steps: [
+        { say: '人物の一覧に「名前を考える」があります。押してみます。', at: () => by('.lore-list-btns .btn', '名前を考える'), act: 'tap', then: () => q('.names-dlg'), wait: 1800, ok: () => !!q('.names-dlg') },
+        { say: '候補の下に「名前の付け方のヒント」があります。開いてみます。', at: () => q('.names-dlg .name-hint-wrap summary'), act: 'tap', then: () => q('.names-dlg .name-hint-now'), wait: 1800, ok: () => !!q('.names-dlg .name-hint-now') },
+        { say: 'いちばん上は、いま選んでいる作り方に合わせたヒントです。', at: () => q('.names-dlg .name-hint-now'), wait: 2600, ok: () => !!q('.names-dlg .name-hint-now li') },
+        { say: '作り方を変えると、ここも変わります。「優美（エルフ風）」にしてみます。', at: () => q('.names-dlg .chip', '優美'), act: 'tap', then: () => q('.names-dlg .name-hint-now'), wait: 2400, ok: () => /造語/.test(txt(q('.names-dlg .name-hint-now'))) },
+        { say: '花や色の意味から決めるコツも、書いてあります。', at: () => q('.names-dlg .name-hint-sec', '言葉の意味から決める'), wait: 2600, ok: () => !!q('.names-dlg .name-hint-sec', '言葉の意味から決める') },
+        { say: '技名を書く所と「造語のお金を考える」にも、その場所に合うヒントがあります。', at: () => q('.names-dlg .name-hint'), wait: 2800, ok: () => document.querySelectorAll('.names-dlg .name-hint-sec').length >= 8 },
       ],
     },
     {

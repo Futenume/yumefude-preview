@@ -361,6 +361,8 @@
   /** 一覧から抜いておく、例の作品（水曜の点検が見つけて、一覧に戻す） */
   function exampleLost(p) { p.chapters = [{ id: UI.uid('c'), title: '第一話　夜明けの郵便局', body: '　夜明け前の郵便局に、あかりがひとつ灯っていた。\n　配達員のトワは、宛名のない手紙を、もう一度すかして見た。\n「これは、どこへ届ければいいんだろう」' }]; }
   const LOST = ['lost', '練習帳：夜明けの郵便局', exampleLost];
+  /** 人物の一覧（「名前を考える」のボタンがある所）へ */
+  const toNames = () => { App.navigate('lore', { tab: 'character' }); return until(() => document.querySelector('#view .lore-list-btns')); };
   const toIdeas = () => { App.navigate('ideas', { tab: 'memo' }); return until(() => document.querySelector('#view .quick-add select')); };
   const toNotes = () => { App.navigate('ideas', { tab: 'notes' }); return until(() => document.querySelector('#view .ideas.notes')); };
   const ISLAND = ['island', '練習帳：小さな島の地図', exampleIsland];
@@ -486,6 +488,7 @@
     move: ['世界の地図を、広げて動かしてみる', 'hand', slowly(() => openExample(...WORLD, toLook, '世界の地図を、別の練習帳に作りました。2本の指で広げて（パソコンではホイール）、横へ動かしてみてください'))],
     nations: ['国の範囲を見て、直してみる', 'polygon', slowly(() => openExample(...NATIONS, toLook, '国が8つある地図を、別の練習帳に作りました。国の中を押すと、範囲が光ります。「広げる」「分ける」も試せます'))],
     erase: ['地図の「消す」を試す', 'eraser', slowly(() => openExample(...ISLAND, toMap, '島の地図を、別の練習帳に作りました。「消す」と「海・湖」でなぞって、ちがいを試せます'))],
+    namehint: ['名前の付け方のヒントを読む', 'dice', slowly(() => openExample(...PEOPLE, toNames, '人物の一覧の「名前を考える」を押すと、候補の下に「名前の付け方のヒント」があります'))],
     ask: ['質問してみる', 'ask', () => NS.AskView.open()],
     aicost: ['AI の料金の画面を見る', 'yen', () => App.openSettings('ai')],
     aikey: ['AI のキーの注意書きを見る', 'alert', () => App.openSettings('ai')],
@@ -518,6 +521,7 @@
     zoom: () => openExample(...ZOOM, toLook),
     world: () => openExample(...WORLD, toLook),
     planet: () => openExample(...PLANET, toStage),
+    namehint: () => openExample(...PEOPLE, toNames),
     ask: () => openExample(...ROWS, () => { App.navigate('home'); return until(() => document.querySelector('.home-ask')); }), // 作品を開いておくと、答えの下に「〇〇を開く」が出る
     ai: () => { App.navigate('home'); App.openSettings('ai'); return until(() => document.querySelector('.modal .ai-bill')); },
   }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key) || INFO.shows.indexOf(a.key) - INFO.shows.indexOf(b.key)); // 今回の新しいものを先に。あとは --show に書いた順

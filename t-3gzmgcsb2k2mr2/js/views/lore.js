@@ -622,10 +622,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const chips = h('div', { class: 'chips' });
     const genderBox = h('div', { class: 'chips' });
     const list = h('div', { class: 'name-list' });
+    let hintOpen = false;
+    const hintBox = h('div', { class: 'name-hint-box' }); // 名前の付け方のヒント（作り方を変えると、その分も入れかえる）
     const renderChips = () => {
       clear(chips);
       styleKeys.forEach((k) => chips.appendChild(h('button', { type: 'button', class: 'chip' + (style === k ? ' active' : ''), 'aria-pressed': style === k ? 'true' : 'false',
         onclick: () => { style = k; prefs[tab] = k; UI.lsSet('tsuzuri.namePref', prefs); renderChips(); roll(); } }, N.STYLES[k].label)));
+      clear(hintBox);
+      if (NS.NameHint) hintBox.appendChild(NS.NameHint.details(style, { open: hintOpen, onToggle: (v) => { hintOpen = v; } }));
       clear(genderBox);
       genderBox.hidden = !N.STYLES[style].person;
       [['any', 'どちらも'], ['m', '男性'], ['f', '女性']].forEach(([k, l]) => genderBox.appendChild(h('button', { type: 'button', class: 'chip' + (gender === k ? ' active' : ''),
@@ -664,7 +668,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       body: h('div', { class: 'stack names-dlg' },
         h('p', { class: 'small muted' }, '気に入った名前は、そのまま設定資料に足せます（和名は読みと、名だけ・姓だけの呼び方も一緒に登録します）。'),
         chips, genderBox,
-        list),
+        list, hintBox),
       actions: [{ label: 'ほかの候補', icon: 'dice', onClick: () => { roll(); return false; } }, { label: '閉じる', primary: true }],
     });
   }
@@ -1746,7 +1750,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         title: '造語のお金を考える', wide: true,
         body: h('div', { class: 'stack' },
           h('p', { class: 'small muted' }, 'この世界だけのお金の名前を、高い順に3段の組み合わせで考えます。気に入ったものを選ぶと、読みと換算ごと入ります（あとで1つずつ変えられます）。'),
-          chips, listEl),
+          chips, listEl, NS.NameHint ? NS.NameHint.details('money', {}) : null),
         actions: [{ label: 'ほかの案', onClick: () => { seed = Math.floor(Math.random() * 1e6); roll(); return false; } }, { label: '閉じる', primary: true }],
       });
     };

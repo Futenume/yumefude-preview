@@ -96,6 +96,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const line = (label, el) => h('label', { class: 'idea-line' }, h('span', { class: 'small' }, label), el);
     const wordLine = line('表記', word); const byLine = line('使う人', by);
     const readingRow = h('div', { class: 'reading-inputs', hidden: true }, readingSay, wordLine, line('読み', reading), byLine, people);
+    // 技名のときだけ出す、名前の付け方のヒント（js/namehint.js）
+    const skillHint = h('div', { class: 'skill-hint', hidden: true }, NS.NameHint ? NS.NameHint.details('skill', {}) : null);
     const cur = NS.App.currentChapter && NS.App.currentChapter();
     const plantSel = chapterSelect(P(), cur ? cur.id : '', '伏線を張った話');
     const payoffSel = chapterSelect(P(), '', '回収する話');
@@ -107,6 +109,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       fsRow.hidden = kind !== '伏線';
       readingRow.hidden = !NAMED.includes(kind);
       byLine.hidden = !skill;
+      skillHint.hidden = !skill;
       readingSay.textContent = skill ? '技や魔法の名前です。読みと使う人は、空でもかまいません。' : '普段とは違う読み方を登録すると、そのルビは添削で指摘しなくなります。';
       wordLine.firstChild.textContent = skill ? '技の名前' : '表記';
       word.placeholder = skill ? '例：紅蓮斬' : '例：足';
@@ -140,6 +143,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     [word, reading, by].forEach((el) => el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } }));
     wrap.appendChild(h('section', { class: 'quick-add card' },
       readingRow,
+      skillHint,
       fsRow,
       body,
       h('div', { class: 'row wrap' }, kindSel, tags, btn('メモする', { icon: 'plus', primary: true, onClick: add }))));
