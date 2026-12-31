@@ -213,7 +213,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         return;
       }
       record(p, { at: r.at, kind: 'quick', scope: r.scope, chapter: r.scope === 'chapter' && cur ? cur.title || '' : '', chars: r.chars, fun: r.scores.fun, novelty: r.scores.novelty, market: r.scores.market });
-      quickBox.append(
+      UI.put(quickBox,
         h('h3', null, '端末での採点', h('span', { class: 'sc-sub' }, '（文章の形から数えた目安・この端末の中だけで計算）')),
         verdictBox(r.scores.market),
         h('div', { class: 'sc-cards' }, AXES.map((a) => card(a, r.scores[a.id]))),

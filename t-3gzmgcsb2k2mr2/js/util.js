@@ -75,6 +75,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     return el;
   }
 
+  // 中身を足す（null や false は飛ばす）。ブラウザの el.append(...) は null を文字の「null」にしてしまうので、
+  // 「あるときだけ出す」物をまぜるときは、こちらを使う。
+  function put(el, ...children) {
+    append(el, children);
+    return el;
+  }
+
   function append(el, children) {
     children.forEach((c) => {
       if (c == null || c === false) return;
@@ -628,7 +635,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   NS.UI = {
-    h, append, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, printRoot, pickFile, readFileText,
+    h, append, put, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, printRoot, pickFile, readFileText,
     fmtDate, relTime, today, fmtNum, safeFilename, field, lsGet, lsSet, SWATCHES, afterPaint, hideToast, closeOnBack,
     /** その名前の絵があるか（ない名前は icon() が「i」の絵で代わりに描く。説明の文のボタンの絵を確かめるのに使う） */
     hasIcon: (name) => Object.prototype.hasOwnProperty.call(ICONS, name),

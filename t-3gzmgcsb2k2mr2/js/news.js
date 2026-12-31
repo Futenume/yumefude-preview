@@ -25,6 +25,16 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   // topics … 変わった所ごと。name＝所の名前、at＝開く先（js/places.js の名前。無くてもよい）、lines＝[種類, 文]
   const NEWS = [
     {
+      id: '2027-01-01',
+      title: '採点の画面の、余計な文字を消しました',
+      topics: [
+        { name: '作品の採点', at: 'score', lines: [
+          ['fix', '「良いところ」と「参考になりそうな作家」の間に、意味のない文字が1つ出ることがありました。'],
+          ['fix', '題材を読み取れず、「題材が近い人気作」の欄が出ないときに起きていました。点や中身は変わりません。'],
+        ] },
+      ],
+    },
+    {
       id: '2026-12-31-6',
       title: '参考になりそうな作家を、教えるようにしました',
       topics: [
