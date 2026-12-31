@@ -97,6 +97,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     ]);
   }
 
+  /** 「参考になりそうな作家」を選んだ理由の札 */
+  const PICK_WHY = { near: '題材が近い', gap: '点の低い項目が強い', wide: '書き方の幅を広げる' };
+
   let worksById = null;
   /** 題材の近い作品（採点の結果）は作品の一部の項目しか持たないので、基準の一覧の作品に置きかえる */
   function fullWork(w) {
@@ -227,6 +230,17 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           h('div', { class: 'sc-works' }, r.similar.map((w) => workCard(w, h('div', { class: 'chips' },
             w.shared.map((t) => h('span', { class: 'chip static' }, t)),
             (w.near || []).map((t) => h('span', { class: 'chip static muted' }, `近い題材：${t}`))))))) : null,
+        (r.authors || []).length ? h('div', { class: 'sc-block' }, h('h4', null, '参考になりそうな作家'),
+          h('p', { class: 'small muted' }, 'いまの題材・傾向と、点の低い項目に合わせて、下の人気作の一覧から選びました。端末の中だけで選んでいて、通信はしません。'),
+          h('div', { class: 'sc-authors' }, r.authors.map((a) => h('div', { class: 'sc-author' },
+            h('div', { class: 'sc-author-head' },
+              h('strong', null, a.author),
+              h('span', { class: 'sc-axis' }, PICK_WHY[a.reason] || '参考になりそうな人')),
+            h('p', { class: 'small' }, a.why),
+            (a.tags || []).length ? h('div', { class: 'chips' }, a.tags.map((t) => h('span', { class: 'chip static' }, t))) : null,
+            h('div', { class: 'sc-author-works' }, (a.works || []).map((w) => lazyDetails('sc-more sc-author-work',
+              `『${w.title}』${w.label}・${w.year}年`, () => [workCard(w)])))))),
+          h('p', { class: 'sc-note small muted' }, 'まねをするためではなく、「同じ題材で、どこを見せ場にしているか」を見るための一覧です。読むかどうかは自由です。')) : null,
         h('details', { class: 'sc-block sc-parts' }, h('summary', null, `項目ごとの内訳（細かい項目 ${r.items || 0}）`),
           h('p', { class: 'small muted' }, '項目の値（0〜100%）は、「はじめの点」に細かい項目の点を足し引きしたもの（「15／30」は配点30のうち15点）。項目の値に重みを掛けて平均し、厳しめの曲線で10点満点にしています（平均6割で約4.9点、8割で約7.3点、9割で約8.6点）。'),
           h('div', { class: 'sc-parts-grid' }, AXES.map((a) => h('div', { class: 'sc-part-col' },
