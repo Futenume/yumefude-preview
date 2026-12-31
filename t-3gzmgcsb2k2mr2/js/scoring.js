@@ -102,7 +102,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     fantasy: { label: '剣と魔法のファンタジー', common: 0.85, demand: 0.85,
       words: ['魔法', '魔術', '魔力', '魔王', '勇者', '騎士', '聖女', '精霊', 'ドラゴン', 'エルフ', 'ギルド', '冒険者', '詠唱', '結界', 'ダンジョン', '迷宮', '魔物', '魔獣', '王都'], weak: ['剣', '王国', '竜', '城'] },
     game: { label: 'ゲーム・仮想現実', common: 0.7, demand: 0.75,
-      words: ['ログイン', 'ログアウト', 'ステータス', 'レベルアップ', 'クエスト', 'NPC', 'プレイヤー', 'アバター', 'VR', '仮想現実', 'ゲームの中', '経験値', 'スキルツリー', 'ダンジョン攻略', 'ドロップ品', 'リスポーン', '運営'], weak: ['スキル', 'レベル', 'ゲーム', '装備', '攻略', '討伐'] },
+      words: ['ログイン', 'ログアウト', 'ステータス', 'レベルアップ', 'クエスト', 'NPC', 'プレイヤー', 'アバター', 'VR', '仮想現実', 'ゲームの中'], weak: ['スキル', 'レベル', 'ゲーム'] },
     school: { label: '学園', common: 0.85, demand: 0.75,
       words: ['教室', '放課後', '生徒会', '部活', '担任', '文化祭', '体育祭', '校舎', '屋上', '転校', 'クラスメイト', '授業', '高校生', '中学生'], weak: ['先輩', '後輩', '学校', '先生', '高校', '中学'] },
     romance: { label: '恋愛', common: 0.85, demand: 0.85,
@@ -125,32 +125,32 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     daily: { label: '日常', common: 0.5, demand: 0.55,
       words: ['いつもの朝', '朝ごはん', '休日', '散歩', '買い物', '近所', '商店街', 'コンビニ', '日常'], weak: ['いつもの', '帰り道'] },
     court: { label: '宮廷・後宮', common: 0.5, demand: 0.8,
-      words: ['後宮', '皇帝', '妃', '宦官', '女官', '宮廷', '王妃', '皇后', '侍女', '陛下', '殿下', '公爵', '令嬢', '舞踏会', '貴妃', '宮女', '側室', '太后', '皇太子', '東宮'], weak: ['王子', '王女', '王宮'] },
+      words: ['後宮', '皇帝', '妃', '宦官', '女官', '宮廷', '王妃', '皇后', '侍女', '陛下', '殿下', '公爵', '令嬢', '舞踏会'], weak: ['王子', '王女', '王宮'] },
     wa: { label: '和風・あやかし', common: 0.45, demand: 0.7,
-      words: ['あやかし', '式神', '陰陽', '神社', '巫女', '天狗', '帝都', '華族', '妖怪', '異能の家', '江戸', '長屋', '奉行所', '同心', '岡っ引き', '浪人', '旗本', '遊郭', '行灯', '囲炉裏', '大店', '女将', '町娘', '祠', '参道', '狐火', '祓い', '怨霊'], weak: ['鬼', '狐', '神様', '刀', '侍', '武士', '藩', '提灯', '障子', '羽織'] },
+      words: ['あやかし', '式神', '陰陽', '神社', '巫女', '天狗', '帝都', '華族', '妖怪', '異能の家'], weak: ['鬼', '狐', '神様'] },
     history: { label: '歴史', common: 0.35, demand: 0.55,
       words: ['藩', '幕府', '侍', '武士', '戦国', '江戸', '城下', '大名', '奉行', '独ソ戦', '大戦'], weak: ['将軍', '殿'] },
     music: { label: '音楽・芸術', common: 0.3, demand: 0.55,
       words: ['ピアノ', '演奏', '楽譜', '旋律', 'コンクール', 'オーケストラ', 'バイオリン', 'ギター', 'バンド', '画家', 'キャンバス', '舞台', '役者', '水墨', 'ダンス', '吹奏楽'], weak: ['歌', '絵', '音楽'] },
     food: { label: '料理・食', common: 0.4, demand: 0.6,
-      words: ['料理', '味噌汁', '台所', '包丁', '食卓', '献立', 'レシピ', '弁当', '煮込', '出汁', '厨房', '食堂', '定食', '居酒屋', '板前', '下ごしらえ', '味付け', '食材', '喫茶'], weak: ['美味し', 'おいし', '鍋', '菓子', '調理'] },
+      words: ['料理', '味噌汁', '台所', '包丁', '食卓', '献立', 'レシピ', '弁当', '煮込', '出汁'], weak: ['美味し', 'おいし', '鍋'] },
     ability: { label: '異能・能力バトル', common: 0.65, demand: 0.7,
-      words: ['異能', '能力者', '超能力', '覚醒', '能力を', '発動', '異能力', '念動', '読心', '時を止め', '能力に目覚'], weak: ['能力', '力が', '超常'] },
+      words: ['異能', '能力者', '超能力', '覚醒', '能力を', '発動'], weak: ['能力', '力が'] },
     loop: { label: 'ループ・やり直し', common: 0.45, demand: 0.7,
-      words: ['ループ', 'やり直し', '巻き戻', '死に戻', '同じ日を', '何度目', 'タイムリープ', '時間が戻', '何周目', '前の周', '同じ朝', '前回の記憶'], weak: ['繰り返'] },
+      words: ['ループ', 'やり直し', '巻き戻', '死に戻', '同じ日を', '何度目', 'タイムリープ'], weak: ['繰り返'] },
     deathgame: { label: 'デスゲーム・頭脳戦', common: 0.5, demand: 0.7,
-      words: ['デスゲーム', 'ゲームマスター', '脱落', '頭脳戦', '駆け引き', '特別試験', '退学', '脱出ゲーム', '命懸けの', '裏切り者', '参加者たち'], weak: ['生き残', '勝者', '敗者', 'ルール', 'ポイント', '投票'] },
+      words: ['デスゲーム', 'ゲームマスター', '脱落', '頭脳戦', '駆け引き', '特別試験', '退学'], weak: ['生き残', '勝者', '敗者', 'ルール', 'ポイント'] },
     nation: { label: '国づくり・領地経営', common: 0.55, demand: 0.75,
-      words: ['領地', '領主', '開拓', '村づくり', '国づくり', '建国', '内政', '交易', '領民', '年貢', '代官', '治水', '関所', '砦', '徴税'], weak: ['税', '街道', '村', '国王', '政'] },
+      words: ['領地', '領主', '開拓', '村づくり', '国づくり', '建国', '内政', '交易'], weak: ['税', '街道', '村'] },
     illness: { label: '病・余命', common: 0.45, demand: 0.65,
       words: ['余命', '病室', '入院', '手術', '発作', '治療', '余命宣告', '難病'], weak: ['病気', '病院'] },
     sports: { label: 'スポーツ・競技', common: 0.45, demand: 0.6,
-      words: ['陸上部', '陸上競技', '駅伝', '野球', '甲子園', 'サッカー', 'バスケ', 'バレーボール', 'テニス', '試合', '大会', '監督', 'コーチ', '部員', 'ロードレース', '自転車競技', 'リレー', '短距離', '将棋', '対局', '棋士', '早押し', 'グラウンド', 'ユニフォーム', '練習試合', '予選', '決勝', '合宿', '部活動', '選手権'],
+      words: ['陸上部', '陸上競技', '駅伝', '野球', '甲子園', 'サッカー', 'バスケ', 'バレーボール', 'テニス', '試合', '大会', '監督', 'コーチ', '部員', 'ロードレース', '自転車競技', 'リレー', '短距離', '将棋', '対局', '棋士', '早押し', 'グラウンド', 'ユニフォーム'],
       weak: ['チーム', '記録', '勝負', 'ゴール', 'クイズ', 'レース'] },
     medical: { label: '医療', common: 0.45, demand: 0.65,
-      words: ['医師', '医者', '看護師', '患者', '診察', '救急', 'カルテ', '病棟', '外科', '内科', '研修医', '手術室', '執刀', 'ホスピス', '診療', '処方', '投薬', '救命', '集中治療', '薬剤師', '病名'], weak: ['病院', '白衣', '看護', '入院', '検査'] },
+      words: ['医師', '医者', '看護師', '患者', '診察', '救急', 'カルテ', '病棟', '外科', '内科', '研修医', '手術室', '執刀', 'ホスピス', '診療', '処方'], weak: ['病院', '白衣', '看護'] },
     crime: { label: '犯罪・ノワール', common: 0.45, demand: 0.6,
-      words: ['麻薬', '密売', '暴力団', 'ヤクザ', '組長', '抗争', '殺し屋', '売人', '詐欺', '横領', '借金', '闇金', '密輸', 'マフィア', 'カルテル', '強盗', '恐喝', '脅迫', '裏社会', '前科', '共犯', '証拠隠滅'], weak: ['組織', '取引', '大金', '刑務所'] },
+      words: ['麻薬', '密売', '暴力団', 'ヤクザ', '組長', '抗争', '殺し屋', '売人', '詐欺', '横領', '借金', '闇金', '密輸', 'マフィア', 'カルテル'], weak: ['組織', '取引', '大金'] },
     society: { label: '社会・いまの問題', common: 0.35, demand: 0.6,
       words: ['SNS', '炎上', 'ネットニュース', '世間', '差別', '貧困', '虐待', '格差', '推し', 'ファンダム', '配信者', 'カルト', '誘拐事件'], weak: ['ニュース', 'ネット', 'ファン'] },
   };
@@ -442,47 +442,6 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     m.voiceEndings = [...endCount.entries()].filter(([, v]) => v >= 2).map(([k]) => k);
     m.desireEarly = /たい[。、！」]|なりたい|目指|願い|誓|決めた|決意/.test(plain.slice(0, 4000));
 
-    // 人物どうしのつながり（設定資料の「関係」）
-    m.relationPeople = people.filter((e) => Array.isArray(e.relations) && e.relations.length).length;
-
-    // 冒頭に出てくる名前の数（設定資料に登録した名前＋「○○さん」などで呼ばれる名前。多すぎると1ページで覚えきれない）
-    const headNames = new Set();
-    entries.forEach((e) => {
-      [e.name, ...(Array.isArray(e.aliases) ? e.aliases : [])].forEach((n) => {
-        const t = String(n || '').trim();
-        if (t.length >= 2 && head.includes(t)) headNames.add(t);
-      });
-    });
-    NAME_RE.lastIndex = 0;
-    let hn;
-    while ((hn = NAME_RE.exec(head))) if (!NAME_STOP.has(hn[1])) headNames.add(hn[1]);
-    m.openingNames = headNames.size;
-
-    // 場面の切り替えの目印（空行だけの区切り・◇などの記号・「翌日」などの書き出し）
-    const SCENE_MARK = /^[\s　]*(?:[◇◆＊※〇○●■□]{1,5}|[―ー－—]{2,}|\*(?:[\s　]*\*){1,4})[\s　]*$/;
-    const TIMEJUMP = /^(?:翌日|翌朝|翌晩|翌月|翌年|その夜|その日の夜|その翌日|数日後|数週間後|数か月後|数ヶ月後|数年後|一週間後|一か月後|一年後|しばらくして|やがて|次の日|それから[一二三四五六七八九十0-9]+)/;
-    let breaks = 0;
-    chs.forEach((c) => {
-      const lines = String(c.plain || '').split('\n');
-      let blank = 0;
-      lines.forEach((ln, i) => {
-        const t = ln.replace(/[\s　]+$/, '');
-        if (!t.replace(/[\s　]/g, '')) { blank++; return; }
-        if (SCENE_MARK.test(t)) breaks++;
-        else if (blank >= 1 && i > 1 && TIMEJUMP.test(t.replace(/^[\s　]+/, ''))) breaks++;
-        blank = 0;
-      });
-    });
-    m.sceneBreaks = breaks;
-    m.sceneBreakPer10k = chars ? (breaks * 10000) / chars : 0;
-
-    // 話ごとの長さのそろい（300字以上の話が3つ以上あるときだけ）
-    const chLens = chs.map((c) => visLen(c.plain)).filter((n) => n >= 300);
-    const chMean = chLens.length ? chLens.reduce((x, y) => x + y, 0) / chLens.length : 0;
-    m.chapterCount = chLens.length;
-    m.chapterSpread = chLens.length >= 3 && chMean
-      ? Math.sqrt(chLens.reduce((x, y) => x + (y - chMean) * (y - chMean), 0) / chLens.length) / chMean : null;
-
     // 起伏：本文を区切って、気持ち・対立・五感の言葉の濃さを比べる
     const segLen = Math.max(800, Math.min(4000, Math.round(plain.length / 12)));
     const segs = [];
@@ -601,10 +560,6 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     m.titleDefault = !title || /^無題/.test(title);
     const titleHints = [].concat(...Object.keys(TAGS).map((k) => TAGS[k].words), peopleNames, lore.map((e) => String(e.name || '')).filter((n) => n.length >= 2));
     m.titleTells = !m.titleDefault && titleHints.some((w) => w && title.includes(w));
-    // 題名に入っている「定番語」（よくある言葉だけで作られていないかを見る）
-    const TITLE_COMMON = ['転生', '転移', '最強', 'チート', '無双', '悪役令嬢', '婚約破棄', '追放', 'ざまぁ', 'スキル', 'スローライフ',
-      '勇者', '魔王', '聖女', 'ハーレム', '異世界', 'ダンジョン', 'レベル', '無能', '底辺', '最弱', '成り上がり', '辺境'];
-    m.titleCommon = m.titleDefault ? [] : TITLE_COMMON.filter((w) => title.includes(w));
     m.synopsis = visLen(String(project.synopsis || ''));
     m.goalTotal = project.goal && Number(project.goal.total) > 0 ? Number(project.goal.total) : 100000;
     m.whole = !opts.chapterId;
@@ -683,9 +638,6 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         '冒頭で名前のある人物を出すか、会話を入れて、誰の話なのかを早めに見せましょう。'),
       sub('cliche', 'よく見る書き出し', 0.2, o.cliche ? 1 : 0, o.cliche ? '目覚め・自己紹介から始まる' : 'なし',
         '目覚めや自己紹介から始める冒頭は、新人賞の下読みでよく見る形です。事件の途中から始めるなど、入り方を変えてみましょう。', { neg: true }),
-      sub('crowd', '冒頭の名前の多さ', 0.15, m.openingNames >= 5 ? 1 : m.openingNames === 4 ? 0.5 : 0,
-        `はじめの400字に出てくる名前 ${m.openingNames}人（3人までが目安）`,
-        'はじめの1ページに名前がたくさん出ると、読む人は覚えきれません。顔を出すのは2〜3人までにして、残りはあとの場面で出しましょう。', { neg: true }),
       sub('errors', '冒頭の誤り・注意', 0.4, Math.min(0.4, o.errors * 0.12 + o.warnings * 0.05) / 0.4,
         `誤り ${o.errors}件・注意 ${o.warnings}件（はじめの2,000字）`,
         '冒頭の誤字や読みにくさで、読むのをやめられることがあります。「添削」で冒頭を直しましょう。', { neg: true }),
@@ -710,10 +662,6 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       sub('para', '地の文の段落の長さ', 0.2, ramp(m.avgParagraph, paraLimit, paraLimit * 1.6, 0, 1),
         `地の文の段落 平均${Math.round(m.avgParagraph)}字（${paraLimit}字を超えると減点）`,
         '地の文の段落を短めに区切ると、ページが詰まって見えず、テンポよく読めます。', { neg: true }),
-      sub('scene', '場面の切り替えの目印', 0.1,
-        m.chars < 2000 ? PRIOR : clamp01(m.sceneBreakPer10k / 1.5),
-        m.chars < 2000 ? '本文が短いので数えていません' : `場面の変わり目の印（空行＋記号や「翌日」など）${m.sceneBreaks}か所（1万字に1〜2か所が目安）`,
-        '場面や日が変わる所で、空行や「◇」を入れたり、「翌日」から書き始めたりすると、読む人が迷いません。'),
       sub('runs', '同じ形の続きすぎ', 0.15, ramp(runsPer10k, 0.5, 3, 0, 1),
         `会話を挟まず地の文が${narrLimit.toLocaleString()}字を超えて続く所 ${longN}か所・地の文を挟まず会話が${dlgLimit}段落を超えて続く所 ${longD}か所`,
         '地の文だけが長く続く所には会話を、会話だけが続く所には動きや表情の地の文を挟みましょう。', { neg: true }),
@@ -810,10 +758,6 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       sub('ending', '台詞の語尾の描き分け', 0.18, few ? 0.3 : [0.2, 0.4, 0.6, 0.8, 1][Math.min(4, en)],
         few ? '台詞が少ないので測れません' : `台詞の語尾 ${en ? m.voiceEndings.slice(0, 6).join('・') : 'なし'}（4種類で満点）`,
         '人物ごとに口調や語尾（〜です・〜だよ・〜じゃ など）や口ぐせを決めましょう。'),
-      sub('relation', '人物どうしのつながり', 0.12,
-        m.people >= 2 ? clamp01(m.relationPeople / Math.min(4, m.people)) : (m.people ? 0.5 : 0.25),
-        m.people >= 2 ? `設定資料で関係を書いた人物 ${m.relationPeople}人／${m.people}人` : '設定資料の人物が1人以下です',
-        '設定資料の人物の「関係」に、だれとだれがどうつながっているかを書きましょう（相関図にも出ます）。関係がはっきりすると、人物が動きやすくなります。'),
       sub('goal', '目的・願い', 0.25, m.heroGoal ? 1 : m.anyGoal ? 0.7 : m.desireEarly ? 0.55 : 0.25,
         m.heroGoal ? '主人公の目的あり（設定資料）' : m.anyGoal ? '目的のある人物あり（設定資料）' : m.desireEarly ? '序盤に願い・決意の言葉あり' : 'まだ見えません',
         '主人公が「何をしたいのか」を序盤ではっきりさせましょう（設定資料の人物の「目的」に書くと、採点にも使います）。'),
@@ -856,10 +800,6 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         manyTropes ? 'よく見る型が多いので数えません' : rare.length ? `基準の人気作にない組み合わせ：${rare.join('、')}` : 'なし（基準の人気作にもある組み合わせ）',
         '基準の人気作にない題材の組み合わせを探してみましょう（例：後宮×薬の知識、辞書作り×恋愛）。'),
     ];
-    conceptSubs.push(sub('title', '題名によくある言葉', 0.1,
-      m.titleCommon.length ? 1 : 0,
-      m.titleDefault ? 'なし（無題）' : m.titleCommon.length ? `題名によくある言葉：${m.titleCommon.join('・')}` : 'よくある言葉は入っていません',
-      '題名に「転生」「最強」「悪役令嬢」などの定番語だけを並べると、ほかの作品にうもれます。ひとつは、その作品だけの言葉を入れましょう。', { neg: true }));
     const concept = fromSubs(0.1, conceptSubs);
     const conceptDetail = common == null ? 'はっきりした題材を読み取れませんでした（ふつうとして数えます）' : `題材：${top.map((t) => t.label).join('・')}` + (combo ? '（人気作に少ない組み合わせあり）' : '');
 
@@ -960,15 +900,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // 題材の需要：題材ごとの読者の多さの目安と、同じ傾向・同じ題材の人気作の数
     const top = m.tags.filter((t) => t.strength >= 0.35).slice(0, 2);
     const ws = top.reduce((x, t) => x + t.strength, 0);
-    // 同じ題材の人気作の数：同じ傾向（一般文芸／ラノベ）はそのまま、もう一方の傾向は半分、近い題材は1/4で数える
-    const same = (id) => WORKS.filter((w) => w.tags.includes(id)).reduce((x, w) => x + (w.kind === m.kind ? 1 : 0.5), 0)
-      + (NEAR_TAGS[id] || []).reduce((x, u) => x + 0.25 * WORKS.filter((w) => w.kind === m.kind && w.tags.includes(u)).length, 0);
+    const same = (id) => WORKS.filter((w) => w.kind === m.kind && w.tags.includes(id)).length;
     const readers = top.length ? top.reduce((x, t) => x + t.strength * TAGS[t.id].demand, 0) / ws : 0.55;
     const proven = top.length ? top.reduce((x, t) => x + t.strength * clamp01(same(t.id) / 4), 0) / ws : 0.55;
     const demandSubs = [
       sub('readers', '読者の多さの目安', 0.6, readers, top.length ? `${top.map((t) => `${t.label} ${pct(TAGS[t.id].demand)}`).join('・')}（題材ごとの目安）` : '題材を読み取れないので、ふつうとして数えます',
         '読者の多い題材（恋愛・ミステリー・異世界・後宮など）と、自分の強みを組み合わせる手もあります。'),
-      sub('proven', '同じ題材の人気作', 0.4, proven, top.length ? `基準の人気作のうち同じ題材と近い題材：${top.map((t) => `${t.label} ${Math.round(same(t.id) * 10) / 10}作ぶん`).join('・')}（${light ? 'ライトノベル・Web 発' : '一般文芸'}は1作、もう一方の傾向は0.5作、近い題材は0.25作として数え、4作ぶんで満点）` : '題材を読み取れないので、ふつうとして数えます',
+      sub('proven', '同じ題材の人気作', 0.4, proven, top.length ? `基準の人気作のうち${light ? 'ライトノベル・Web 発' : '一般文芸'}で同じ題材：${top.map((t) => `${t.label} ${same(t.id)}作`).join('・')}（4作で満点）` : '題材を読み取れないので、ふつうとして数えます',
         '同じ傾向・同じ題材で売れた作品を読み、読者が何を楽しみにしているかを確かめましょう（下の「基準にした人気作」で題材ごとに見られます）。'),
     ];
     const demand = fromSubs(0, demandSubs);
@@ -978,18 +916,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const sweet = n <= 2 ? 0.3 : n < 6 ? ramp(n, 2, 6, 0.3, 1) : n <= 8 ? 1 : ramp(n, 8, 10, 1, 0.8);
     const sweetDetail = `奇抜さ ${n.toFixed(1)}点（6〜8点がいちばん売りやすい目安：低いと既視感、高すぎると読む人を選ぶ）`;
 
-    const comp0 = m.whole ? clamp01(Math.sqrt(m.chars / m.goalTotal)) : 0.6 * clamp01(m.chars / 3000);
-    const compDetail = m.whole ? `${m.chars.toLocaleString()}字（目標 ${m.goalTotal.toLocaleString()}字）` : `1話だけの採点（${m.chars.toLocaleString()}字）`;
-    const lenSubs = [
-      sub('total', '書けている量', 0.9, comp0, compDetail,
-        '本にするには、物語を最後まで書き上げることが必要です（目標の字数は「目標」で変えられます）。'),
-      sub('even', '話ごとの長さのそろい', 0.1,
-        m.chapterSpread == null ? PRIOR : ramp(m.chapterSpread, 0.3, 0.75, 1, 0),
-        m.chapterSpread == null ? `300字以上の話が ${m.chapterCount}話（3話以上あるとき、そろいを見ます）`
-          : `話の長さのばらつき ${Math.round(m.chapterSpread * 100)}%（30%くらいまでがそろっている目安）`,
-        '1話の長さがそろっていると、読む人は「あと1話だけ」の見当をつけやすくなります。長すぎる話は2つに分けましょう。'),
-    ];
-    const comp = fromSubs(0, lenSubs);
+    const comp = m.whole ? clamp01(Math.sqrt(m.chars / m.goalTotal)) : 0.6 * clamp01(m.chars / 3000);
+    const compDetail = m.whole ? `${m.chars.toLocaleString()}字（目標 ${m.goalTotal.toLocaleString()}字）` : `1話だけの採点（${m.chars.toLocaleString()}字）なので、分量は控えめに数えます`;
 
     const parts = [
       part('fun', '面白さ', 0.3, fun.score / 10, `面白さ ${fun.score.toFixed(1)}点`, '「面白さ」の項目を伸ばすのが、いちばんの近道です。', null, true),
@@ -1001,67 +929,21 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         n < 6 ? '「よくある話」と思われないよう、ひとつ新しい要素を足しましょう。' : '新しすぎる所は、分かりやすい入口（なじみのある舞台や感情）で包みましょう。', n < 6 ? 'honzuki' : 'kagami', true),
       part('chara', '人物', 0.1, fun.chara, '面白さの「人物の立ち方」と同じ', '印象に残る主人公は、続きを読ませる一番の力です。', 'haruhi', true),
       part('read', '読みやすさ', 0.05, fun.read, '面白さの「読みやすさ・表記」と同じ', '読みやすさは、最後まで読んでもらう土台です。', null, true),
-      part('length', '分量', 0.15, comp, compDetail, '本にするには、物語を最後まで書き上げることが必要です（目標の字数は「目標」で変えられます）。', null, true,
-        { subs: lenSubs }),
+      part('length', '分量', 0.15, comp, compDetail, '本にするには、物語を最後まで書き上げることが必要です（目標の字数は「目標」で変えられます）。', null, true),
     ];
     return { score: total(parts), parts };
   }
 
   /** 似ている人気作（題材の重なりで選ぶ） */
-  /**
-   * 「近い題材」の表：同じ題材の人気作が少ないとき、ここに書いた題材の作品も参考に出す。
-   * （どれも読んだ人が「この題材が好きなら、こちらも」と並べて語ることの多い組み合わせ）
-   */
-  const NEAR_TAGS = {
-    isekai: ['fantasy', 'game', 'ability'],
-    game: ['isekai', 'sf', 'ability'],
-    ability: ['fantasy', 'sf', 'school'],
-    deathgame: ['mystery', 'horror', 'ability'],
-    loop: ['sf', 'mystery'],
-    court: ['history', 'romance', 'society'],
-    wa: ['history', 'horror', 'family'],
-    nation: ['history', 'war', 'society'],
-    crime: ['mystery', 'society'],
-    sports: ['coming', 'school'],
-    food: ['work', 'daily', 'family'],
-    medical: ['work', 'society', 'illness'],
-    illness: ['family', 'romance', 'medical'],
-    music: ['coming', 'school', 'work'],
-    war: ['history', 'nation', 'sf'],
-    horror: ['mystery', 'wa', 'deathgame'],
-    daily: ['family', 'work', 'food'],
-  };
-
-  /** 題材が近い人気作（同じ傾向の作品を先に。同じ題材が少ない題材では「近い題材」からも出す） */
-  function similarWorks(m, limit) {
-    const lim = Number.isFinite(limit) ? limit : 6;
+  function similarWorks(m) {
     const st = m.tagStrength;
-    // 近い題材を、半分の強さで数える
-    const near = {};
-    Object.keys(st).forEach((t) => {
-      if ((st[t] || 0) < 0.25) return;
-      (NEAR_TAGS[t] || []).forEach((u) => { if ((st[u] || 0) < 0.25) near[u] = Math.max(near[u] || 0, st[t] * 0.5); });
-    });
-    const list = WORKS.map((w) => {
+    return WORKS.map((w) => {
       const shared = w.tags.filter((t) => (st[t] || 0) >= 0.25);
-      const nearTags = shared.length ? [] : w.tags.filter((t) => near[t]);
-      let s = shared.length
-        ? shared.reduce((x, t) => x + st[t], 0) / Math.sqrt(w.tags.length)
-        : nearTags.reduce((x, t) => x + near[t], 0) / Math.sqrt(w.tags.length);
-      if ((shared.length || nearTags.length) && w.kind === m.kind) s += 0.15;
-      if ((shared.length || nearTags.length) && m.multiNarrator && w.multi) s += 0.1;
-      return {
-        work: w, score: s,
-        shared: shared.map((t) => TAGS[t].label),
-        near: nearTags.map((t) => TAGS[t].label),
-      };
-    }).filter((x) => x.shared.length || x.near.length).sort((a, b) => b.score - a.score);
-    // 同じ傾向（一般文芸／ライトノベル・Web 発）の作品を先に入れる
-    const mine = list.filter((x) => x.work.kind === m.kind);
-    const others = list.filter((x) => x.work.kind !== m.kind);
-    const keep = Math.min(mine.length, Math.max(lim - 2, 3));
-    return mine.slice(0, keep).concat(others.slice(0, Math.max(0, lim - keep)))
-      .sort((a, b) => b.score - a.score).slice(0, lim);
+      let s = shared.reduce((x, t) => x + st[t], 0) / Math.sqrt(w.tags.length);
+      if (shared.length && w.kind === m.kind) s += 0.15;
+      if (shared.length && m.multiNarrator && w.multi) s += 0.1;
+      return { work: w, score: s, shared: shared.map((t) => TAGS[t].label) };
+    }).filter((x) => x.shared.length).sort((a, b) => b.score - a.score).slice(0, 3);
   }
 
   const WORK_BY_ID = new Map(WORKS.map((w) => [w.id, w]));
@@ -1150,7 +1032,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       items,
       tags: m.tags,
       tropes: m.tropes,
-      similar: similarWorks(m).map((x) => ({ id: x.work.id, title: x.work.title, author: x.work.author, year: x.work.year, label: x.work.label, shared: x.shared, near: x.near, kind: x.work.kind, why: x.work.why, facts: x.work.facts, src: x.work.src })),
+      similar: similarWorks(m).map((x) => ({ id: x.work.id, title: x.work.title, author: x.work.author, year: x.work.year, label: x.work.label, shared: x.shared, why: x.work.why, facts: x.work.facts, src: x.work.src })),
       tips,
       strengths,
       notes,
@@ -1166,15 +1048,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const lim = Number.isFinite(limit) ? Math.max(0, limit) : 25;
     const st = (result && result.metrics && result.metrics.tagStrength) || {};
     const kind = result && result.kind;
-    // 近い題材も半分の強さで数える（同じ題材の作品が少ない題材でも、近い作品が送られるように）
-    const near = {};
-    Object.keys(st).forEach((t) => {
-      if ((st[t] || 0) < 0.25) return;
-      (NEAR_TAGS[t] || []).forEach((u) => { if ((st[u] || 0) < 0.25) near[u] = Math.max(near[u] || 0, st[t] * 0.5); });
-    });
     const rest = WORKS.map((w, i) => ({ w, i })).filter((x) => !x.w.anchor).map((x) => ({
-      w: x.w, i: x.i,
-      s: x.w.tags.reduce((a, t) => a + (st[t] || 0) + (near[t] || 0), 0) / Math.sqrt(x.w.tags.length) + (x.w.kind === kind ? 0.15 : 0),
+      w: x.w, i: x.i, s: x.w.tags.reduce((a, t) => a + (st[t] || 0), 0) / Math.sqrt(x.w.tags.length) + (x.w.kind === kind ? 0.1 : 0),
     })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, lim).map((x) => x.w);
     return WORKS.filter((w) => w.anchor).concat(rest);
   }

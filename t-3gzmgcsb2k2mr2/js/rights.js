@@ -21,6 +21,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     ['責任について', DUTY],
     ['夢筆の写し', '自分で使うために、夢筆を1つのファイルにした「1ファイル版」などを、自分の端末に取っておくのは、かまいません。ほかの人に配ることや、別のサイトに置くことは、ご遠慮ください。'],
     ['ほかの人が作った部品', '夢筆の一部は、ほかの人が作った部品です。その部品には、それぞれの決まりがあります。'],
+    ['読み上げの AI', '人物ごとに声を変える読み上げでは、Zyphra 社の「ZONOS3-Mini」を使うことができます。プログラム（js/vendor/zonos/）の決まりは MIT、声を作る本体（モデル。押したときだけ、この端末に受け取ります）は、公式のモデルページ（Zyphra/ZONOS3-Mini）で Apache License 2.0 と示されています。声は、この AI に最初から入っているものだけを使い、実在の人の声は入れていません。'],
   ];
 
   const h = (...a) => NS.UI.h(...a);
@@ -43,11 +44,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
   /** 決まりの一覧 */
   function list() {
-    const [work, duty, copy, part] = RULES;
+    const [work, duty, copy, part, voice] = RULES;
     const row = ([head, say], more) => h('div', null, h('dt', null, head), h('dd', null, say, more ? h('span', { class: 'rights-more' }, more) : null));
     /** 長い文は、1文ずつ行を分ける（文は変えない） */
     const says = (head, list) => h('div', null, h('dt', null, head), h('dd', null, list.map((t) => h('span', { class: 'rights-say' }, t))));
-    return h('dl', { class: 'rights-list' }, row(work), says(duty[0], duty[1].match(/[^。]+。/g)), row(copy), row(part, parts()), says('投稿サイト', NS.Publish.NOTICE));
+    return h('dl', { class: 'rights-list' }, row(work), says(duty[0], duty[1].match(/[^。]+。/g)), row(copy), row(part, parts()), row(voice), says('投稿サイト', NS.Publish.NOTICE));
   }
 
   /** 設定の「データ」に出す */

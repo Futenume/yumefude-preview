@@ -157,9 +157,11 @@
     var b = await model(base, 'backbone', '読み上げの本体');
     if (b) { grand += b.total; firstShard = b.first; } else bad.push('本体が読めません。');
 
+    // 読み上げのとき実際に読み込むのは backbone と zac の2つだけ（servers/web の worker.ts）。
+    // zac-full_mr などは、使わないので数に入れない。
     var codec = null;
-    for (var i = 0; i < 4 && !codec; i++) {
-      var dir = ['zac-keep2_plain', 'zac-keep2', 'zac-full_mr', 'zac'][i];
+    for (var i = 0; i < 2 && !codec; i++) {
+      var dir = ['zac', 'zac-keep2'][i];
       try {
         var rr = await fetch(base + dir + '/manifest.json', { method: 'HEAD', cache: 'no-store' });
         if (rr.ok) codec = dir;
@@ -171,11 +173,15 @@
       if (c) grand += c.total;
     }
 
+    // ここから下は、夢筆の読み上げでは使わないもの（大きさだけ見せて、数には入れない）
+    try {
+      var ex = await fetch(base + 'zac-full_mr/manifest.json', { method: 'HEAD', cache: 'no-store' });
+      add(null, '使わない分（高音質の別の部品）', ex.ok ? 'あります（読み上げでは使いません）' : 'ありません');
+    } catch (e5) { add(null, '使わない分（高音質の別の部品）', '分かりません'); }
     try {
       var st = await size(base + 'companions/steer.gguf');
-      add(true, '声づくりの部品', st === null ? 'あります（大きさ不明）' : fmt(st));
-      if (st) grand += st;
-    } catch (e4) { add(null, '声づくりの部品', '見つかりません（女性・子どもの声づくりに使うもの）'); }
+      add(null, '声づくりの部品', (st === null ? 'あります' : fmt(st)) + '（読み上げでは使いません）');
+    } catch (e4) { add(null, '声づくりの部品', '見つかりません（読み上げでは使いません）'); }
 
     if (firstShard) {
       try {
@@ -189,7 +195,7 @@
         add(true, '受け取る速さ', fmt(got) + ' を ' + secs.toFixed(1) + '秒（毎秒 ' + mbps.toFixed(1) + 'MB）');
         if (grand > 0 && mbps > 0) {
           var mins = (grand / 1048576) / mbps / 60;
-          add(null, '全部で', fmt(grand) + '／この速さなら 約' + (mins < 1 ? '1分より短い' : Math.round(mins) + '分'));
+          add(null, '読み上げに要る分（全部で）', fmt(grand) + '／この速さなら 約' + (mins < 1 ? '1分より短い' : Math.round(mins) + '分'));
         }
       } catch (e5) { add(false, '受け取る速さ', why(e5)); }
     }

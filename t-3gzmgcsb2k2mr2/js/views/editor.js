@@ -736,6 +736,26 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** 人物ごとの声で読むか（最初はオン。人物が1人もいない作品では、ひとつの声で読む） */
   const castOn = () => PREF.speakCast !== false && !!NS.Voice && castPeople().length > 0;
 
+  // ───── AI の声（人間らしい声。js/voiceai.js。約1GB を、押したときだけ読み込む） ─────
+  /** いま AI の声で読めるか（読み込みが終わっていて、オンのとき） */
+  const aiOn = () => !!(PREF.speakAi && NS.VoiceAI && NS.VoiceAI.step === 'ready' && NS.VoiceAI.voices.length);
+  /** AI の声の、人物ごとの割りあて */
+  function aiCast() {
+    if (!NS.VoiceAI) return null;
+    const people = castPeople().map((e) => ({ id: e.id, name: e.name, gender: (e.fields || {}).gender, age: (e.fields || {}).age }));
+    if (!PREF.speakAiPick || typeof PREF.speakAiPick !== 'object') PREF.speakAiPick = {};
+    return NS.VoiceAI.assign(people, NS.VoiceAI.voices, PREF.speakAiPick);
+  }
+  /** 今の声を止める・再開する（AI の声でも、端末の声でも） */
+  function speakPause(sp) {
+    if (sp && sp.ai && sp.audio) { try { sp.audio.pause(); } catch (e) { /* 何もしない */ } return; }
+    try { window.speechSynthesis.pause(); } catch (e) { /* 何もしない */ }
+  }
+  function speakResume(sp) {
+    if (sp && sp.ai && sp.audio) { const go = sp.audio.play(); if (go && go.catch) go.catch(() => { /* 何もしない */ }); return; }
+    try { window.speechSynthesis.resume(); } catch (e) { /* 何もしない */ }
+  }
+
   // 話し手を直した分は、この端末に覚えておく（作品ID｜話ID｜台詞の印 → { i: 人物ID, at: 直した時刻 }）
   const fixStore = () => {
     if (!PREF.speakFix || typeof PREF.speakFix !== 'object') PREF.speakFix = {};
@@ -786,7 +806,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const list = speakPlan(text, from, to);
     if (!list.length) { toast('読み上げる文がありません'); return; }
     window.speechSynthesis.cancel();
-    S.speak = { list, i: 0, paused: false, cur: null, cast: castOn() ? castNow() : null };
+    S.speak = { list, i: 0, paused: false, cur: null, cast: castOn() ? castNow() : null, ai: aiOn() ? aiCast() : null, audio: null, making: false };
     renderSpeakBar();
     speakNext();
   }
@@ -817,6 +837,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
     const say = speakableText(S.textarea.value.slice(s.start, s.end));
     if (!/[^\s　…・「」『』（）()、。！？!?]/.test(say)) { sp.i++; speakNext(); return; }
+    if (sp.ai) { speakAi(sp, s, say); return; }
     const u = new window.SpeechSynthesisUtterance(say);
     u.lang = 'ja-JP';
     const base = PREF.speakRate || 1;
@@ -838,9 +859,55 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     window.speechSynthesis.speak(u);
   }
 
+  /**
+   * AI の声で、1つ読む。音を作ってから鳴らす（最初の1文は、数秒かかることがある）。
+   * 作れなかったときは、その読み上げの間だけ、端末の声に戻す。
+   */
+  function speakAi(sp, s, say) {
+    const V = NS.VoiceAI;
+    const v = (sp.cast ? V.voiceFor(s, sp.ai) : sp.ai.narration) || {};
+    const token = {};
+    sp.token = token;
+    sp.making = true;
+    sp.audio = null;
+    renderSpeakBar();
+    V.say(say, v.id).then((url) => {
+      if (!S || S.speak !== sp || sp.token !== token) return;
+      sp.making = false;
+      const audio = new Audio(url);
+      audio.playbackRate = Math.min(3, Math.max(0.5, PREF.speakRate || 1));
+      sp.audio = audio;
+      const go2next = () => { if (S && S.speak === sp && sp.token === token) { sp.i++; speakNext(); } };
+      audio.onended = go2next;
+      audio.onerror = go2next;
+      renderSpeakBar();
+      const go = audio.play();
+      if (go && go.catch) go.catch(() => { /* 鳴らせないときは、次へ */ });
+      aiPrefetch(sp);
+    }).catch((e) => {
+      if (!S || S.speak !== sp || sp.token !== token) return;
+      sp.making = false;
+      sp.ai = null;
+      toast('AI の声で読めませんでした（' + V.jp(e) + '）。端末の声で読みます。', 'error');
+      speakNext();
+    });
+  }
+
+  /** 次の区切りの音を、鳴らしている間に作っておく（待ち時間を短くする） */
+  function aiPrefetch(sp) {
+    const nx = sp.list[sp.i + 1];
+    if (!nx || !sp.ai || !NS.VoiceAI) return;
+    const say = speakableText(S.textarea.value.slice(nx.start, nx.end));
+    if (!/[^\s　…・「」『』（）()、。！？!?]/.test(say)) return;
+    const v = (sp.cast ? NS.VoiceAI.voiceFor(nx, sp.ai) : sp.ai.narration) || {};
+    NS.VoiceAI.say(say, v.id).catch(() => { /* あとで作り直す */ });
+  }
+
   function stopSpeak(silent) {
     if (!S || !S.speak) return;
+    const au = S.speak.audio;
     S.speak = null;
+    if (au) { try { au.onended = null; au.onerror = null; au.pause(); } catch (e) { /* 何もしない */ } }
     try { window.speechSynthesis.cancel(); } catch (e) { /* 何もしない */ }
     if (silent) return;
     renderBackdrop();
@@ -863,7 +930,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const s = sp.list[Math.min(sp.i, sp.list.length - 1)];
     if (!s || s.kind !== 'line' || !s.key) { toast('台詞を読んでいるときに押してください'); return; }
     const was = sp.paused;
-    if (!was) { try { window.speechSynthesis.pause(); } catch (e) { /* 何もしない */ } sp.paused = true; renderSpeakBar(); }
+    if (!was) { speakPause(sp); sp.paused = true; renderSpeakBar(); }
     const line = S.textarea.value.slice(s.start, s.end).slice(0, 40);
     let closeFn = null;
     const choose = (id) => {
@@ -880,7 +947,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('p', { class: 'speak-line' }, line),
         h('p', { class: 'small muted' }, '選んだ人の声で、この台詞から読み直します。直した分は、この端末に覚えておきます（作品には書き込みません）。'),
         chips),
-      actions: [{ label: 'やめる', onClick: () => { if (!was && S && S.speak) { try { window.speechSynthesis.resume(); } catch (e) { /* 何もしない */ } S.speak.paused = false; renderSpeakBar(); } } }],
+      actions: [{ label: 'やめる', onClick: () => { if (!was && S && S.speak) { speakResume(S.speak); S.speak.paused = false; renderSpeakBar(); } } }],
     });
   }
 
@@ -901,12 +968,18 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     return h('p', { class: 'small muted' }, `この端末に入っている日本語の声は、${list.length}つです（${names}）。人物ごとに、別の声を選べます。`);
   }
 
-  /** 声の割りあてを見る・変える */
+  /** 声の割りあてを見る・変える（AI の声と、端末の声） */
   function openVoiceSet() {
+    const V = NS.VoiceAI;
     const list = jaVoices();
-    const C = castNow();
     const pick = PREF.speakPick && typeof PREF.speakPick === 'object' ? PREF.speakPick : (PREF.speakPick = {});
+    const aiPick = () => {
+      if (!PREF.speakAiPick || typeof PREF.speakAiPick !== 'object') PREF.speakAiPick = {};
+      return PREF.speakAiPick;
+    };
+    const box = h('div', { class: 'stack-sm' });
     const rows = h('div', { class: 'voice-rows' });
+    /** 端末の声の見本 */
     const test = (id) => {
       const v = (castNow())[id];
       if (!v) return;
@@ -921,10 +994,118 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (use) u.voice = use;
       window.speechSynthesis.speak(u);
     };
+    /** AI の声の見本（短い文を、その声で鳴らす） */
+    let playing = null;
+    const testAi = (voice, el) => {
+      if (!voice || !V) return;
+      if (playing) { try { playing.pause(); } catch (e) { /* 何もしない */ } }
+      if (el) el.textContent = '作っています…';
+      V.say(V.SAMPLE, voice.id).then((url) => {
+        if (el) el.textContent = '見本';
+        playing = new Audio(url);
+        const go = playing.play();
+        if (go && go.catch) go.catch(() => { /* 何もしない */ });
+      }).catch((e) => {
+        if (el) el.textContent = '見本';
+        toast('見本を作れませんでした（' + V.jp(e) + '）', 'error');
+      });
+    };
+
+    /** AI の声を読み込む（押したときだけ。約1GB） */
+    const loadAi = async (prog) => {
+      const ok = await UI.confirm(
+        'この端末に、読み上げの AI（' + V.SIZE + '）を読み込みます。Wi-Fi をおすすめします。\n'
+        + '2回目からは、読み込み直しません。読み上げは、すべてこの端末の中で行います（本文はどこにも送りません）。',
+        { okLabel: '読み込む', title: 'AI の声を読み込む' });
+      if (!ok) return;
+      const fmt = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(2) + 'GB' : Math.round(n / 1048576) + 'MB');
+      const t0 = Date.now();
+      if (prog) prog.textContent = '受け取っています…';
+      try {
+        await V.load((p) => {
+          if (!prog) return;
+          const pct = p.total ? Math.min(100, Math.round(p.loaded / p.total * 100)) : 0;
+          prog.textContent = pct + '%（' + fmt(p.loaded) + ' / ' + fmt(p.total) + '）　'
+            + Math.round((Date.now() - t0) / 1000) + '秒';
+        });
+        PREF.speakAi = true;
+        savePref();
+        draw();
+        if (S && S.speak) respeak();
+        toast('AI の声を読み込みました');
+      } catch (e) {
+        draw();
+      }
+    };
+
+    /** AI の声の案内（使えるか・読み込むか・使うか） */
+    const drawBox = () => {
+      clear(box);
+      if (!V) return;
+      const why = V.whyNot();
+      if (why) {
+        box.appendChild(h('div', { class: 'card small' },
+          h('p', null, 'AI の声（人間らしい声）は、この端末では使えません。'),
+          h('p', { class: 'muted' }, why),
+          h('p', { class: 'muted' }, 'この端末に入っている声で読み上げます。')));
+        return;
+      }
+      if (V.step === 'ready') {
+        const on = !!PREF.speakAi;
+        const sw = btn(on ? 'AI の声で読む' : '端末の声で読む', {
+          small: true, ghost: !on,
+          title: on ? 'いまは AI の声です。押すと、端末の声に戻します' : 'いまは端末の声です。押すと、AI の声で読みます',
+          onClick: () => { PREF.speakAi = !on; savePref(); draw(); if (S && S.speak) respeak(); },
+        });
+        sw.setAttribute('aria-pressed', on ? 'true' : 'false');
+        box.appendChild(h('div', { class: 'card small' },
+          h('p', null, 'AI の声は、読み込み済みです（' + V.voices.length + 'つ）。'),
+          h('p', { class: 'muted' }, '声は、この AI に最初から入っているものです。実在の人の声は入れていません。'),
+          sw));
+        return;
+      }
+      const prog = h('p', { class: 'muted' }, V.step === 'error' ? V.error : '');
+      const go = btn(V.step === 'error' ? 'もう一度ためす' : 'AI の声を読み込む', {
+        title: 'AI の本体（' + V.SIZE + '）を、この端末に読み込みます',
+        small: true, onClick: () => { drawBox(); loadAi(prog); },
+      });
+      if (V.step === 'loading') { go.disabled = true; go.textContent = '読み込んでいます…'; }
+      box.appendChild(h('div', { class: 'card small' },
+        h('p', null, 'AI の声（人間らしい声）で読むこともできます。'),
+        h('p', { class: 'muted' }, '押すと、この端末に AI の本体（' + V.SIZE + '）を読み込みます。Wi-Fi をおすすめします。2回目からは、読み込み直しません。'),
+        h('p', { class: 'muted' }, '読み上げは、すべてこの端末の中で行います。本文はどこにも送りません。'),
+        go, prog));
+    };
+
+    /** 人物ごとの行（AI の声のときは、声そのものを選ぶ） */
     const draw = () => {
+      drawBox();
       clear(rows);
-      const C2 = castNow();
       const people = castPeople().map((e) => [e.id, e.name]).concat([['narration', '地の文'], ['unknown', 'だれの台詞か分からないとき']]);
+      if (V && V.step === 'ready' && PREF.speakAi) {
+        const C = aiCast() || {};
+        const picks = aiPick();
+        people.forEach(([id, label]) => {
+          const v = C[id] || {};
+          const sel = h('select', {
+            class: 'input', 'aria-label': label + 'の声',
+            onchange: (e) => {
+              picks[id] = e.target.value;
+              savePref();
+              draw();
+              if (S && S.speak) respeak();
+            },
+          }, V.voices.map((x) => h('option', { value: x.id, selected: x.id === v.id }, x.name + '（' + x.note + '）')));
+          const label2 = h('span', null, '見本');
+          rows.appendChild(h('div', { class: 'voice-row' },
+            h('span', { class: 'voice-name' }, label),
+            h('label', { class: 'small' }, '声', sel),
+            btn(label2, { small: true, ghost: true, onClick: () => testAi(C[id], label2) }),
+            picks[id] ? btn('自動に戻す', { small: true, ghost: true, onClick: () => { delete picks[id]; savePref(); draw(); if (S && S.speak) respeak(); } }) : null));
+        });
+        return;
+      }
+      const C2 = castNow();
       people.forEach(([id, label]) => {
         const v = C2[id] || {};
         const own = pick[id] || {};
@@ -949,14 +1130,17 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       });
     };
     draw();
+    // 画面の部品（GPU）が使えるかを、受け取る前に確かめる（分かったら、案内を書き直す）
+    if (V && V.usable() && V.step !== 'ready') V.check().then((why) => { if (why) drawBox(); });
     UI.modal({
       title: '声の割りあて',
       wide: true,
       body: h('div', { class: 'stack' },
-        h('p', { class: 'small muted' }, '台詞は人物ごとの声、地の文は落ち着いた声で読みます。声は、この端末に入っているものだけを使います（どこにも送りません）。'),
-        h('p', { class: 'small muted' }, '性別と年齢を設定資料に書いておくと、女性は高め・男性は低め・子どもはさらに高めに、自動で分けます。'),
-        voiceCount(list),
-        !list.length ? h('p', { class: 'small' }, 'この端末には日本語の声が見つかりません。端末の設定で日本語の音声を入れると、人物ごとに分けられます。') : null,
+        h('p', { class: 'small muted' }, '台詞は人物ごとの声、地の文は落ち着いた声で読みます。'),
+        h('p', { class: 'small muted' }, '性別と年齢を設定資料に書いておくと、女性は女性の声・男性は男性の声に、自動で割りあてます。あとから選び直せます。'),
+        box,
+        (!V || V.step !== 'ready' || !PREF.speakAi) ? voiceCount(list) : null,
+        (!V || V.step !== 'ready' || !PREF.speakAi) && !list.length ? h('p', { class: 'small' }, 'この端末には日本語の声が見つかりません。端末の設定で日本語の音声を入れると、人物ごとに声を変えられます。') : null,
         rows),
       actions: [{ label: '閉じる', primary: true }],
     });
@@ -970,7 +1154,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (!sp) return;
     const rate = h('select', {
       class: 'input', 'aria-label': '読み上げの速さ',
-      onchange: (e) => { PREF.speakRate = +e.target.value; savePref(); },
+      onchange: (e) => { PREF.speakRate = +e.target.value; savePref(); if (sp.audio) sp.audio.playbackRate = Math.min(3, Math.max(0.5, PREF.speakRate || 1)); },
     }, [0.8, 1, 1.2, 1.5, 2].map((r) => h('option', { value: r, selected: (PREF.speakRate || 1) === r }, `${r}倍`)));
     const voices = jaVoices();
     const voiceSel = !sp.cast && voices.length > 1 ? h('select', {
@@ -980,7 +1164,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const pauseBtn = btn(sp.paused ? '再開' : '一時停止', {
       icon: sp.paused ? 'play' : 'pause', small: true,
       onClick: () => {
-        if (sp.paused) window.speechSynthesis.resume(); else window.speechSynthesis.pause();
+        if (sp.paused) speakResume(sp); else speakPause(sp);
         sp.paused = !sp.paused;
         renderSpeakBar();
       },
