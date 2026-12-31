@@ -701,15 +701,22 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   // ───── 読み上げ（耳で読み返す） ─────
+  // 台詞は人物ごとの声、地の文は落ち着いた声で読みます。声の作り方は js/voice.js
   /** 読み上げ用の文：ルビは読みで、傍点・記号は外す */
   function speakableText(t) {
     return NS.Publish.tokenize(t).map((x) => (x.type === 'ruby' ? x.reading : x.text)).join('')
       .replace(/[―─—]{2,}/g, '、').replace(/[|｜]/g, '').trim();
   }
 
+  /** 端末に入っている日本語の声（無ければ、端末の標準の声） */
+  function jaVoices() {
+    const all = window.speechSynthesis.getVoices() || [];
+    const ja = all.filter((v) => /^ja/i.test(v.lang));
+    return ja.length ? ja : all.slice(0, 1);
+  }
+
   function pickVoice() {
-    const voices = window.speechSynthesis.getVoices() || [];
-    const ja = voices.filter((v) => /^ja/i.test(v.lang));
+    const ja = jaVoices();
     if (PREF.speakVoice) {
       const v = ja.find((x) => x.name === PREF.speakVoice);
       if (v) return v;
@@ -717,25 +724,80 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     return ja.find((v) => v.localService) || ja[0] || null;
   }
 
+  /** 今の作品の人物（設定資料の「人物」） */
+  function castPeople() {
+    return P().entries.filter((e) => e && e.type === 'character' && e.name);
+  }
+  /** 人物ごとの声の割りあて */
+  function castNow() {
+    const people = castPeople().map((e) => ({ id: e.id, name: e.name, gender: (e.fields || {}).gender, age: (e.fields || {}).age }));
+    return NS.Voice.cast(people, jaVoices(), PREF.speakPick || {});
+  }
+  /** 人物ごとの声で読むか（最初はオン。人物が1人もいない作品では、ひとつの声で読む） */
+  const castOn = () => PREF.speakCast !== false && !!NS.Voice && castPeople().length > 0;
+
+  // 話し手を直した分は、この端末に覚えておく（作品ID｜話ID｜台詞の印 → { i: 人物ID, at: 直した時刻 }）
+  const fixStore = () => {
+    if (!PREF.speakFix || typeof PREF.speakFix !== 'object') PREF.speakFix = {};
+    return PREF.speakFix;
+  };
+  const fixHead = () => P().id + '|' + S.ch.id + '|';
+  /** 今の話の分だけ取り出す（台詞の印 → 人物ID。''＝分からない、にした分） */
+  function fixesNow() {
+    const out = {};
+    const head = fixHead();
+    const st = fixStore();
+    Object.keys(st).forEach((k) => { if (k.indexOf(head) === 0 && st[k]) out[k.slice(head.length)] = String(st[k].i || ''); });
+    return out;
+  }
+  function rememberFix(key, entryId) {
+    const st = fixStore();
+    st[fixHead() + key] = { i: entryId || '', at: Date.now() };
+    const keys = Object.keys(st);
+    if (keys.length > 400) {
+      keys.sort((a, b) => ((st[a] || {}).at || 0) - ((st[b] || {}).at || 0)).slice(0, keys.length - 400).forEach((k) => { delete st[k]; });
+    }
+    savePref();
+  }
+
   function toggleSpeak() {
     if (S.speak) stopSpeak();
     else startSpeak();
   }
 
-  function startSpeak() {
+  /** 読み上げる区切りを作る（人物ごとの声のときは台詞と地の文に分け、そうでなければ文ごと） */
+  function speakPlan(text, from, to) {
+    const a = T.analyze(text);
+    const segs = castOn()
+      ? NS.Voice.plan(text, a, P().entries, fixesNow())
+      : a.sentences.map((s) => ({ start: s.start, end: s.end, kind: 'narr', who: null, sure: 1, key: '' }));
+    return segs.filter((s) => s.end > from && s.start < to);
+  }
+
+  function startSpeak(at) {
     if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
       toast('このブラウザは読み上げに対応していません', 'error');
       return;
     }
     const text = S.textarea.value;
-    const from = S.textarea.selectionStart === text.length ? 0 : S.textarea.selectionStart;
-    const to = S.textarea.selectionEnd > S.textarea.selectionStart ? S.textarea.selectionEnd : text.length;
-    const list = T.analyze(text).sentences.filter((s) => s.end > from && s.start < to);
+    let from = S.textarea.selectionStart === text.length ? 0 : S.textarea.selectionStart;
+    let to = S.textarea.selectionEnd > S.textarea.selectionStart ? S.textarea.selectionEnd : text.length;
+    if (at != null) { from = at; to = text.length; }
+    const list = speakPlan(text, from, to);
     if (!list.length) { toast('読み上げる文がありません'); return; }
     window.speechSynthesis.cancel();
-    S.speak = { list, i: 0, paused: false, cur: null };
+    S.speak = { list, i: 0, paused: false, cur: null, cast: castOn() ? castNow() : null };
     renderSpeakBar();
     speakNext();
+  }
+
+  /** 今の場所から読み直す（声の割りあてや話し手を直したあと） */
+  function respeak(at) {
+    const sp = S.speak;
+    const pos = at != null ? at : (sp && sp.list[Math.min(sp.i, sp.list.length - 1)] || {}).start;
+    stopSpeak(true);
+    if (pos == null) return;
+    startSpeak(pos);
   }
 
   function speakNext() {
@@ -757,9 +819,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (!/[^\s　…・「」『』（）()、。！？!?]/.test(say)) { sp.i++; speakNext(); return; }
     const u = new window.SpeechSynthesisUtterance(say);
     u.lang = 'ja-JP';
-    u.rate = PREF.speakRate || 1;
-    const v = pickVoice();
-    if (v) u.voice = v;
+    const base = PREF.speakRate || 1;
+    const v = sp.cast ? NS.Voice.voiceFor(s, sp.cast) : null;
+    u.rate = Math.min(3, Math.max(0.3, base * ((v && v.rate) || 1)));
+    if (v && Number.isFinite(v.pitch)) u.pitch = v.pitch;
+    const vo = v && v.voice ? jaVoices().find((x) => x.name === v.voice) : null;
+    const use = vo || pickVoice();
+    if (use) u.voice = use;
     const token = {};
     sp.token = token;
     u.onend = () => { if (S && S.speak === sp && sp.token === token) { sp.i++; speakNext(); } };
@@ -781,6 +847,103 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     renderSpeakBar();
   }
 
+  /** 今読んでいる台詞の、話し手の名前（予想のときは「たぶん」を付ける） */
+  function speakWho(sp, s) {
+    if (!sp.cast || !s) return '';
+    if (s.kind !== 'line') return '地の文';
+    const name = s.who && sp.cast[s.who] ? sp.cast[s.who].name : '';
+    if (!name) return 'だれの台詞か分からないとき';
+    return name + (s.sure >= 2 ? '' : s.sure >= 1 ? '' : '（たぶん）');
+  }
+
+  /** 話し手を直す（この台詞だけ。選んだ人で読み直す） */
+  function fixSpeaker() {
+    const sp = S && S.speak;
+    if (!sp) return;
+    const s = sp.list[Math.min(sp.i, sp.list.length - 1)];
+    if (!s || s.kind !== 'line' || !s.key) { toast('台詞を読んでいるときに押してください'); return; }
+    const was = sp.paused;
+    if (!was) { try { window.speechSynthesis.pause(); } catch (e) { /* 何もしない */ } sp.paused = true; renderSpeakBar(); }
+    const line = S.textarea.value.slice(s.start, s.end).slice(0, 40);
+    let closeFn = null;
+    const choose = (id) => {
+      rememberFix(s.key, id);
+      if (closeFn) closeFn();
+      respeak(s.start);
+    };
+    const chips = h('div', { class: 'chips' }, castPeople().map((e) => btn(e.name, {
+      small: true, ghost: s.who !== e.id, onClick: () => choose(e.id),
+    })).concat([btn('分からない（共通の声）', { small: true, ghost: !!s.who, onClick: () => choose('') })]));
+    closeFn = UI.modal({
+      title: 'この台詞を話している人',
+      body: h('div', { class: 'stack' },
+        h('p', { class: 'speak-line' }, line),
+        h('p', { class: 'small muted' }, '選んだ人の声で、この台詞から読み直します。直した分は、この端末に覚えておきます（作品には書き込みません）。'),
+        chips),
+      actions: [{ label: 'やめる', onClick: () => { if (!was && S && S.speak) { try { window.speechSynthesis.resume(); } catch (e) { /* 何もしない */ } S.speak.paused = false; renderSpeakBar(); } } }],
+    });
+  }
+
+  /** 声の割りあてを見る・変える */
+  function openVoiceSet() {
+    const list = jaVoices();
+    const C = castNow();
+    const pick = PREF.speakPick && typeof PREF.speakPick === 'object' ? PREF.speakPick : (PREF.speakPick = {});
+    const rows = h('div', { class: 'voice-rows' });
+    const test = (id) => {
+      const v = (castNow())[id];
+      if (!v) return;
+      try { window.speechSynthesis.cancel(); } catch (e) { /* 何もしない */ }
+      const name = id === 'narration' ? '地の文は、この声で読みます。' : id === 'unknown' ? 'だれの台詞か分からないときは、この声です。' : 'こんにちは。' + v.name + 'です。';
+      const u = new window.SpeechSynthesisUtterance(name);
+      u.lang = 'ja-JP';
+      u.rate = Math.min(3, Math.max(0.3, (PREF.speakRate || 1) * (v.rate || 1)));
+      if (Number.isFinite(v.pitch)) u.pitch = v.pitch;
+      const vo = v.voice ? list.find((x) => x.name === v.voice) : null;
+      const use = vo || pickVoice();
+      if (use) u.voice = use;
+      window.speechSynthesis.speak(u);
+    };
+    const draw = () => {
+      clear(rows);
+      const C2 = castNow();
+      const people = castPeople().map((e) => [e.id, e.name]).concat([['narration', '地の文'], ['unknown', 'だれの台詞か分からないとき']]);
+      people.forEach(([id, label]) => {
+        const v = C2[id] || {};
+        const own = pick[id] || {};
+        const sel = (key, opts, now) => h('select', {
+          class: 'input', 'aria-label': label + 'の' + (key === 'pitch' ? '声の高さ' : key === 'rate' ? '読む速さ' : '声'),
+          onchange: (e) => {
+            pick[id] = Object.assign({}, pick[id]);
+            if (key === 'voice') pick[id].voice = e.target.value;
+            else pick[id][key] = +e.target.value;
+            savePref();
+            draw();
+            if (S && S.speak) respeak();
+          },
+        }, opts.map(([val, text]) => h('option', { value: val, selected: String(now) === String(val) }, text)));
+        rows.appendChild(h('div', { class: 'voice-row' },
+          h('span', { class: 'voice-name' }, label),
+          h('label', { class: 'small' }, '高さ', sel('pitch', [[0.7, 'とても低い'], [0.85, '低い'], [1, 'ふつう'], [1.15, '高い'], [1.3, 'とても高い']], v.pitch)),
+          h('label', { class: 'small' }, '速さ', sel('rate', [[0.9, 'ゆっくり'], [0.95, '少しゆっくり'], [1, 'ふつう'], [1.05, '少し速い'], [1.1, '速い']], v.rate)),
+          list.length > 1 ? h('label', { class: 'small' }, '声', sel('voice', list.map((x) => [x.name, x.name]), v.voice)) : null,
+          btn('ためす', { small: true, ghost: true, onClick: () => test(id) }),
+          own.pitch != null || own.rate != null || own.voice ? btn('自動に戻す', { small: true, ghost: true, onClick: () => { delete pick[id]; savePref(); draw(); if (S && S.speak) respeak(); } }) : null));
+      });
+    };
+    draw();
+    UI.modal({
+      title: '声の割りあて',
+      wide: true,
+      body: h('div', { class: 'stack' },
+        h('p', { class: 'small muted' }, '台詞は人物ごとの声、地の文は落ち着いた声で読みます。声は、この端末に入っているものだけを使います（どこにも送りません）。'),
+        h('p', { class: 'small muted' }, '性別と年齢を設定資料に書いておくと、女性は高め・男性は低め・子どもはさらに高めに、自動で分けます。'),
+        !list.length ? h('p', { class: 'small' }, 'この端末には日本語の声が見つかりません。端末の設定で日本語の音声を入れると、人物ごとに分けられます。') : null,
+        rows),
+      actions: [{ label: '閉じる', primary: true }],
+    });
+  }
+
   function renderSpeakBar() {
     const bar = S.speakBar;
     clear(bar);
@@ -791,8 +954,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       class: 'input', 'aria-label': '読み上げの速さ',
       onchange: (e) => { PREF.speakRate = +e.target.value; savePref(); },
     }, [0.8, 1, 1.2, 1.5, 2].map((r) => h('option', { value: r, selected: (PREF.speakRate || 1) === r }, `${r}倍`)));
-    const voices = (window.speechSynthesis.getVoices() || []).filter((v) => /^ja/i.test(v.lang));
-    const voiceSel = voices.length > 1 ? h('select', {
+    const voices = jaVoices();
+    const voiceSel = !sp.cast && voices.length > 1 ? h('select', {
       class: 'input', 'aria-label': '声',
       onchange: (e) => { PREF.speakVoice = e.target.value; savePref(); },
     }, voices.map((v) => h('option', { value: v.name, selected: (pickVoice() || {}).name === v.name }, v.name))) : null;
@@ -804,15 +967,29 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         renderSpeakBar();
       },
     });
+    const seg = sp.list[Math.min(sp.i, sp.list.length - 1)];
+    const who = speakWho(sp, seg);
+    let cast = null;
+    if (castPeople().length) {
+      cast = btn(sp.cast ? '人物ごとの声' : 'ひとつの声', {
+        small: true, ghost: !sp.cast,
+        title: sp.cast ? 'いまは、人物ごとの声です。押すと、ひとつの声で読みます' : 'いまは、ひとつの声です。押すと、人物ごとの声で読みます',
+        onClick: () => { PREF.speakCast = !sp.cast; savePref(); respeak(); },
+      });
+      cast.setAttribute('aria-pressed', sp.cast ? 'true' : 'false');
+    }
     bar.append(...[
-      h('span', { class: 'speak-state' }, h('span', { class: 'speak-dot' + (sp.paused ? ' paused' : '') }), `読み上げ中　${Math.min(sp.i + 1, sp.list.length)} / ${sp.list.length}文`),
+      h('span', { class: 'speak-state' }, h('span', { class: 'speak-dot' + (sp.paused ? ' paused' : '') }), `読み上げ中　${Math.min(sp.i + 1, sp.list.length)} / ${sp.list.length}`),
+      who ? h('span', { class: 'speak-who' + (seg && seg.kind === 'line' ? ' line' : '') }, who) : null,
+      seg && seg.kind === 'line' && sp.cast ? btn('ちがう人', { small: true, ghost: true, title: '話している人を選び直す', onClick: () => fixSpeaker() }) : null,
       pauseBtn,
       btn('止める', { icon: 'stop', small: true, onClick: () => stopSpeak() }),
       h('label', { class: 'small speak-opt' }, '速さ', rate),
       voiceSel ? h('label', { class: 'small speak-opt' }, '声', voiceSel) : null,
+      cast,
+      sp.cast ? btn('声の割りあて', { small: true, ghost: true, onClick: () => openVoiceSet() }) : null,
       !voices.length ? h('span', { class: 'small muted' }, '日本語の声が見つからないため、端末の標準の声で読みます') : null].filter(Boolean));
   }
-
   // ───── 入力とハイライト ─────
   function onInput(ev) {
     const text = S.textarea.value;
