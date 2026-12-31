@@ -119,8 +119,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   //  ・書くたびに、いまのロックの情報を読み直す。ロックをかける・外す・パスワードを変えるときは、
   //    ほかのタブの書き込みが終わるのを待ち、その間は書かせない（Web Locks API）。暗号化していない値が紛れ込まないように
   const VAULT_KEY = 'vault';
-  const PLAIN_KEYS = new Set([VAULT_KEY, 'autoBackupDir', 'autoBackupLock']);
-  const V = { meta: null, dek: null };
+  // 同じ鍵を、別のもので包んだもの（指紋・顔＝bio、復元コード＝code）。
+  // どれも「作品の鍵（DEK）を包んだ紙」で、中身は同じ鍵。包み紙が増えるだけなので、作品を暗号化し直す必要はない
+  const ALT_KEYS = { bio: 'vaultBio', code: 'vaultCode' };
+  const PLAIN_KEYS = new Set([VAULT_KEY, ALT_KEYS.bio, ALT_KEYS.code, 'autoBackupDir', 'autoBackupLock']);
+  const V = { meta: null, dek: null, alt: { bio: null, code: null } };
   const vaultListeners = new Set();
   const vaultEmit = (what) => vaultListeners.forEach((fn) => { try { fn(what); } catch (e) { console.error(e); } });
   const SV = () => NS.Secure && NS.Secure.vault;
@@ -152,6 +155,29 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const was = loginKey(before);
     V.meta = m; // パスワードが変わっただけなら、開けた鍵はそのまま使える
     if (loginKey(m) !== was) vaultEmit('login'); // メールアドレスのログインにした・メールアドレスを変えた（ロックの画面の欄を出し直す）
+  }
+  /**
+   * 別の包み紙（指紋・顔、復元コード）を読み直す。
+   * 保存のたびには読まない（重くなるため）。ロックの画面を出す前と、設定の画面を開いたときに呼ぶ。
+   * いまのロックと合わない古い包み紙（ロックをかけ直したあとに残ったもの）は、その場で消す（画面に「指紋で開けます」と出さないため）
+   */
+  async function altLoad() {
+    for (const kind of Object.keys(ALT_KEYS)) {
+      let m = null;
+      try { m = await rawGet(ALT_KEYS[kind]); } catch (e) { m = null; }
+      const okForm = !!m && typeof m === 'object' && !!m.format;
+      if (okForm && V.meta && m.id === V.meta.id) { V.alt[kind] = m; continue; }
+      V.alt[kind] = null;
+      if (okForm) { try { await rawDel(ALT_KEYS[kind]); } catch (e) { /* 消せなくても、使わない */ } }
+    }
+    return V.alt;
+  }
+  /** 別の包み紙を、すべて消す（ロックをやめる・かけ直すとき） */
+  async function altClear() {
+    for (const kind of Object.keys(ALT_KEYS)) {
+      V.alt[kind] = null;
+      try { await rawDel(ALT_KEYS[kind]); } catch (e) { /* 消せなくても、開けられない包み紙になる */ }
+    }
   }
   /** ログインのしかたの見分け（変わったかどうかを比べる） */
   function loginKey(meta) {
@@ -298,6 +324,77 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       vaultEmit('unlocked');
       return true;
     },
+    /**
+     * 別の包み紙（指紋・顔＝'bio'、復元コード＝'code'）。
+     * どれも、パスワードと同じ「作品の鍵（DEK）」を包んだもの。だから、どれで開けても同じ作品が読める。
+     * 作るときは、いまのパスワード（またはメールアドレスとパスワード）が要る（持ち主だけが増やせるように）
+     */
+    get alts() {
+      const how = (m) => (m && m.how && typeof m.how === 'object' ? m.how : null);
+      return {
+        bio: !!V.alt.bio, code: !!V.alt.code,
+        at: { bio: V.alt.bio ? V.alt.bio.at || 0 : 0, code: V.alt.code ? V.alt.code.at || 0 : 0 },
+        how: { bio: how(V.alt.bio), code: how(V.alt.code) },
+      };
+    },
+    altLoad,
+    /** 別の包み紙を作る（または作り直す）。cred＝いまのパスワード、secret＝指紋から受け取った文字・復元コード */
+    async addAlt(kind, cred, secret, info) {
+      if (!ALT_KEYS[kind]) throw new Error('知らない開け方です');
+      return withLock('exclusive', async () => {
+        await refreshVault();
+        if (!V.meta) throw new Error('先に、アプリのロックをかけてください');
+        const meta = await SV().rewrap(V.meta, cred, String(secret));
+        // 開けるときに要るもの（どのパスキーか・どの入れものか）。これだけでは開けられないので、暗号化せずに置く
+        if (info) meta.how = info;
+        await rawSet(ALT_KEYS[kind], meta);
+        V.alt[kind] = meta;
+        vaultEmit('alt');
+        return true;
+      });
+    },
+    /** 別の包み紙をやめる（作品はそのまま。パスワードでは今までどおり開ける） */
+    async removeAlt(kind) {
+      if (!ALT_KEYS[kind]) throw new Error('知らない開け方です');
+      V.alt[kind] = null;
+      await rawDel(ALT_KEYS[kind]);
+      vaultEmit('alt');
+      return true;
+    },
+    /** 別の包み紙で、ロックを外す（指紋・顔、または復元コード）。合わなければ code='WRONG_PASSWORD' */
+    async unlockAlt(kind, secret) {
+      await refreshVault();
+      await altLoad();
+      const meta = V.alt[kind];
+      if (!V.meta) return true;
+      if (!meta) { const e = new Error('この開け方は、いまのロックには登録されていません'); e.code = 'NO_ALT'; throw e; }
+      V.dek = await SV().open(meta, String(secret));
+      try { await withLock('exclusive', async () => { await refreshVault(); if (V.dek) await sweepEncrypt(); }); } catch (e) { console.warn(e); }
+      vaultEmit('unlocked');
+      return true;
+    },
+    /**
+     * パスワードを忘れたとき：別の包み紙（いまは復元コードだけ）から、新しいパスワードの包み紙を作り直す。
+     * 開けた鍵（DEK）は、ブラウザから取り出せない形で持っているので、包み直すときは、もう一度コードから開ける。
+     * 作品は暗号化し直さない（鍵は同じ）。別の包み紙は、そのまま使える
+     */
+    async resetPassword(kind, secret, newCred) {
+      if (!ALT_KEYS[kind]) throw new Error('知らない開け方です');
+      return withLock('exclusive', async () => {
+        await refreshVault();
+        await altLoad();
+        const alt = V.alt[kind];
+        if (!V.meta) throw new Error('ロックをかけていません');
+        if (!alt) { const e = new Error('この開け方は、いまのロックには登録されていません'); e.code = 'NO_ALT'; throw e; }
+        const was = loginKey(V.meta);
+        const meta = await SV().rewrap(alt, String(secret), newCred);
+        await rawSet(VAULT_KEY, meta);
+        V.meta = meta;
+        vaultEmit('changed');
+        if (loginKey(meta) !== was) vaultEmit('login');
+        return true;
+      });
+    },
     /** パスワードが合っているかだけを確かめる（設定を変える前に） */
     async verify(pw) {
       await refreshVault();
@@ -311,6 +408,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       return withLock('exclusive', async () => {
         await refreshVault();
         if (V.meta) throw new Error('すでにロックをかけています');
+        await altClear(); // 前のロックの包み紙（指紋・復元コード）が残っていたら、ここで消す
         const made = await SV().create(pw);
         // 先にロックの情報を書く（途中で止まっても、次にロックを外したときに続きを暗号化する）
         await rawSet(VAULT_KEY, made.meta);
@@ -328,6 +426,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         V.dek = await SV().open(V.meta, pw);
         await sweepDecrypt();
         await rawDel(VAULT_KEY);
+        await altClear(); // 指紋・復元コードの包み紙も消す（ロックをやめたので、もう要らない）
         V.meta = null;
         V.dek = null;
         vaultEmit('disabled');
@@ -378,6 +477,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         for (const k of keys) { if (k !== 'autoBackupDir' && k !== 'autoBackupLock') await rawDel(k); }
         V.meta = null;
         V.dek = null;
+        V.alt.bio = null;
+        V.alt.code = null;
         vaultEmit('reset');
       });
     },

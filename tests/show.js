@@ -99,7 +99,7 @@ async function walk(browser, base, dev, name) {
   const head = first > 0 ? keys.slice(0, first) : keys; const tail = first > 0 ? keys.slice(first) : []; // 新しいもの → もう本番に出たもの（別の組）
   assert(list.all.includes(`（${head.length}${head.length < 10 ? 'つ' : '個'}・`), `上のボタンは、新しいものだけを続けて見せる（${list.all}）`);
   const none = await page.locator('.show-none').count();
-  if (first === 0) assert(none === 1 && keys.every((k) => list.live.includes(k)) && await page.locator('.show-live').count() === 0 && !/変わった所/.test(list.all), '新しいものがないときは、「お試し版だけにあるものはありません」と書いてある');
+  if (first === 0) assert(none === 1 && keys.every((k) => list.live.includes(k)) && await page.locator('.show-live').count() === 0 && !/変わった所/.test(list.all), '動かして見る案内に新しいものがないときは、その旨（新しいところは文で書いてある／いまは何もない）が出る');
   else assert(!none && (first < 0 || keys.slice(first).every((k) => list.live.includes(k)) && await page.locator('.show-live').count() === 1), '今回の新しいものが先・もう本番に出たものは、分けて下に並ぶ');
   await watch(page); await t.press('.show-all');
   for (const [i, key] of keys.entries()) {

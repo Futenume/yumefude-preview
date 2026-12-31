@@ -426,6 +426,56 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     return s < 60 ? s + '秒' : Math.ceil(s / 60) + '分';
   }
 
+  // ───── パスワードを忘れたときの「復元コード」 ─────
+  /*
+   * 中身22文字＋確かめの2文字＝24文字。使う字は、読み間違えやすいもの（I・L・O・U）を外した32種（Crockford 版の Base32 と同じ考え方）。
+   * 中身22文字＝110ビットあるので、総当たりでは当てられない（パスワードのように、短くはできない）。
+   * 打ち間違いは、確かめの2文字（コードそのものから作る）で、鍵を開けにいく前に気づける。
+   * 大文字・小文字と区切りの「-」は、どちらでもよい。l→1・o→0 のような、よくある読み間違いも直して受け取る。
+   */
+  // 32種（I・L・O・U を外した Crockford の Base32）。0〜255 を 32 で割った余りは、どの字も同じ出やすさになる
+  const CODE_ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  const CODE_LEN = 22; // 中身22文字（110ビット）＋確かめ2文字＝24文字（4文字ずつ6組）
+  const CODE_GROUP = 4;
+  /** 新しい復元コードを作る（XXXX-XXXX-… の形で返す） */
+  async function makeRecoveryCode() {
+    const buf = random(CODE_LEN);
+    let body = '';
+    for (let i = 0; i < CODE_LEN; i++) body += CODE_ALPHA[buf[i] % 32];
+    buf.fill(0);
+    return groupCode(body + (await codeCheck(body)));
+  }
+  /** 4文字ずつに区切る（読み上げ・書き写しのため） */
+  function groupCode(s) {
+    const t = String(s || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    const parts = [];
+    for (let i = 0; i < t.length; i += CODE_GROUP) parts.push(t.slice(i, i + CODE_GROUP));
+    return parts.join('-');
+  }
+  /** 入れてもらったコードを、比べられる形にそろえる（区切り・空白を取り、読み間違えやすい字を直す） */
+  function normCode(raw) {
+    return String(raw == null ? '' : raw).toUpperCase().replace(/[^A-Z0-9]/g, '')
+      .replace(/[IL]/g, '1').replace(/O/g, '0').replace(/U/g, 'V');
+  }
+  // 確かめの2文字（コードの中身から作る。打ち間違いに気づくためのもので、秘密ではない）
+  async function codeCheck(body) {
+    const h = new Uint8Array(await C().subtle.digest('SHA-256', te.encode('yumefude-recovery|' + body)));
+    return CODE_ALPHA[h[0] % 32] + CODE_ALPHA[h[1] % 32];
+  }
+  /** 形が合っているかを確かめる。{ ok, code, msg }（code は、鍵を開けるのに使う形） */
+  async function checkRecoveryCode(raw) {
+    const t = normCode(raw);
+    if (!t) return { ok: false, msg: '復元コードを入れてください' };
+    if (t.length < CODE_LEN + 2) return { ok: false, msg: '復元コードが短いようです（' + (CODE_LEN + 2) + '文字あります）。最後まで入れてください' };
+    if (t.length > CODE_LEN + 2) return { ok: false, msg: '復元コードが長いようです（' + (CODE_LEN + 2) + '文字あります）。余分な字がないか見てください' };
+    // 読み間違いを直したあとの字が、使っている字の中にあるか
+    const body = t.slice(0, CODE_LEN);
+    const tail = t.slice(CODE_LEN);
+    if (!/^[A-Z0-9]+$/.test(t)) return { ok: false, msg: '使えない字が入っています' };
+    if ((await codeCheck(body)) !== tail) return { ok: false, msg: '復元コードが違うようです（打ち間違いがないか、見てください）' };
+    return { ok: true, code: 'rc1:' + body };
+  }
+
   // ───── AI の APIキーの形を確かめる ─────
   /**
    * 貼り付けたキーを確かめる。{ ok, key, msg, warn }
@@ -644,5 +694,5 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     });
   }
 
-  NS.Secure = { supported, seal, open, isSealed, makeKey, keyFor, checkPassword, normPw, normEmail, checkEmail, maskEmail, checkApiKey, maskKey, askNewPassword, askPassword, passwordForm, vault, throttle, fmtWait, MIN_LEN, GOOD_LEN, ITER };
+  NS.Secure = { supported, seal, open, isSealed, makeKey, keyFor, checkPassword, normPw, normEmail, checkEmail, maskEmail, checkApiKey, maskKey, askNewPassword, askPassword, passwordForm, vault, throttle, fmtWait, makeRecoveryCode, checkRecoveryCode, normCode, groupCode, MIN_LEN, GOOD_LEN, ITER, CODE_LEN };
 })(globalThis.Tsuzuri = globalThis.Tsuzuri || {});

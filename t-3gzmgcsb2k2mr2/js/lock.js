@@ -98,6 +98,45 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       } else close();
       resolveFn(true);
     };
+    // パスワードのほかの開け方（指紋・顔、復元コード）。登録してあるときだけ出す
+    const ways = h('div', { class: 'lock-ways' });
+    function fillWays() {
+      UI.clear(ways);
+      const v = vault();
+      const alts = v && v.alts ? v.alts : null;
+      if (!alts || (!alts.bio && !alts.code)) { ways.hidden = true; return; }
+      ways.hidden = false;
+      const note = h('p', { class: 'small warn-text lock-ways-note', role: 'alert' });
+      const say = (t) => { note.textContent = t || ''; };
+      if (alts.bio && PK() && PK().supported()) {
+        ways.appendChild(btn('指紋・顔で開く', { icon: 'unlock', primary: true, onClick: async (e) => {
+          const b = e && e.currentTarget ? e.currentTarget : null;
+          if (b) b.disabled = true;
+          // 端末が答えないときに、ずっと待たせない：パスワードを打ち始めたら、待つのをやめる
+          const ac = typeof AbortController === 'function' ? new AbortController() : null;
+          const onType = () => { if (ac) { try { ac.abort(); } catch (x) { /* もう終わっている */ } } };
+          document.addEventListener('input', onType, { capture: true, once: true });
+          say('端末の確認を待っています。指紋や顔で確かめてください（やめるときは、下のパスワードを入れてください）');
+          let ok = false;
+          try {
+            ok = await bioUnlock(say, ac ? ac.signal : null);
+          } finally {
+            document.removeEventListener('input', onType, { capture: true });
+            if (b) b.disabled = false;
+          }
+          if (ok) onOpen();
+        } }));
+      }
+      if (alts.code) {
+        ways.appendChild(h('button', { type: 'button', class: 'link-btn', onclick: async () => {
+          const code = await codeUnlock();
+          if (!code) return;
+          onOpen();
+          afterCodeUnlock(code);
+        } }, 'パスワードを忘れたとき（復元コードで開く）'));
+      }
+      UI.append(ways, [note, alts.bio ? h('p', { class: 'small muted lock-ways-or' }, 'うまくいかないときは、下のパスワードで開けます') : null]);
+    }
     // ロックのしかた（パスワードだけ・メールアドレスのログイン）に合わせて欄を作る。ほかのタブで変えたときは、作り直す
     function build(note) {
       const login = vault() ? vault().login : null;
@@ -122,6 +161,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         forgot: {
           label: login ? 'メールアドレスやパスワードを忘れたとき' : '',
           text: (login && login.hint ? `ログインに使うメールアドレスは「${login.hint}」です（一部だけ出しています）。` : '') +
+            (vault() && vault().alts && vault().alts.code ? '復元コードを作ってあります。上の「パスワードを忘れたとき（復元コードで開く）」から、そのコードで開けます。' : '') +
             (login ? 'メールアドレスとパスワードは' : 'パスワードは') +
             'どこにも保存していないので、誰にも（このアプリにも）元に戻せません。バックアップのファイル（.tsuzuri.json）や、フォルダへの自動バックアップがあれば、この端末の作品をすべて消してから「バックアップから読み込む」で戻せます。',
           button: 'この端末の作品をすべて消す',
@@ -136,16 +176,19 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const old = pf;
       const focused = el.contains(document.activeElement);
       pf = build(note);
+      fillWays();
       old.destroy();
       old.form.replaceWith(pf.form);
       if (focused) { try { pf.input.focus(); } catch (e) { /* 何もしない */ } }
     }
     let pf = build();
+    fillWays();
     const el = h('div', { class: 'lock-screen', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lock-title' },
       h('div', { class: 'lock-card' },
         h('img', { class: 'lock-icon', src: iconSrc(), alt: '', width: 72, height: 72, decoding: 'async' }),
         h('h1', { id: 'lock-title', class: 'lock-title' }, icon('lock', 20), titleText),
         status,
+        ways,
         pf.form));
     function close() {
       pf.destroy();
@@ -163,7 +206,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   /** 開いたとき：ロックを外すまで待つ（外したあとも、作品を開き終えるまで画面を残す） */
-  function gate() { listen(); return showScreen({ keep: true }); }
+  async function gate() {
+    listen();
+    const v = vault();
+    if (v && v.on && v.altLoad) { try { await v.altLoad(); } catch (e) { console.warn(e); } }
+    return showScreen({ keep: true });
+  }
   /** 開いたときのロックの画面を消す（作品を開き終えたあと） */
   function done() { if (cur) cur.close(); }
 
@@ -558,8 +606,303 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     return true;
   }
 
+  // ───── 指紋・顔・画面ロックの番号で開ける／パスワードを忘れたときの「復元コード」 ─────
+  /*
+   * どちらも「作品の鍵を、もう1枚べつの紙で包んでおく」やり方（js/store.js の addAlt）。
+   * パスワードの包み紙はそのまま残るので、指紋が使えなくなっても、パスワードで開ける。
+   *  ・指紋・顔：端末のパスキーから受け取る32バイト（js/passkey.js）で包む。指紋そのものは端末から出ない
+   *  ・復元コード：24文字のコード（js/secure.js の makeRecoveryCode）で包む。紙に控えて、しまっておいてもらう
+   * どちらも、最初はオフ。入れるときは、説明と、2度目の確認を出す（本人の希望：
+   * 「不安な方もいると思うので、入れる時は説明と、本当にしてもいいのかという2度目の確認を入れてください」）
+   */
+  const PK = () => NS.Passkey;
+  // お試し版（練習帳）では使わない：本番の夢筆と同じアドレスなので、本物のパスキーが端末に登録されてしまうため
+  const trialMode = () => !!window.OTAMESHI;
+
+  /** この端末で、指紋・顔が使えるかを調べる（登録はしない）。{ ok, why } */
+  async function bioCheck() {
+    // お試し版でも、説明と2度目の確認は読めるようにする（本番と同じ所にパスキーを作らないよう、登録の直前で止める）
+    if (trialMode()) return { ok: true, trial: true };
+    if (!PK() || !PK().supported()) return { ok: false, why: 'このブラウザでは、指紋・顔で開く仕組みを使えません。' };
+    try { return await PK().ready(); } catch (e) { return { ok: false, why: '調べられませんでした：' + errText(e) }; }
+  }
+
+  /**
+   * 指紋・顔を入れる前の説明。続けるなら true。
+   * 守りの強さの違い・指紋のデータがどこへも行かないこと・不安なら入れないほうがよいこと・最初はオフであることを、ここに書く
+   */
+  function explainBio() {
+    return new Promise((resolve) => {
+      let done = false;
+      let close = () => {};
+      const agree = h('input', { type: 'checkbox' });
+      const next = h('button', { type: 'button', class: 'btn btn-primary', disabled: true, onclick: () => { done = true; resolve(true); close(); } }, '次へ');
+      agree.addEventListener('change', () => { next.disabled = !agree.checked; });
+      const App = NS.App;
+      const body = h('div', { class: 'stack lock-explain', tabindex: '-1', dataset: { focus: 'top' } },
+        h('p', null, '夢筆を開くときに、パスワードの代わりに、指紋・顔・画面ロックの番号でも開けるようにします。パスワードでも、今までどおり開けます。'),
+        h('h3', { class: 'form-section' }, '守りの強さは、こう変わります'),
+        h('ul', { class: 'small lock-strong' },
+          h('li', null, h('strong', null, '① いちばん強い：長いパスワードだけで開く'), '（指紋・顔は入れない）。この端末を使える人でも、パスワードを知らなければ開けません。'),
+          h('li', null, h('strong', null, '② 指紋・顔・画面ロックの番号でも開く'), '（これから入れる設定）。',
+            'この端末のロックを外せる人は、夢筆も開けるようになります。画面ロックが4けたの番号なら、守りの強さはその番号の分だけになります。'),
+          h('li', null, h('strong', null, '③ いちばん弱い：夢筆のロックをかけない'), '。この端末を使える人なら、誰でも作品を読めます。')),
+        h('p', { class: 'small warn-text' }, h('strong', null, '不安な方は、入れないことをおすすめします。'),
+          'だから、この設定は最初はオフになっています。パスワードを入れるのが面倒でないなら、①のままがいちばん安全です。'),
+        h('h3', { class: 'form-section' }, '指紋や顔のデータについて'),
+        h('ul', { class: 'small' },
+          h('li', null, h('strong', null, '指紋や顔の写しは、端末の中だけで使われます。'), '夢筆にも、夢筆を作った人にも送られません。夢筆が受け取るのは、その端末だけが作れる短い記号だけです。'),
+          h('li', null, '夢筆は、その記号で「作品の鍵」を包みます。だから、指紋で開けるようにしても、作品は暗号化されたままです。'),
+          h('li', null, '端末の決まりで、指紋が合わないときは画面ロックの番号（PIN）でも開けることがあります。'),
+          h('li', null, '指紋の登録を消したり、端末を初期化したり、夢筆のパスキーを消したりすると、この開け方は使えなくなります。そのときは、パスワードで開いてください。'),
+          h('li', null, 'あとから、いつでもやめられます（設定のセキュリティから）。')),
+        App && App.exportAll ? h('div', { class: 'row' }, btn('先にバックアップを書き出す', { icon: 'save', small: true, onClick: () => App.exportAll() })) : null,
+        h('label', { class: 'check' }, agree, 'この端末のロックを外せる人は、夢筆も開けるようになることを、わかりました'),
+        h('div', { class: 'row pw-actions' }, h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => close() }, 'やめる'), next));
+      close = UI.modal({ title: '指紋・顔で開けるようにする', body, onClose: () => { if (!done) resolve(false); } });
+    });
+  }
+
+  /** いまのパスワード（メールアドレスのログインなら、両方）を確かめて、そのまま返す */
+  async function askCurrent(o) {
+    const v = vault();
+    const login = v ? v.login : null;
+    let got = null;
+    const ok = await NS.Secure.askPassword(Object.assign({
+      account: ACCOUNT,
+      email: !!login,
+      throttle: 'app',
+      verify: async (cred) => { await v.verify(cred); got = cred; return true; },
+    }, o));
+    return ok ? got : null;
+  }
+
+  /** 指紋・顔で開けるようにする（設定から） */
+  async function bioFlow() {
+    const v = vault();
+    if (!v || !v.on) { toast('先に、アプリのロックをかけてください', 'error'); return false; }
+    const chk = await bioCheck();
+    if (!chk.ok) {
+      await UI.confirm((chk.why || 'この端末では使えません。') + ' パスワードでは、今までどおり開けます。', { title: '指紋・顔は使えません', okLabel: '分かりました' });
+      return false;
+    }
+    if (!await explainBio()) return false;
+    if (!await UI.confirm('指紋・顔・画面ロックの番号でも、夢筆を開けるようにします。この端末のロックを外せる人は、夢筆も開けるようになります。本当にしてもいいですか？', {
+      title: 'もう一度、確認します', okLabel: 'はい、設定します',
+    })) return false;
+    if (trialMode()) {
+      await UI.confirm('お試し版では、ここまでです。指紋・顔の登録だけは、本番の夢筆でしてください（お試し版は本番と同じアドレスにあるので、ここでパスキーを作ると、本番の夢筆に残ってしまいます）。説明と確認の出かたは、いま見ていただいたとおりです。', {
+        title: 'お試し版では、登録しません', okLabel: '分かりました',
+      });
+      return false;
+    }
+    const cred = await askCurrent({
+      title: 'いまのパスワード',
+      message: '指紋・顔を登録する前に、いまのパスワードを確かめます（この端末の持ち主だけが登録できるようにするためです）。',
+      okLabel: '次へ',
+    });
+    if (!cred) return false;
+    toast('指紋や顔の確認を始めます。画面の案内にしたがってください…');
+    let made = null;
+    try {
+      made = await PK().create();
+    } catch (e) {
+      toast('登録できませんでした：' + errText(e), 'error');
+      return false;
+    }
+    try {
+      await v.addAlt('bio', cred, PK().asText(made.secret), { type: 'passkey', cid: made.id, salt: made.salt });
+    } catch (e) {
+      toast('登録できませんでした：' + errText(e), 'error');
+      return false;
+    } finally {
+      if (made && made.secret) made.secret.fill(0);
+    }
+    broadcast({ type: 'changed' });
+    toast('指紋・顔でも開けるようにしました。次に夢筆を開くときから使えます（パスワードでも開けます）', 'success');
+    return true;
+  }
+
+  /** 指紋・顔で開けるのをやめる */
+  async function bioOffFlow() {
+    const v = vault();
+    if (!v || !v.on || !v.alts.bio) return true;
+    if (!await UI.confirm('これからは、パスワードだけで開くようにします。作品はそのままです。端末に登録した夢筆のパスキーは、端末の設定（パスワード マネージャー）から消せます。', {
+      title: '指紋・顔で開けるのをやめる', okLabel: 'やめる',
+    })) return false;
+    await v.removeAlt('bio');
+    broadcast({ type: 'changed' });
+    toast('指紋・顔で開けるのをやめました', 'success');
+    return true;
+  }
+
+  /** 復元コードを作る（作り直すときも、これ） */
+  async function codeFlow() {
+    const v = vault();
+    if (!v || !v.on) { toast('先に、アプリのロックをかけてください', 'error'); return false; }
+    const again = v.alts.code;
+    if (!await UI.confirm(again
+      ? '新しい復元コードを作ります。前の復元コードは、この時点で使えなくなります。新しいコードを控えてください。'
+      : 'パスワードを忘れたときに、夢筆を開けるようにするための、24文字のコードを作ります。コードは1度だけ画面に出します。紙に書いて、人に見られない所にしまってください。コードを持っている人は、この端末の作品を開けます。', {
+      title: again ? '復元コードを作り直す' : '復元コードを作る', okLabel: again ? '作り直す' : '作る',
+    })) return false;
+    const cred = await askCurrent({
+      title: 'いまのパスワード',
+      message: '復元コードを作る前に、いまのパスワードを確かめます。',
+      okLabel: '次へ',
+    });
+    if (!cred) return false;
+    let code = '';
+    try {
+      code = await NS.Secure.makeRecoveryCode();
+      const r = await NS.Secure.checkRecoveryCode(code);
+      if (!r.ok) throw new Error('コードを作れませんでした');
+      await v.addAlt('code', cred, r.code, { type: 'code' });
+    } catch (e) {
+      toast('復元コードを作れませんでした：' + errText(e), 'error');
+      return false;
+    }
+    broadcast({ type: 'changed' });
+    await showCode(code);
+    return true;
+  }
+
+  /** 作った復元コードを、1度だけ見せる（コピー・ファイルに保存・印刷できるように） */
+  function showCode(code) {
+    return new Promise((resolve) => {
+      let close = () => {};
+      const text = '夢筆（ゆめふで）の復元コード\n\n' + code + '\n\n' +
+        '・パスワードを忘れたときに、夢筆を開けるためのコードです。\n' +
+        '・このコードを持っている人は、この端末の作品を開けます。人に見られない所にしまってください。\n' +
+        '・作った日：' + new Date().toLocaleString('ja-JP') + '\n';
+      const body = h('div', { class: 'stack', tabindex: '-1', dataset: { focus: 'top' } },
+        h('p', { class: 'small' }, 'これが復元コードです。', h('strong', null, 'この画面を閉じると、二度と見られません。'), '紙に書くか、下のボタンで保存してください。'),
+        h('p', { class: 'reccode' }, code),
+        h('div', { class: 'row' },
+          btn('コピーする', { icon: 'copy', small: true, onClick: async () => {
+            try { await navigator.clipboard.writeText(code); toast('コピーしました'); } catch (e) { toast('コピーできませんでした。画面の文字を書き写してください', 'error'); }
+          } }),
+          btn('ファイルに保存', { icon: 'save', small: true, onClick: () => UI.download('夢筆-復元コード.txt', text) })),
+        h('ul', { class: 'small' },
+          h('li', null, '大文字・小文字と、間の「-」は、どちらでも構いません。'),
+          h('li', null, 'このコードを持っている人は、この端末の作品を開けます。写真に撮ってSNSに載せたり、人に送ったりしないでください。'),
+          h('li', null, '使うのは、パスワードを忘れたときだけです。1回使っても、なくなりません。'),
+          h('li', null, 'なくしたときや、人に見られたときは、設定から作り直してください（前のコードは使えなくなります）。')),
+        h('div', { class: 'row pw-actions' }, h('button', { type: 'button', class: 'btn btn-primary', onclick: () => close() }, '控えました')));
+      close = UI.modal({ title: '復元コード（1度だけ出します）', body, onClose: () => resolve(true) });
+    });
+  }
+
+  /** 復元コードをやめる */
+  async function codeOffFlow() {
+    const v = vault();
+    if (!v || !v.on || !v.alts.code) return true;
+    if (!await UI.confirm('いまの復元コードを使えなくします。パスワードを忘れると、作品を開けなくなります（バックアップからは戻せます）。', {
+      title: '復元コードをやめる', okLabel: 'やめる', danger: true,
+    })) return false;
+    await v.removeAlt('code');
+    broadcast({ type: 'changed' });
+    toast('復元コードをやめました', 'success');
+    return true;
+  }
+
+  /** ロックの画面から：指紋・顔で開ける。開けたら true */
+  async function bioUnlock(say, signal) {
+    const v = vault();
+    const how = v && v.alts ? v.alts.how.bio : null;
+    if (!how || !how.cid) { if (say) say('指紋・顔は、いまのロックには登録されていません。パスワードで開いてください。'); return false; }
+    if (!PK() || !PK().supported()) { if (say) say('このブラウザでは、指紋・顔で開けません。パスワードで開いてください。'); return false; }
+    let secret = '';
+    try {
+      secret = await PK().secretText(how.cid, how.salt, signal);
+    } catch (e) {
+      if (say) say(errText(e));
+      return false;
+    }
+    try {
+      await v.unlockAlt('bio', secret);
+      NS.Secure.throttle('app').clear();
+      return true;
+    } catch (e) {
+      if (say) say('指紋は確かめられましたが、作品の鍵を開けられませんでした。パスワードで開いてください。（' + errText(e) + '）');
+      return false;
+    } finally {
+      secret = '';
+    }
+  }
+
+  /** ロックの画面から：復元コードを入れて開ける。開けたら、新しいパスワードを決めてもらう */
+  function codeUnlock() {
+    return new Promise((resolve) => {
+      let close = () => {};
+      let busy = false;
+      let done = false; // 開けたあとに close() を呼ぶので、×で閉じたときの答え（false）で上書きしないための印
+      const input = h('input', { type: 'text', class: 'input', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', placeholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX' });
+      const msg = h('p', { class: 'small warn-text', role: 'alert' });
+      const okBtn = h('button', { type: 'button', class: 'btn btn-primary' }, '開ける');
+      const say = (t) => { msg.textContent = t || ''; };
+      const run = async () => {
+        if (busy) return;
+        const v = vault();
+        const r = await NS.Secure.checkRecoveryCode(input.value);
+        if (!r.ok) { say(r.msg); return; }
+        busy = true;
+        okBtn.disabled = true;
+        say('開けています…（少し時間がかかります）');
+        try {
+          await v.unlockAlt('code', r.code);
+          NS.Secure.throttle('app').clear();
+          done = true;
+          close();
+          resolve(r.code);
+          return;
+        } catch (e) {
+          say(e && e.code === 'WRONG_PASSWORD' ? 'この復元コードでは開けませんでした（作り直したあとの、古いコードかもしれません）。' : errText(e));
+        } finally {
+          busy = false;
+          okBtn.disabled = false;
+        }
+      };
+      okBtn.addEventListener('click', run);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+      const body = h('div', { class: 'stack', tabindex: '-1', dataset: { focus: 'top' } },
+        h('p', { class: 'small' }, '復元コードを作ったときに控えた、24文字のコードを入れてください。大文字・小文字と「-」は、どちらでも構いません。'),
+        UI.field('復元コード', input),
+        msg,
+        h('div', { class: 'row pw-actions' }, h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => close() }, 'やめる'), okBtn));
+      close = UI.modal({ title: '復元コードで開ける', body, typing: true, onClose: () => { if (!done) resolve(false); } });
+      setTimeout(() => { try { input.focus(); } catch (e) { /* 何もしない */ } }, 60);
+    });
+  }
+
+  /** 復元コードで開けたあと：新しいパスワードを決めてもらう（忘れたままでは、次も開けないため） */
+  async function afterCodeUnlock(code) {
+    const v = vault();
+    if (!v || !v.unlocked || !code) return;
+    toast('復元コードで開きました。新しいパスワードを決めてください', 'success');
+    const login = v.login;
+    const cred = login
+      ? await askLogin({ title: '新しいメールアドレスとパスワード', message: 'これからは、このメールアドレスとパスワードで開きます。メールアドレスは、どこにも送りません。', okLabel: '決める' })
+      : await NS.Secure.askNewPassword({
+        title: '新しいパスワード',
+        message: 'これからは、このパスワードで開きます。どこにも送りません。',
+        account: ACCOUNT,
+        okLabel: '決める',
+        warn: 'パスワードはどこにも保存されません。忘れると、復元コードがないかぎり、作品を開けなくなります。',
+      });
+    if (!cred) { toast('パスワードは、前のままです。設定のセキュリティから、いつでも変えられます'); return; }
+    try {
+      await v.resetPassword('code', code, cred);
+      broadcast({ type: 'changed' });
+      toast('新しいパスワードにしました', 'success');
+    } catch (e) {
+      toast('パスワードを変えられませんでした：' + errText(e), 'error');
+    }
+  }
+
   NS.Lock = {
     init, gate, done, lockNow, check, picker, enableFlow, emailFlow, passwordOnlyFlow, disableFlow, changeFlow, IDLE_CHOICES, DEFAULT_IDLE,
+    bioCheck, bioFlow, bioOffFlow, codeFlow, codeOffFlow,
     get showing() { return !!cur; },
     idleMinutes,
   };

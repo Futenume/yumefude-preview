@@ -6,7 +6,7 @@
  * そこで、保存を使う入口をすべてここで包み、お試し版が使う名前の前に、必ず「otameshi<番号>:」を付ける。
  *  ・本番の名前（tsuzuri.* など）は、読めない・書けない・消せない・一覧にも出ない
  *  ・本番のタブとの知らせ（storage イベント・BroadcastChannel）と順番待ち（Web Locks）も分ける
- *  ・サービスワーカー・Cache・フォルダへの自動バックアップ・cookie は使わせない
+ *  ・サービスワーカー・Cache・フォルダへの自動バックアップ・cookie・パスキー（WebAuthn）は使わせない
  *  ・1つでも包めなかったら、window.OTAMESHI を作らない。ほかのファイルは、先頭でこれを確かめ、なければ止まる
  *    （この guard.js が読み込めなかったときも同じ。本番の保存場所のまま動くことはない）
  *  ・練習帳だけにする部品（ui.js）が読み込めなかったときも、アプリを始めない（本番と見分けがつかなくなるため）
@@ -90,6 +90,9 @@
   if (window.StorageManager && StorageManager.prototype.getDirectory) lock(StorageManager.prototype, 'getDirectory', () => Promise.reject(new Error('お試し版では使えません')));
   Object.defineProperty(document, 'cookie', { get: () => '', set: () => {}, configurable: false });
   if ('cookieStore' in window) lock(window, 'cookieStore', undefined);
+  // パスキー（指紋・顔）は、本番と同じアドレスに作られてしまうので、お試し版では作らせない・使わせない
+  try { delete Navigator.prototype.credentials; } catch (e) { /* 下で確かめる */ }
+  lock(window, 'PublicKeyCredential', undefined);
 
   // ───── 本当に分かれているかを確かめてから、印を付ける ─────
   const probe = () => {
@@ -102,7 +105,7 @@
   };
   let ok = false;
   try {
-    ok = (!ls || window.localStorage === ls) && (!ss || window.sessionStorage === ss) && !('serviceWorker' in navigator) && window.caches === undefined && probe();
+    ok = (!ls || window.localStorage === ls) && (!ss || window.sessionStorage === ss) && !('serviceWorker' in navigator) && window.caches === undefined && !('credentials' in navigator) && window.PublicKeyCredential === undefined && probe();
   } catch (e) { ok = false; }
   if (!ok) return;
   // アプリが始まる（app.js の DOMContentLoaded）前に、練習帳だけにする部品が入ったかを確かめる

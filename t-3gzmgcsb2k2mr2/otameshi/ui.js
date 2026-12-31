@@ -525,7 +525,8 @@
     ask: () => openExample(...ROWS, () => { App.navigate('home'); return until(() => document.querySelector('.home-ask')); }), // 作品を開いておくと、答えの下に「〇〇を開く」が出る
     ai: () => { App.navigate('home'); App.openSettings('ai'); return until(() => document.querySelector('.modal .ai-bill')); },
   }).filter((c) => (INFO.shows || []).includes(c.key)).sort((a, b) => LIVE.includes(a.key) - LIVE.includes(b.key) || INFO.shows.indexOf(a.key) - INFO.shows.indexOf(b.key)); // 今回の新しいものを先に。あとは --show に書いた順
-  const FRESH = CHAPTERS.some((c) => !LIVE.includes(c.key)); // まだ本番に出していないものがあるか
+  const FRESH = CHAPTERS.some((c) => !LIVE.includes(c.key)); // まだ本番に出していないもの（動かして見る案内）があるか
+  const NOTE_ONLY = String(INFO.label || '').trim().length > 0; // 動かして見る案内はないが、文だけで知らせる変更があるか
   /** 続けて見せる組：お試し版にだけあるものと、もう本番に出したものは、分ける（新しいものだけを、短く見てもらえるように） */
   const group = (c) => CHAPTERS.filter((x) => LIVE.includes(x.key) === LIVE.includes(c.key));
   const many = (n) => (n < 10 ? `${n}つ` : `${n}個`);
@@ -534,7 +535,9 @@
     const main = group(CHAPTERS[0]); const seen = SHOW.seen(); const sum = main.reduce((n, c) => n + SHOW.length(c), 0);
     const next = Math.max(0, main.findIndex((c) => !seen.includes(c.key))); const some = seen.length && main.some((c) => seen.includes(c.key)) && main.some((c) => !seen.includes(c.key));
     return [
-      FRESH ? null : h('p', { class: 'show-none' }, 'いま、お試し版だけにあるものはありません。下に並ぶものは、いつもの夢筆でも、もう使えます。次の新しいものができたら、いちばん上に入ります。'),
+      FRESH ? null : h('p', { class: 'show-none' }, NOTE_ONLY
+        ? '今回の新しいところは、下の「今回の新しいところ」に文で書いてあります。ここに並ぶ案内は、いつもの夢筆でも、もう使えるものです。'
+        : 'いま、お試し版だけにあるものはありません。下に並ぶものは、いつもの夢筆でも、もう使えます。次の新しいものができたら、いちばん上に入ります。'),
       h('p', null, '画面がひとりでに動いて、使い方を見せます。動くのは、例の練習帳の中だけです。'),
       btn(some ? `つづきから、動かして見る` : `${FRESH ? '変わった所を、順番に' : '使い方を、順番に'}動かして見る（${many(main.length)}・${SHOW.span(sum)}）`, { icon: 'play', primary: true, class: 'show-all', onClick: () => SHOW.start(main, next) }),
       ...[false, true].flatMap((live) => { const some = CHAPTERS.filter((c) => LIVE.includes(c.key) === live); return some.length ? [live && FRESH ? h('p', { class: 'show-live' }, 'ここから下は、いつもの夢筆でも、もう使えます') : null, h('ol', { class: 'show-list' }, some.map(item))] : []; }),
@@ -560,7 +563,7 @@
       h('p', { class: 'otameshi-warn' }, UI.icon('alert', 16), h('span', null, 'ただし、ブラウザの設定から「このサイトのデータ」を消すことだけは、しないでください。いつもの夢筆の作品も、一緒に消えます。')),
       CHAPTERS.length || news.length ? h('div', { class: 'otameshi-new' }, h('span', { class: 'otameshi-tag' }, (FRESH || !CHAPTERS.length ? '今回の新しいところ' : '動かして見る案内') + (day ? `（${day}）` : '')),
         CHAPTERS.length ? chapterList() : null,
-        news.length ? h('div', { class: 'otameshi-more' }, CHAPTERS.length ? h('p', null, h('strong', null, 'ほかに変わったこと')) : null, h('ul', null, news.map((t) => h('li', null, t)))) : null) : null,
+        news.length ? h('div', { class: 'otameshi-more' }, CHAPTERS.length ? h('p', null, h('strong', null, FRESH ? 'ほかに変わったこと' : '今回の新しいところ')) : null, h('ul', null, news.map((t) => h('li', null, t)))) : null) : null,
       h('div', { class: 'row wrap otameshi-tries' },
         tries.map((k) => btn(TRY[k][0], { icon: TRY[k][1], onClick: TRY[k][2] })),
         btn('1分で試す', { icon: 'play', primary: !CHAPTERS.length, title: '夢筆の使い方の、はじめの練習です', onClick: () => Tour.start(Tour.FIRST || 'basics') }),

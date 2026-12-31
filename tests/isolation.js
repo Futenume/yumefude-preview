@@ -332,11 +332,14 @@ async function main(browser, base, dev, name) {
     localStorage.removeItem('tsuzuri.settings'); localStorage.setItem('tsuzuri.settings', '{"theme":"こわす"}');
     await new Promise((ok) => { const q = indexedDB.deleteDatabase('tsuzuri'); q.onsuccess = q.onerror = q.onblocked = () => ok(); });
     r.sw = 'serviceWorker' in navigator; r.caches = typeof caches; r.dir = typeof showDirectoryPicker; document.cookie = 'otameshi=1'; r.cookie = document.cookie;
+    r.cred = 'credentials' in navigator; r.pk = typeof window.PublicKeyCredential;
+    try { await navigator.credentials.create({ publicKey: {} }); r.made = 'できた'; } catch (e) { r.made = '断られた'; }
     for (const k of ['localStorage', 'sessionStorage', 'BroadcastChannel', 'caches', 'OTAMESHI']) { try { delete window[k]; Object.defineProperty(window, k, { value: 1 }); r[k] = '書き換えられた'; } catch (e) { /* 変えられない（よい） */ } }
     try { IDBFactory.prototype.open = null; } catch (e) { /* なし */ } r.idb = typeof IDBFactory.prototype.open;
     return r;
   });
   assert(!wipe.sw && wipe.caches === 'undefined' && wipe.dir === 'undefined' && wipe.cookie === '' && !wipe.localStorage && !wipe.OTAMESHI && wipe.idb === 'function' && wipe.proto === '断られた', 'サービスワーカー・Cache・フォルダへの保存・cookie は使えず、保存場所の分け方を後から変えることもできない');
+  assert(!wipe.cred && wipe.pk === 'undefined' && wipe.made === '断られた', 'パスキー（指紋・顔）は、お試し版では作れない（本番と同じアドレスに残さない）');
   await same('お試し版から「全部消す」を、わざと試した');
   assert((await ctx.cookies()).length === 0, 'cookie も残らない');
   const held = await pv.evaluate(() => navigator.locks.request('tsuzuri-vault', async () => (await navigator.locks.query()).held.map((l) => l.name)));

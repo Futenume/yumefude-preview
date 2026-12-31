@@ -805,7 +805,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         // どちらもこの端末の中だけで確かめ、メールアドレスはどこにも送らない
         const login = vaultOn && V.login;
         // ロックの設定の行（押すと、その画面が開く）
-        const row = (label, flow) => h('button', { type: 'button', class: 'lock-row', onclick: async () => { if (await flow()) show('security'); } }, h('span', null, label), UI.icon('right', 16));
+        const row = (label, flow, state) => h('button', { type: 'button', class: 'lock-row', onclick: async () => { if (await flow()) show('security'); } },
+          h('span', null, label), state ? h('span', { class: 'lock-row-state small muted' }, state) : null, UI.icon('right', 16));
+        // ほかの開け方（指紋・顔、復元コード）を入れてあるか。開いたときに読み直す（保存のたびには読まないため）
+        const alts = vaultOn && V.alts ? V.alts : { bio: false, code: false };
+        if (vaultOn && V.altLoad) V.altLoad().then((a) => { if (!!a.bio !== !!alts.bio || !!a.code !== !!alts.code) show('security'); }).catch(() => {});
         const idleField = vaultOn && L ? UI.field(login ? '自動でログアウトするまでの時間' : '自動でロックするまでの時間',
           select(s.lockIdle != null ? s.lockIdle : L.DEFAULT_IDLE, L.IDLE_CHOICES, (v) => { s.lockIdle = Math.max(0, parseInt(v, 10) || 0); changed(); }),
           '使わない時間がこれだけ続くと、自動で' + (login ? 'ログアウト' : 'ロック') + 'します。ほかのアプリに切り替えていた時間も数えます。AI の処理やスプリントの途中は、終わるまで待ちます。') : null;
@@ -829,6 +833,18 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
               row('メールアドレスありに変える', L.emailFlow),
               row('ロックをやめる', L.disableFlow),
             ]),
+            // ほかの開け方（指紋・顔、パスワードを忘れたときの復元コード）。どちらも最初はオフ
+            h('h3', { class: 'form-section' }, 'ほかの開け方'),
+            h('p', { class: 'small muted' }, 'どちらも、入れなくて構いません。入れないままが、いちばん安全です。パスワードでは、いつでも開けます。'),
+            h('div', { class: 'lock-rows' }, [
+              alts.bio
+                ? row('指紋・顔で開けるのを、やめる', L.bioOffFlow, '登録ずみ')
+                : row('指紋・顔・画面ロックの番号でも開けるようにする', L.bioFlow, 'オフ'),
+              alts.code
+                ? row('復元コードを作り直す（前のコードは使えなくなります）', L.codeFlow, '作ってあります')
+                : row('パスワードを忘れたときの「復元コード」を作る', L.codeFlow, 'なし'),
+              alts.code ? row('復元コードをやめる', L.codeOffFlow) : null,
+            ].filter(Boolean)),
             idleField,
           ] : [L.picker(() => show('security'))]);
         }

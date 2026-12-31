@@ -3217,6 +3217,17 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .lock-row:hover { background: var(--accent-soft); }
 .lock-row > .icon { flex: none; color: var(--muted); }
 .lock-row:focus-visible { outline-offset: -2px; }
+.lock-row-state { flex: none; margin-left: auto; }
+/* ロックの画面：パスワードのほかの開け方（指紋・顔、復元コード） */
+.lock-ways { display: grid; gap: 8px; justify-items: stretch; margin: 2px 0 10px; }
+.lock-ways .btn { width: 100%; justify-content: center; min-height: 44px; }
+.lock-ways .link-btn { justify-self: center; }
+.lock-ways-note:empty { display: none; }
+.lock-ways-or { text-align: center; margin: 0; }
+/* 守りの強さの並び（①②③）。読みやすいように、行の間を広めにとる */
+.lock-strong li { margin-bottom: 6px; line-height: 1.8; }
+/* 復元コード：書き写しやすいように、大きく・等幅で出す */
+.reccode { margin: 4px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 18px; letter-spacing: 0.08em; line-height: 1.8; text-align: center; word-break: break-all; user-select: all; }
 .sec-list li > .lock-pick, .sec-list li > .lock-rows, .sec-list li > .field { grid-column: 1 / -1; }
 .sec-list li > .field { max-width: 560px; margin-top: 6px; }
 @media (pointer: coarse) { .lock-row { min-height: 48px; } }
