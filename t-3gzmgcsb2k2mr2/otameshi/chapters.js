@@ -14,6 +14,11 @@ window.OTAMESHI_CHAPTERS = function (ex) {
   const txt = (el) => (el && el.textContent) || '';
   const by = (sel, word) => all(sel).find((e) => e.textContent.replace(/^＋/, '').trim().startsWith(word)) || null;
 
+  // ───── 辞書（あとから読み込む辞典） ─────
+  const din = (sel) => [...document.querySelectorAll('.modal ' + sel)];
+  const dhit = (sel, word) => din(sel).find((e) => e.textContent.trim().startsWith(word)) || null;
+  const PACK = 'ものの始まり';
+
   // ───── 人物 ─────
   const cell = (key) => all(`.field-cell[data-field="${key}"]`)[0] || null;
   const chip = (key, word) => by(`.field-cell[data-field="${key}"] .pick-chip`, word);
@@ -587,6 +592,19 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: '何の資料を見て書いたかも、1つずつ出しています。', at: () => q('.marks-item[open] .marks-src'), ok: () => /資料/.test(txt(q('.marks-item[open] .marks-src'))) },
         { say: '下には、読点（、）を打つとよい所が4つ。これは、2通りに読めてしまう例です。', at: () => q('.marks-comma[data-kind="amb"]'), ok: () => /黒い/.test(txt(q('.marks-comma[data-kind="amb"]'))) },
         { say: '「打たなくてよい所」も書きました。短い主語のあとには、夢筆は知らせません。', at: () => q('.marks-no > summary'), act: 'tap', then: () => q('.marks-no dl'), ok: () => !!q('.marks-no[open]') },
+      ],
+    },
+    {
+      key: 'dict', name: 'ものの始まりの辞典', title: 'ものの始まり・伝説・歴史の辞典', icon: 'dict', own: 'dict',
+      what: '辞書に、ものの始まり・伝説・神話・歴史の出来事の辞典を足しました。押したときだけ取ってきます。',
+      open: () => ex.dict(),
+      steps: [
+        { say: '辞書に「ものの始まり」「伝説・神話」「歴史の出来事」を足しました。', at: () => dhit('.chips .chip', PACK), ok: () => !!dhit('.chips .chip', PACK) },
+        { say: '夢筆を開くときには読み込みません。書く画面は重くなりません。', at: () => dhit('.chips .chip', PACK), act: 'tap', then: () => dhit('.dict-list button', 'この辞典を読み込む'), ok: () => !!dhit('.dict-list button', 'この辞典を読み込む') },
+        { say: 'このボタンを押したときだけ、辞典を取ってきます。', at: () => dhit('.dict-list button', 'この辞典を読み込む'), act: 'tap', then: () => q('.modal .dict-pack-item'), slow: 4000, ok: () => din('.dict-pack-item').length >= 3 },
+        { say: 'いつ・その前は何を使っていたか・諸説・見た資料が出ます。', at: () => q('.modal .dict-pack-item > summary'), act: 'tap', then: () => q('.modal .dict-pack-item[open] .dict-pack-body'), ok: () => !!q('.modal .dict-pack-item[open]') },
+        { say: '下の「辞書のデータ」に、取ってある大きさが出ます（お試し版では0のまま）。', at: () => q('.modal .dict-data'), ok: () => /辞書のデータ/.test(txt(q('.modal .dict-data'))) },
+        { say: '重くなったら、ここで消せます。作品や設定資料は消えません。', at: () => dhit('.dict-data button', '辞書のデータを消す'), ok: () => /作品.*消えません/s.test(txt(q('.modal .dict-data'))) },
       ],
     },
   ];

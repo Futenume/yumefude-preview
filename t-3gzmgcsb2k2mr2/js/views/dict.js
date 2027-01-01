@@ -193,15 +193,106 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         chips);
     }
 
+    /** あとから読み込む辞典の項目（ものの始まり・伝説・歴史） */
+    function packItemView(it) {
+      const row = (label, text) => (text ? h('div', { class: 'dict-row' }, h('span', { class: 'dict-row-k' }, label), h('span', null, text)) : null);
+      return h('details', { class: 'dict-item dict-pack-item' },
+        h('summary', null, h('strong', null, it.w), it.r ? h('span', { class: 'muted small' }, it.r) : null,
+          h('span', { class: 'dict-spacer' }), it.m ? h('span', { class: 'small muted dict-sum' }, it.m) : null),
+        h('div', { class: 'dict-pack-body' },
+          it.m ? h('p', { class: 'small' }, it.m) : null,
+          row('いつ', it.when),
+          row('その前は', it.before),
+          it.steps.length ? h('div', { class: 'dict-row' }, h('span', { class: 'dict-row-k' }, '大きな段階'),
+            h('ol', { class: 'dict-steps' }, it.steps.map((s) => h('li', null, s)))) : null,
+          it.views.length ? h('div', { class: 'dict-views' }, it.views.map((v) => h('div', { class: 'dict-view' },
+            v.k ? h('span', { class: 'dict-view-k' }, v.k) : null, h('span', null, v.t)))) : null,
+          it.src.length ? h('div', { class: 'small muted dict-src' }, '見た資料：', it.src.map((s, i) => [
+            i ? h('span', null, '・') : null,
+            s.u ? h('a', { href: s.u, target: '_blank', rel: 'noopener noreferrer' }, s.t) : h('span', null, s.t),
+          ])) : null,
+          opts.onInsert ? h('div', { class: 'row' }, insertBtn(it.w)) : null));
+    }
+
+    /** 辞典を1つ取ってくる */
+    function loadPack(pack, box) {
+      const PK = NS.DictPacks;
+      clear(box);
+      box.append(h('div', { class: 'row small muted' }, h('span', { class: 'spinner' }), pack.label + 'を読み込んでいます…'));
+      PK.load(pack.id).then(() => browse(), (err) => {
+        clear(box);
+        box.append(h('p', { class: 'small muted' }, '読み込めませんでした。' + (err && err.message ? String(err.message) : '')),
+          btn('もう一度', { small: true, ghost: true, onClick: () => loadPack(pack, box) }));
+      });
+    }
+
+    /** 取ってきたデータの大きさと、消すボタン */
+    function dataBox() {
+      const PK = NS.DictPacks;
+      if (!PK) return;
+      const box = h('div', { class: 'dict-data' });
+      out.append(box);
+      const draw = () => {
+        PK.usage().then(({ files, bytes }) => {
+          clear(box);
+          box.append(
+            h('h3', { class: 'panel-h' }, '辞書のデータ'),
+            h('p', { class: 'small muted' }, files
+              ? `いま ${files} 個・${PK.size(bytes)} を取ってあります。重くなったら、下のボタンで消してください。`
+              : '辞書のデータは、まだ取っていません。辞典を開くと取ってきます。重くなったら、下のボタンで消してください。'),
+            h('p', { class: 'small muted' }, '消しても、作品・設定資料・バックアップ・ゴミ箱・設定は消えません。次に辞典を開くと、また取ってきます。'),
+            btn('辞書のデータを消す', { icon: 'trash', small: true, ghost: true, onClick: () => clearData(draw) }));
+        });
+      };
+      draw();
+    }
+
+    function clearData(done) {
+      const PK = NS.DictPacks;
+      NS.UI.confirm(
+        '辞書のために取ってあるデータだけを消します。作品・設定資料・バックアップ・ゴミ箱・設定は消えません。次に辞典を開くと、また取ってきます。',
+        { title: '辞書のデータを消しますか', okLabel: '消す', danger: true },
+      ).then((yes) => {
+        if (!yes) return;
+        PK.clearCache().then(({ files, bytes }) => {
+          NS.UI.toast(files ? `辞書のデータを消しました（${files} 個・${PK.size(bytes)}）` : '消すデータはありませんでした');
+          browse();
+        }, () => NS.UI.toast('消せませんでした'));
+      });
+    }
+
     function browse() {
       clear(out);
-      const cat = D.CATEGORIES.find((c) => c.id === browseCat) || D.CATEGORIES[0];
+      const PK = NS.DictPacks;
+      const packs = PK ? PK.PACKS : [];
+      const pack = browseCat.indexOf('pack:') === 0 && PK ? PK.byId(browseCat.slice(5)) : null;
+      const cat = pack ? null : (D.CATEGORIES.find((c) => c.id === browseCat) || D.CATEGORIES[0]);
       out.append(
         h('p', { class: 'small muted' }, '言葉を入れて「調べる」を押すと、作品の中・創作辞典・ネット辞書をまとめて調べます。下は創作辞典の一覧です。'),
-        h('div', { class: 'chips' }, D.CATEGORIES.map((c) => h('button', {
-          type: 'button', class: 'chip' + (c.id === cat.id ? ' active' : ''), onclick: () => { browseCat = c.id; browse(); },
-        }, c.label))),
-        h('div', { class: 'dict-list' }, cat.items.map((it) => itemView(it, cat))));
+        h('div', { class: 'chips' },
+          D.CATEGORIES.map((c) => h('button', {
+            type: 'button', class: 'chip' + (cat && c.id === cat.id ? ' active' : ''), onclick: () => { browseCat = c.id; browse(); },
+          }, c.label)),
+          packs.map((pk) => h('button', {
+            type: 'button', class: 'chip' + (pack && pk.id === pack.id ? ' active' : '') + (PK.isLoaded(pk.id) ? ' dict-pack-on' : ''),
+            onclick: () => { browseCat = 'pack:' + pk.id; browse(); },
+          }, pk.label))));
+      if (!pack) {
+        out.append(h('div', { class: 'dict-list' }, cat.items.map((it) => itemView(it, cat))));
+        dataBox();
+        return;
+      }
+      const body = h('div', { class: 'dict-list' });
+      out.append(h('p', { class: 'small' }, pack.about), body);
+      if (PK.isLoaded(pack.id)) {
+        const list = PK.items(pack.id);
+        body.append(h('p', { class: 'small muted' }, `${list.length} 件。見出しを押すと、くわしく出ます。`), ...list.map(packItemView));
+      } else {
+        body.append(h('div', { class: 'stack-sm' },
+          h('p', { class: 'small muted' }, 'この辞典は、夢筆を開いたときには読み込みません。押したときだけ取ってくるので、書く画面は重くなりません。一度取ってくれば、ネットがなくても読めます。'),
+          btn('この辞典を読み込む', { icon: 'download', small: true, primary: true, onClick: () => loadPack(pack, body) })));
+      }
+      dataBox();
     }
 
     function run(q) {
@@ -239,6 +330,29 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (local.length) {
         out.appendChild(section('創作辞典', ...local.map(({ cat, items }) => h('div', { class: 'dict-cat' },
           h('div', { class: 'small muted' }, cat.label), items.slice(0, 12).map((it) => itemView(it, cat))))));
+      }
+      // あとから読み込む辞典（ものの始まり・伝説・歴史）
+      if (NS.DictPacks) {
+        const PK = NS.DictPacks;
+        const packBox = h('div');
+        const drawPacks = () => {
+          clear(packBox);
+          const hits = PK.search(q);
+          hits.forEach(({ pack, items }) => packBox.append(h('div', { class: 'dict-cat' },
+            h('div', { class: 'small muted' }, pack.label), items.map(packItemView))));
+          const rest = PK.PACKS.filter((pk) => !PK.isLoaded(pk.id));
+          if (rest.length) {
+            packBox.append(h('div', { class: 'row wrap' },
+              h('span', { class: 'small muted' }, 'まだ読み込んでいない辞典：' + rest.map((pk) => pk.label).join('・')),
+              btn('読み込んで調べる', { icon: 'download', small: true, ghost: true, onClick: (e) => {
+                const b = e && e.currentTarget;
+                if (b) { b.disabled = true; b.textContent = '読み込んでいます…'; }
+                PK.searchAll(q).then(drawPacks, drawPacks);
+              } })));
+          } else if (!hits.length) packBox.append(h('p', { class: 'small muted' }, '見つかりませんでした。'));
+        };
+        drawPacks();
+        out.appendChild(section('ものの始まり・伝説・歴史', packBox));
       }
       // ネット辞書
       const netBox = h('div', { class: 'dict-net' });
@@ -282,6 +396,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       };
       if (cache.has(key)) { show(cache.get(key)); return; }
       box.appendChild(h('div', { class: 'row small muted' }, h('span', { class: 'spinner' }), '調べています…'));
+      // 前に調べたものが取ってあれば、それを先に出す（「辞書のデータを消す」で消えます）
+      if (NS.DictPacks) {
+        NS.DictPacks.netGet(key).then((saved) => {
+          if (!saved || cache.has(key)) return;
+          cache.set(key, saved);
+          if (box.isConnected) show(saved);
+        });
+      }
       controller = new AbortController();
       const signal = controller.signal;
       Promise.allSettled([wikipedia(q, signal), wiktionary(q, signal)]).then(([a, b]) => {
@@ -291,7 +413,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           wk: b.status === 'fulfilled' ? b.value : null,
           error: a.status === 'rejected' && b.status === 'rejected',
         };
-        if (!res.error) cache.set(key, res);
+        if (!res.error) {
+          cache.set(key, res);
+          if (NS.DictPacks) NS.DictPacks.netPut(key, res);
+        }
         show(res);
       });
     }

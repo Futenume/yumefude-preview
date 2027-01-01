@@ -3976,3 +3976,22 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .marks-no .marks-bad { display: block; }
 .tour-marks { display: flex; flex-direction: column; gap: .3em; padding: .6em .7em; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
 @media (max-width: 560px) { .marks-sign { min-width: 3.4em; } .marks-use { flex-basis: 100%; } }
+
+/* 創作辞典：あとから読み込む辞典（ものの始まり・伝説・歴史） */
+.chip.dict-pack-on::before { content: '✓'; margin-right: 3px; opacity: .7; }
+.dict-pack-item > summary { display: flex; align-items: baseline; gap: 6px; cursor: pointer; }
+.dict-pack-item > summary .dict-sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
+.dict-pack-body { display: flex; flex-direction: column; gap: 6px; padding: 6px 0 2px; }
+.dict-row { display: flex; gap: 8px; font-size: .92em; }
+.dict-row-k { flex: 0 0 5.2em; color: var(--muted); }
+.dict-steps { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 3px; }
+.dict-views { display: flex; flex-direction: column; gap: 4px; }
+.dict-view { display: flex; gap: 6px; font-size: .92em; background: var(--surface-2); border-radius: 6px; padding: 5px 7px; }
+.dict-view-k { flex: 0 0 auto; color: var(--accent); font-weight: 600; }
+.dict-src { line-height: 1.6; }
+.dict-data { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+@media (max-width: 520px) {
+  .dict-pack-item > summary .dict-sum { display: none; }
+  .dict-row { flex-direction: column; gap: 1px; }
+  .dict-row-k { flex: none; }
+}
