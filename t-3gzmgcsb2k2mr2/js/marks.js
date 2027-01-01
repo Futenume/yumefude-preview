@@ -71,6 +71,15 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** 文頭の接続詞・副詞。ここには、おすすめを出さない */
   const HEAD = /^[　\s]*(それで|そして|それから|それに|しかし|だが|でも|だから|つまり|ところが|ただ|また|やがて|やはり|もちろん|たしかに|確かに|さらに|なお|では|じゃあ|すると)/;
 
+  /** 形容詞の形（「黒い」「新しい」「やさしい」「大きな」「きれいな」）。動詞まで飲みこまないように形を決める */
+  const ADJ = '(?:[一-龥々]{1,3}[ぁ-ん]{0,3}|[ぁ-ん]{1,5})[いな]';
+  /** 名詞の続き（漢字・カタカナ）。ひらがなを入れると助詞まで飲みこんでしまう */
+  const NOUN = '一-龥ァ-ヶー々〆';
+  /** 名詞の終わりだと分かる形（助詞か、区切りの記号か、文の終わり） */
+  const AFTER = /^(?:[はがをにへとでもやかねよ]|から|まで|より|こそ|さえ|だけ|など|ほど|[、。，．！？「」『』（）〈〉《》…―\s]|$)/;
+  /** 言葉の頭になりやすい字。切れ目のうしろがこれなら、言葉の途中ではない */
+  const NEXT = /^[一-龥ァ-ヶ々〆「『（〈《]/;
+
   /** 切れ目になりやすい所（助詞・活用の切れ目）。ここの直後に読点を置くと収まりがよい */
   const BREAK = new RegExp('(?:' + [
     'ので', 'のに', 'から', 'けれど', 'けれども', 'ものの', 'ながら', 'たり', 'つつ',
@@ -97,13 +106,17 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
       // 1. かかり先が2通りに読める所：「黒い目の大きな少女」
       //    〈形容詞〉〈名詞〉の〈形容詞〉〈名詞〉の形。前の形容詞が、すぐ後ろにも、先の名詞にもかかる
-      const amb = new RegExp('([' + WORD + ']{1,5}[いな])([一-龥ァ-ヶ][' + WORD + ']{0,5})の([' + WORD + ']{1,6}[いな])([一-龥ァ-ヶ][一-龥ぁ-んァ-ヶ]{0,3})', 'g');
+      const amb = new RegExp('(' + ADJ + ')([一-龥ァ-ヶ][' + WORD + ']{0,5})の(' + ADJ + ')([一-龥ァ-ヶ][' + NOUN + ']{0,5})', 'g');
       let m = amb.exec(t);
       if (m) {
         const at = m.index + m[1].length;
+        // 知らせる所は、2つめの形容詞（「大きな」）の終わりまで。そこから先は言葉の切れ目が分からない
+        const end = m.index + m[1].length + m[2].length + 1 + m[3].length;
         if (t[at] !== '、' && t[at - 1] !== '、') {
-          return put({ at: s.start + at, from: s.start + m.index, to: s.start + m.index + m[0].length, kind: 'amb', text: m[0],
-            why: '「' + m[1] + '」が、すぐ後ろの「' + m[2] + '」にかかるのか、先の「' + m[3] + m[4] + '」にかかるのかが、2通りに読めます。読点を打つと、どちらかに決まります。' });
+          // うしろの名詞は、そのあとが助詞か区切りのときだけ名前を出す（「少女が」の「少女」は出し、「子ども」の「子」は出さない）
+          const far = AFTER.test(t.slice(end + m[4].length)) ? '「' + m[3] + m[4] + '」' : '「' + m[3] + '」のほう';
+          return put({ at: s.start + at, from: s.start + m.index, to: s.start + end, kind: 'amb', text: t.slice(m.index, end),
+            why: '「' + m[1] + '」が、すぐ後ろの「' + m[2] + '」にかかるのか、先の' + far + 'にかかるのかが、2通りに読めます。読点を打つと、どちらかに決まります。' });
         }
       }
 
@@ -112,7 +125,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const run = new RegExp('[' + KANA + ']{14,}', 'g');
       m = run.exec(t);
       if (m && !/[、，]/.test(m[0])) {
-        return put({ at: null, from: s.start + m.index, to: s.start + m.index + m[0].length, kind: 'kana', text: m[0],
+        // 直前の漢字・カタカナは、同じ言葉の頭であることが多いので、そこから知らせる
+        let st = m.index;
+        while (st > 0 && m.index - st < 6 && /[一-龥ァ-ヶー々〆]/.test(t[st - 1])) st--;
+        return put({ at: null, from: s.start + st, to: s.start + m.index + m[0].length, kind: 'kana', text: t.slice(st, m.index + m[0].length),
           why: 'ひらがなが' + m[0].length + '字つづいていて、どこで切れるのかが見えにくくなっています。意味の切れ目に読点を打つか、漢字にできる言葉を漢字にすると読みやすくなります。' });
       }
 
@@ -127,7 +143,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
       // 4. 長い主語のあと：どこまでが主語かが分かりにくい
       if (!commas && body.length >= 30 && !HEAD.test(body)) {
-        const sub = /^([^、。]{10,24}?)(は|が)(?=[^、。])/.exec(body);
+        const sub = subject(body);
         if (sub) {
           const at = head + sub[1].length + sub[2].length;
           return put({ at: s.start + at, from: s.start + head, to: s.start + at, kind: 'subject', text: sub[1] + sub[2],
@@ -138,6 +154,27 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     return out;
   }
 
+  /**
+   * 文の頭から 10〜24 字の所にある「は」「が」を探す。
+   * 言葉の途中の「は」「が」（「思い出してがっかり」など）を主語の切れ目と取りちがえないように、
+   * 直前が名詞の終わり（漢字・カタカナ・閉じかっこ）で、直後が小さい字でないものだけを返す。
+   */
+  function subject(body) {
+    const re = /(は|が)(?=[^、。])/g;
+    let m;
+    while ((m = re.exec(body))) {
+      const pre = body.slice(0, m.index);
+      if (pre.length > 24) return null;
+      if (pre.length < 10) continue;
+      // 直前は、名詞の終わり（漢字・カタカナ・閉じかっこ）だけ。
+      // ひらがなで終わる所は、言葉の途中の「は」「が」と見分けがつかない（「できあがり」「思い出して」など）
+      if (!/[一-龥ァ-ヶー々〆）」』]$/.test(pre)) continue;
+      if (/^[っゃゅょぁぃぅぇぉんー]/.test(body.slice(m.index + 1))) continue;
+      return [pre + m[1], pre, m[1]];
+    }
+    return null;
+  }
+
   /** seg の中で、near にいちばん近い切れ目（その直後の位置）を返す。無ければ null */
   function pickBreak(seg, near) {
     const spots = [];
@@ -146,7 +183,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     while ((m = BREAK.exec(seg))) {
       const end = m.index + m[0].length;
       // 端すぎる所は、切っても読みやすくならない
-      if (end >= 6 && end <= seg.length - 5) spots.push(end);
+      if (end < 6 || end > seg.length - 5) continue;
+      // うしろが漢字・カタカナで始まるときだけ。「すてき」の「て」や「ところ」の「と」で切らない
+      if (!NEXT.test(seg.slice(end))) continue;
+      spots.push(end);
     }
     if (!spots.length) return null;
     spots.sort((a, b) => Math.abs(a - near) - Math.abs(b - near));
