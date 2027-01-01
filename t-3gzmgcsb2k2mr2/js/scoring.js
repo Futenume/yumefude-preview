@@ -1043,11 +1043,15 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const wsum = top.reduce((x, t) => x + t.strength, 0);
       common = top.reduce((x, t) => x + t.strength * TAGS[t.id].common, 0) / wsum;
       const strong = top.filter((t) => t.strength >= 0.5);
+      // 「珍しい」かどうかは、基準の人気作にあるかないかではなく、何作あるかで見る。
+      // 作品を足すと「ない組み合わせ」が減って、同じ原稿の点が下がってしまうため（基準が139作→559作になったときの直し、2027-01-02）。
+      // 目安は基準の作品の1%（100作に1作）。基準が100作より少ないときは、1作もない組み合わせだけを数える
+      const thin = Math.max(1, WORKS.length / 100);
       for (let i = 0; i < strong.length; i++) {
         for (let j = i + 1; j < strong.length; j++) {
           const key = [strong[i].id, strong[j].id].sort().join('+');
-          const seen = WORKS.some((w) => w.tags.includes(strong[i].id) && w.tags.includes(strong[j].id));
-          if (!seen && !COMMON_PAIRS.includes(key)) { combo += 0.12; rare.push(`${TAGS[strong[i].id].label}×${TAGS[strong[j].id].label}`); }
+          const n = WORKS.reduce((x, w) => x + (w.tags.includes(strong[i].id) && w.tags.includes(strong[j].id) ? 1 : 0), 0);
+          if (n < thin && !COMMON_PAIRS.includes(key)) { combo += 0.12; rare.push(`${TAGS[strong[i].id].label}×${TAGS[strong[j].id].label}（${n}作）`); }
         }
       }
     }
@@ -1059,8 +1063,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         common == null ? 'はっきりした題材を読み取れませんでした（ふつうとして数えます）' : `題材：${top.map((t) => t.label).join('・')}（よく見る題材ほど低い）`,
         '定番の題材にひとつ「ずらし」を入れましょう（意外な主人公・珍しい職業・ふつうは組み合わせない題材）。'),
       sub('combo', '珍しい組み合わせ', 0.2, Math.min(0.3, combo) / 0.3,
-        manyTropes ? 'よく見る型が多いので数えません' : rare.length ? `基準の人気作にない組み合わせ：${rare.join('、')}` : 'なし（基準の人気作にもある組み合わせ）',
-        '基準の人気作にない題材の組み合わせを探してみましょう（例：後宮×薬の知識、辞書作り×恋愛）。'),
+        manyTropes ? 'よく見る型が多いので数えません'
+          : rare.length ? `基準の人気作${WORKS.length}作に、ほとんどない組み合わせ：${rare.join('、')}`
+            : `なし（どの組み合わせも、基準の人気作${WORKS.length}作に何作もあります）`,
+        '基準の人気作にほとんどない題材の組み合わせを探してみましょう（例：後宮×薬の知識、辞書作り×恋愛）。'),
     ];
     conceptSubs.push(sub('own', 'その作品だけの言葉', 0.1, m.titleOwn ? 1 : 0,
       m.titleOwn ? '題名かあらすじに、設定資料の名前が入っています' : 'なし（題名・あらすじに、作品だけの言葉がありません）',

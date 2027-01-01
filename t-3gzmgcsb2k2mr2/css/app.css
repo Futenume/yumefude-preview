@@ -3148,6 +3148,9 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sc-ref-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
 .sc-ref-tag { width: auto; max-width: 100%; min-width: 0; }
 .sc-ref-count { margin: 2px 0 8px; }
+/* 基準の人気作の一覧は40作ずつ出すので、残りを出すボタンを下に置く（2027-01-02） */
+.sc-ref-more { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 10px 0 2px; }
+.sc-ref-more[hidden] { display: none; }
 .sc-work-tags { gap: 4px; }
 .sc-work-tags .chip { font-size: 11px; padding: 1px 7px; }
 .sc-ai { border-top: 1px solid var(--line); padding-top: 12px; }

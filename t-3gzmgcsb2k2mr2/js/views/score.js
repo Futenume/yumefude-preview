@@ -333,14 +333,27 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const tagSel = h('select', { class: 'input sc-ref-tag', 'aria-label': '題材でしぼる' });
       const countLine = h('p', { class: 'small muted sc-ref-count', 'aria-live': 'polite' });
       const grid = h('div', { class: 'sc-works' });
+      // 基準の作品が559作に増えたので、札を一度に全部作ると、スマートフォンで重くなる。
+      // そこで、40作ずつ出し、残りは「もっと見る」で足す（2027-01-02）
+      const PAGE = 40;
+      let shownN = PAGE;
+      const moreBtn = btn('もっと見る', { small: true, ghost: true, onClick: () => { shownN += PAGE; drawList(true); } });
+      const allBtn = btn('すべて見る', { small: true, ghost: true, onClick: () => { shownN = Infinity; drawList(true); } });
+      const moreRow = h('div', { class: 'sc-ref-more' }, moreBtn, allBtn);
       const tagIds = Object.keys(S.TAGS).filter((id) => W.some((w) => w.tags.includes(id)));
       const shown = () => W.filter((w) => (kind === 'all' || w.kind === kind) && (!tag || w.tags.includes(tag)));
-      function drawList() {
+      function drawList(keep) {
+        if (!keep) shownN = PAGE;
         const list = shown();
+        const end = Math.min(list.length, shownN);
         clear(grid);
-        grid.append(...list.map((w) => workCard(w, [h('p', { class: 'small' }, w.hook),
+        grid.append(...list.slice(0, end).map((w) => workCard(w, [h('p', { class: 'small' }, w.hook),
           h('div', { class: 'chips sc-work-tags' }, w.tags.map((t) => h('span', { class: 'chip static' }, S.TAGS[t] ? S.TAGS[t].label : t)))])));
-        countLine.textContent = `${list.length}作を表示（全${W.length}作）`;
+        const rest = list.length - end;
+        countLine.textContent = rest > 0 ? `${end}作を表示（あと${rest}作。全${W.length}作）` : `${list.length}作を表示（全${W.length}作）`;
+        moreRow.hidden = rest <= 0;
+        const mb = moreBtn.querySelector('span');
+        if (mb) mb.textContent = `もっと見る（あと${rest}作）`;
       }
       function drawKinds() {
         clear(kindRow);
@@ -356,12 +369,15 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         ...tagIds.map((id) => h('option', { value: id }, `${S.TAGS[id].label}（${W.filter((w) => w.tags.includes(id)).length}）`)));
       tagSel.addEventListener('change', () => { tag = tagSel.value; drawList(); });
       drawKinds();
-      drawList();
-      refBox.append(
-        h('details', { class: 'sc-block' }, h('summary', null, `基準にした人気作（${W.length}作）`),
+      // 札は、「基準にした人気作」を開いたときに作る（採点の画面を開くだけでは作らない）
+      let listDrawn = false;
+      const drawOnce = () => { if (!listDrawn) { listDrawn = true; drawList(); } };
+      const refDet = h('details', { class: 'sc-block', ontoggle: () => { if (refDet.open) drawOnce(); } },
+        h('summary', null, `基準にした人気作（${W.length}作）`),
           h('p', { class: 'small muted' }, '本屋大賞・直木賞・芥川賞と、ミステリー・SF・ホラー・ファンタジー・児童文学の賞の受賞作・上位作、「このライトノベルがすごい！」の上位作、ライトノベルの新人賞の受賞作、累計部数の大きいライトノベル・Web 発の作品です。受賞歴・部数は、それぞれの出典が発表した時点のもの。'),
-          h('p', { class: 'small muted' }, '各作品の「売れた理由」は、受賞・ランキング、部数、デビュー・書籍化のきっかけ、映像化・舞台化などの事実（出典つき）と、夢筆の分析（推測を含む）を分けて載せています。「読者の感想（要旨）」は、読書メーター・ブクログの感想ページを検索で読み、ほめる声と批判的な声の傾向を、ネタバレを避けてまとめたものです（感想そのものの引用ではありません）。良い所も悪い所も知って、書く作品に生かすための参考です。'),
-          h('div', { class: 'sc-ref-filter' }, kindRow, tagSel), countLine, grid),
+          h('p', { class: 'small muted' }, `各作品の「売れた理由」は、受賞・ランキング、部数、デビュー・書籍化のきっかけ、映像化・舞台化などの事実（出典つき）と、夢筆の分析（推測を含む）を分けて載せています。「読者の感想（要旨）」は、読書メーター・ブクログの感想ページを検索で読み、ほめる声と批判的な声の傾向を、ネタバレを避けてまとめたものです（感想そのものの引用ではありません）。感想のまとめがあるのは${W.filter((w) => w.voices).length}作で、ほかの作品には、受賞や部数などの事実と出典だけを載せています。良い所も悪い所も知って、書く作品に生かすための参考です。`),
+          h('div', { class: 'sc-ref-filter' }, kindRow, tagSel), countLine, grid, moreRow);
+      refBox.append(refDet,
         h('details', { class: 'sc-block' }, h('summary', null, '採点のしかた'),
           // 注意書き（本人の言葉をもとに）：点は目安。書いた本人にとって良い作品なら、それがいちばん
           h('div', { class: 'sc-notes sc-caution small', role: 'note' },
