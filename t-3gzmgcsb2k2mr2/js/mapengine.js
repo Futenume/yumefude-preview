@@ -353,6 +353,71 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const gy = (noise(u, v + e, 3) - n) / e;
     return Math.abs(n - 0.5) / Math.max(0.35, Math.hypot(gx, gy));
   }
+  /**
+   * 貼った地図の画像から読み取った「陸と海の形」（1＝陸・0＝海）を、夢筆の地形の高さに直す。
+   * 読み取りは js/mapshape.js。海岸からの距離でゆるやかに高くし、そのうえで addRanges が山脈を通す。
+   * 海岸のすぐそばは低いまま（addRanges の inland が効くように）、島が小さいときは山ができず平らな島になる。
+   */
+  function heightsFromMask(mask, gw, gh, seed, opts) {
+    const o = opts || {};
+    const n = gw * gh;
+    const H = new Float32Array(n);
+    const far = gw + gh + 4;
+    // 岸までの距離（マス）。斜めを 1.34 と数える、2回通しの計算
+    const step = (A, keep) => {
+      const get = (x, y, dx, dy, w) => {
+        const ax = x + dx; const ay = y + dy;
+        // 地図の外：陸の高さを決めるときは海が続くとみなし、海の深さを決めるときは陸が無いとみなす
+        if (ax < 0 || ay < 0 || ax >= gw || ay >= gh) return keep === 0 ? w : far;
+        return A[ay * gw + ax] + w;
+      };
+      for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+        const i = y * gw + x;
+        if (A[i] === 0) continue;
+        A[i] = Math.min(A[i], get(x, y, -1, 0, 1), get(x, y, 0, -1, 1), get(x, y, -1, -1, 1.34), get(x, y, 1, -1, 1.34));
+      }
+      for (let y = gh - 1; y >= 0; y--) for (let x = gw - 1; x >= 0; x--) {
+        const i = y * gw + x;
+        if (A[i] === 0) continue;
+        A[i] = Math.min(A[i], get(x, y, 1, 0, 1), get(x, y, 0, 1, 1), get(x, y, 1, 1, 1.34), get(x, y, -1, 1, 1.34));
+      }
+      return A;
+    };
+    // 陸のマス：海岸までの距離（地図の外へ出た先は海とみなす）
+    const D = new Float32Array(n);
+    for (let i = 0; i < n; i++) D[i] = mask[i] ? far : 0;
+    step(D, 0);
+    // 海のマス：陸までの距離（地図の外はまだ海が続くとみなす）
+    const S = new Float32Array(n);
+    for (let i = 0; i < n; i++) S[i] = mask[i] ? 0 : far;
+    step(S, 1);
+    const seed0 = (seed >>> 0) || 1;
+    const fbm = makeNoise(seed0 + 22801763);
+    const aspect = gw / gh;
+    // 長い辺 300 マスを基準にして、小さい地図でも海岸からの上がり方が同じに見えるようにする
+    const k = Math.max(1, Math.max(gw, gh) / 300);
+    let deep = 0; // 陸のいちばん奥が、海岸から何マス離れているか
+    for (let i = 0; i < n; i++) if (mask[i] && D[i] > deep) deep = D[i];
+    for (let y = 0; y < gh; y++) {
+      for (let x = 0; x < gw; x++) {
+        const i = y * gw + x;
+        if (mask[i]) {
+          const d = D[i] / k;
+          const ramp = 0.02 + 0.58 * (1 - Math.exp(-d / 15));
+          const nz = (fbm((x / gw) * 3.2 * aspect, (y / gh) * 3.2, 5) - 0.5) * 0.2 * Math.min(1, d / 7);
+          H[i] = Math.max(0.004, ramp + nz);
+        } else {
+          const d = S[i] / k;
+          H[i] = -Math.max(0.02, 0.03 + 0.62 * (1 - Math.exp(-d / 9)));
+        }
+      }
+    }
+    // 陸が小さいとき（どこも海岸のそば）は、山脈を通さない。
+    // addRanges は陸のいちばん高い所を 1 にそろえるので、小さな島まで雪の峰になってしまうため
+    if (o.ranges === false || deep / k < 7) return H;
+    return addRanges(H, gw, gh, seed0, 2.3);
+  }
+
   function addRanges(H, gw, gh, seed, scale) {
     const n1 = makeNoise(seed + 15485863);
     const n2 = makeNoise(seed + 32452843);
@@ -1865,7 +1930,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const gh = grid ? Math.round(grid[1]) : size[1];
     const cell = 4;
     const seed = opts.seed || Math.floor(Math.random() * 1e9);
-    const H = generate(gw, gh, { preset: opts.preset || 'continent', seed, land: opts.land });
+    // opts.landMask：貼った画像から読み取った陸と海の形（js/mapshape.js）。あるときは、そこから地形を作る
+    const lm = opts.landMask && opts.landMask.length === gw * gh ? opts.landMask : null;
+    const H = lm ? heightsFromMask(lm, gw, gh, seed, opts)
+      : generate(gw, gh, { preset: opts.preset || 'continent', seed, land: opts.land });
     const climate = pr.world ? 'world' : (CLIMATES[opts.climate] ? opts.climate : 'temperate');
     const B = opts.biome === false ? new Uint8Array(gw * gh) : autoBiome(H, gw, gh, seed, climate, opts.planet, { kmPerCell: pr.world ? (opts.circumference > 0 ? opts.circumference / gw : 40000 / gw) : 4, wind: opts.wind });
     const style = defaultStyle(opts.palette);
@@ -6549,7 +6617,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   NS.MapEngine = {
-    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, autoBiome, renderTerrain, terrainFields, giveFields, FIELD_REACH, autoStamps, thinTrees, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
+    BIOMES, PALETTES, PRESETS, SIZES, COUNTRY_COLORS, CLIMATES, windMoisture, worldWindDir, GRADES, normGrade, gradeIsNone, gradeMatrix, applyGrade, cellKm, symbolScale, planetIce, planetIceEdge, mulberry32, makeNoise, hash2, vnoise, generate, heightsFromMask, autoBiome, renderTerrain, terrainFields, giveFields, FIELD_REACH, autoStamps, thinTrees, autoWorldTowns, terrainRoute, riverCrossCells, roadWiggle, roadRuns,
     encodeHeights, decodeHeights, encodeBiomes, decodeBiomes, newMap, migrate, autoRivers, riverProfile, riverRange, autoSettlements, autoLandmarks, labelGlyphs, compassSpot, autoWorldLabels, autoCountries, traceRegion, traceBorders, evenEdges, rdp, placeRegionNames, autoFeatureNames, regionMap, mapGeo, azimuthal, graticule, isWorld, geoAt, geoRadius, greatCircleKm, geoStep, fmtGeo, legacyRegionGeo, clipPolygon, makeNamer, findLand, pickRes, sampleH, defaultStyle, sid, reachDays, isolines, travelFactor,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));

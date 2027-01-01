@@ -9044,6 +9044,56 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    * 「地図の設定」の中の「貼った地図の画像」。
    * 濃さを変える・出す / 隠す・入れ替える・取りはずす
    */
+  /**
+   * 貼った画像から陸と海を読み取り、夢筆の地形の「新しい地図」を作る（読み取りは js/mapshape.js）。
+   * 今の地図はそのまま残す（置いた町・道・国の範囲・地名を失わないため）。
+   */
+  function readShape(m) {
+    if (!m || !m.photo || !m.photo.src) return;
+    const shot = h('canvas', { class: 'mp-shot', width: 320, height: 200 });
+    const name = h('input', { class: 'input', type: 'text', value: (m.name || '地図') + '（地形）', maxlength: 60 });
+    const climate = h('select', { class: 'input' }, Object.keys(E.CLIMATES).filter((k) => k !== 'world').map((k) => h('option', { value: k, selected: k === (m.style && m.style.climate) || (k === 'temperate' && !(m.style && m.style.climate)) }, E.CLIMATES[k].label)));
+    const addTowns = h('input', { type: 'checkbox' });
+    const go = btn('この形で地図を作る', { icon: 'check', primary: true, onClick: () => {
+      const mask = shape.mask();
+      if (!mask) return;
+      const g = shape.grid();
+      const made = E.newMap(name.value.trim() || '読み取った地図', {
+        preset: 'continent', grid: [g.gw, g.gh], landMask: mask,
+        palette: (m.style && m.style.palette) || 'parchment', climate: climate.value,
+        biome: true, stamps: true, rivers: true, towns: addTowns.checked, names: addTowns.checked, countries: false, landmarks: addTowns.checked,
+      });
+      if (m.style && m.style.kmPerCell > 0) made.style.kmPerCell = m.style.kmPerCell;
+      close();
+      shape.stop();
+      P().maps.push(made);
+      NS.App.touch();
+      NS.App.navigate('map', { id: made.id });
+      toast(`「${made.name}」を作りました。元の地図は、そのまま残っています`);
+    } });
+    go.disabled = true;
+    let shape = null;
+    shape = NS.MapShapePane.part({ onChange: () => { if (!shape) return; shape.paint(shot); go.disabled = !shape.mask(); } });
+    const close = UI.modal({
+      title: '画像から陸と海を読み取る', wide: true,
+      onClose: () => shape.stop(),
+      body: h('div', { class: 'mp' },
+        h('div', { class: 'stack mp-lead' },
+          h('p', { class: 'small' }, '貼った画像の色や線から、陸と海の形を読み取って、夢筆の地形（海岸・山・森）の地図を新しく作ります。'),
+          h('p', { class: 'small muted' }, 'いまの地図はそのまま残ります。置いた町・道・国の範囲・地名も、そのままです。')),
+        h('div', { class: 'mp-shot-wrap' }, shot, h('p', { class: 'muted small' }, '読み取った形（緑＝陸・青＝海）')),
+        h('div', { class: 'stack mp-form' },
+          UI.field('新しい地図の名前', name),
+          shape.el,
+          UI.field('気候', climate, '地面の塗り分け（森・雪・砂漠・密林）と、木の種類が変わります'),
+          h('label', { class: 'check' }, addTowns, h('span', null, '町と道も自分で置く（仮の地名つき。あとで名前を変えられます）')))),
+      actions: [{ label: 'キャンセル', ghost: true }, go],
+    });
+    shot.addEventListener('click', (ev) => { if (shape.pickAt(shot, ev.clientX, ev.clientY)) ev.preventDefault(); });
+    const grid = PHOTO.gridFor(m.photo.w, m.photo.h);
+    PHOTO.load(m.photo.src).then((img) => shape.setSource(img, m.photo.w, m.photo.h, grid.gw, grid.gh), () => {});
+  }
+
   function photoPart(m) {
     const box = h('div', { class: 'map-photo-part' });
     const file = h('input', { type: 'file', accept: PHOTO.TYPES.join(','), class: 'visually-hidden' });
@@ -9080,7 +9130,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           h('p', { class: 'small muted' }, '自分で描いた地図や、ダウンロードした地図の画像を貼って、その上に町・道・国の範囲・地名を置けます。'),
           h('div', { class: 'row' }, btn('画像を貼る', { icon: 'image', small: true, onClick: () => pick(false) }), file),
           note,
-          h('p', { class: 'small muted' }, '画像は、作品といっしょにあなたの端末にだけ保存します。人が作った地図を貼るときは、使ってよいかを確かめてください。'));
+          h('p', { class: 'small muted' }, '画像は、作品といっしょにあなたの端末にだけ保存します。人が作った地図を貼るときは、使ってよいかを確かめてください。'),
+          h('p', { class: 'small muted' }, '貼ったあと、「陸と海を読み取る」で、絵の形から夢筆の地形の地図を新しく作ることもできます。'));
         return;
       }
       const op = h('input', { type: 'range', min: 20, max: 100, step: 5, value: Math.round(PHOTO.opacity(ph) * 100), class: 'range' });
@@ -9100,6 +9151,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         }), '画像を出す'),
         h('div', { class: 'row' },
           btn('入れ替える', { icon: 'image', small: true, ghost: true, onClick: () => pick(true) }),
+          btn('陸と海を読み取る', { icon: 'map', small: true, ghost: true, onClick: () => readShape(m) }),
           btn('取りはずす', { icon: 'trash', small: true, ghost: true, onClick: async () => {
             const yes = await UI.confirm('貼った地図の画像を、この地図から取りはずします。地図に置いた町・道・国の範囲・地名は残ります。', { title: '画像を取りはずしますか', okLabel: '取りはずす', danger: true });
             if (!yes) return;
@@ -9111,7 +9163,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           } }),
           file),
         note,
-        h('p', { class: 'small muted' }, '「地形」の層を隠すと、画像も隠れます（「レイヤー」で切り替えます）。'));
+        h('p', { class: 'small muted' }, '「地形」の層を隠すと、画像も隠れます（「レイヤー」で切り替えます）。'),
+        h('p', { class: 'small muted' }, '「陸と海を読み取る」を押すと、絵の形から夢筆の地形の地図を新しく作ります。いまの地図はそのまま残ります。'));
     };
     build();
     return box;

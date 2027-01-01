@@ -608,6 +608,21 @@ window.OTAMESHI_CHAPTERS = function (ex) {
       ],
     },
     {
+      key: 'readshape', name: '絵から陸と海を読み取る', title: '描いた絵から、夢筆の地形の地図を作る', icon: 'map', own: 'photo',
+      what: '貼った絵の色や線から、陸と海の形を読み取って、海岸・山・森のある夢筆の地図を新しく作れます。',
+      open: () => ex.photo(),
+      close: () => { const b = [...document.querySelectorAll('.modal-footer .btn')].find((e) => e.textContent.trim() === 'キャンセル'); if (b) b.click(); },
+      steps: [
+        { say: '手で描いた絵を貼った地図です。上の「地図の設定」を開きます。', at: () => q('.btn', '地図の設定'), act: 'tap', then: () => q('.map-photo-part'), slow: 2000, ok: () => !!q('.map-photo-part') },
+        { say: '「陸と海を読み取る」を押します。いまの地図は、消えません。', at: () => q('.map-photo-part .btn', '陸と海を読み取る'), act: 'tap', then: () => q('.modal .ms-note'), slow: 2500, ok: () => !!q('.modal .ms-part') },
+        { say: '緑が陸、青が海です。描いた形のとおりに読み取れたかが、ひと目で分かります。', at: () => q('.modal .mp-shot-wrap'), ok: () => /陸は全体の|ほとんど/.test(txt(q('.modal .ms-note'))) },
+        { say: '読み取り方は2つ。色で分けるか、線で囲まれた内側を陸にするかです。', at: () => q('.modal .ms-hows'), ok: () => document.querySelectorAll('.modal input[name="ms-how"]').length === 2 },
+        { say: '海の色は、選び直せます。見本をタップしても、その場所の色を海にできます。', at: () => q('.modal .ms-colours'), ok: () => document.querySelectorAll('.modal .ms-sw').length > 1 },
+        { say: 'どちらかが多すぎるときは、「海と陸の分かれめ」を動かします。', at: () => q('.modal .ms-slider'), ok: () => !!q('.modal .ms-range') },
+        { say: '「この形で地図を作る」を押すと、山・森・川の入った地図が1枚ふえます。', at: () => q('.modal-footer .btn-primary'), ok: () => !!q('.modal-footer .btn-primary') },
+      ],
+    },
+    {
       key: 'dict', name: 'ものの始まりの辞典', title: 'ものの始まり・伝説・歴史の辞典', icon: 'dict', own: 'dict',
       what: '辞書に、ものの始まり・伝説・神話・歴史の出来事の辞典を足しました。押したときだけ取ってきます。',
       open: () => ex.dict(),
