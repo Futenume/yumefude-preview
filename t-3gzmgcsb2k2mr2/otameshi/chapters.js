@@ -637,6 +637,20 @@ window.OTAMESHI_CHAPTERS = function (ex) {
       ],
     },
     {
+      key: 'handside', name: '持つ手に合わせる', title: 'メニューとボタンを、左右逆にもできる', icon: 'hand', own: 'hand',
+      what: '左手で持つ人と右手で持つ人が、メニューとボタンを押しやすい側に寄せられます。',
+      open: () => ex.hand(),
+      close: () => { if (window.Tsuzuri && Tsuzuri.Hand) Tsuzuri.Hand.set(''); },
+      steps: [
+        { say: '設定の「表示・入力」に「持つ手」を足しました。', at: () => q('.modal .hand-settings .field-label'), ok: () => /持つ手/.test(txt(q('.modal .hand-settings .field-label'))) },
+        { say: '小さな絵で、メニューとボタンがどちら側に寄るかが分かります。', at: () => q('.modal .hand-picks'), ok: () => document.querySelectorAll('.modal .hand-pick .hand-shot').length === 3 },
+        { say: '「右手で持つ」を押します。', at: () => q('.modal .hand-pick[data-v="right"]'), act: 'tap', then: () => q('.modal .hand-pick[data-v="right"].active'), ok: () => document.documentElement.classList.contains('hand-right') },
+        { say: '下の説明も、右手のものに変わります。', at: () => q('.modal .hand-settings .field-hint'), ok: () => /右/.test(txt(q('.modal .hand-settings .field-hint'))) },
+        { say: '設定を閉じると、もう並びが変わっています。', at: () => q('.modal .modal-header button[title="閉じる"]'), act: 'tap', then: () => q('#sidebar'), slow: 1200, ok: () => !document.querySelector('.modal') },
+        { say: 'メニューの列が、右の端へ。文章や矢印の向きは変えません。', at: () => q('#sidebar'), ok: () => document.documentElement.classList.contains('hand-right') && getComputedStyle(document.documentElement).direction === 'ltr' },
+      ],
+    },
+    {
       key: 'dict', name: 'ものの始まりの辞典', title: 'ものの始まり・伝説・歴史の辞典', icon: 'dict', own: 'dict',
       what: '辞書に、ものの始まり・伝説・神話・歴史の出来事の辞典を足しました。押したときだけ取ってきます。',
       open: () => ex.dict(),

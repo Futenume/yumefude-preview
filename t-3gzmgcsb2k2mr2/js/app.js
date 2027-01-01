@@ -26,6 +26,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     backupLock: true,
     netDict: true,
     immersive: true, // 全画面：true はホーム画面のアプリで開いたとき・'always' はいつも・false はしない（js/immersive.js の mode）
+    hand: '', // 持つ手：'' は今までの並び・'right' は右手・'left' は左手（js/hand.js）
     lockIdle: 15, // アプリのロック：使わない時間がこれだけ続いたら自動でロック（分。0 は自動ではロックしない）
   };
 
@@ -704,7 +705,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         if (S.turning) return want && want !== now ? `${NAME[want]}に変えています…` : `いまは${NAME[now]}です。`;
         const why = !want ? '端末の向きに合わせています'
           : want !== now ? `画面に触れて全画面になると、${NAME[want]}になります`
-            : S.held ? (S.turned ? '年表の「横画面」のボタンで、横にしています' : `本体を回しても、${NAME[want]}のままです`)
+            : S.held ? (S.turned ? '年表や地図の「横画面」のボタンで、横にしています' : `本体を回しても、${NAME[want]}のままです`)
               : I.wanted() ? '画面に触れて全画面になると、本体を回しても縦画面のままです' : '端末の自動回転が入っていると、本体を横にしたとき、横になります';
         return `いまは${NAME[now]}です（${why}）。`;
       };
@@ -731,6 +732,35 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       });
       return box;
     };
+    // 持つ手に合わせて、メニューとボタンを寄せる側を選ぶ（js/hand.js）
+    const handSection = () => {
+      const H = NS.Hand;
+      if (!H) return null;
+      const OPTS = [['', 'ふつう'], ['right', '右手で持つ'], ['left', '左手で持つ']];
+      const say = h('span', { class: 'field-hint', 'aria-live': 'polite' });
+      /** 小さな絵：画面のどちら側に、メニューの列とボタンが来るか（色の帯が列、丸がボタン） */
+      const shot = (v) => h('span', { class: 'hand-shot' + (v ? ' is-' + v : ''), 'aria-hidden': 'true' },
+        h('span', { class: 'hand-rail' }), h('span', { class: 'hand-dot' }));
+      const fill = () => {
+        btns.forEach((b, i) => {
+          const on = OPTS[i][0] === H.side;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+        const t = H.why(H.side);
+        if (say.textContent !== t) say.textContent = t;
+      };
+      const btns = OPTS.map(([v, label]) => h('button', {
+        type: 'button', class: 'hand-pick', dataset: { v: String(v) },
+        onclick: () => { H.set(v); s.hand = H.side; changed(); fill(); },
+      }, shot(v), h('span', { class: 'hand-pick-label' }, label)));
+      fill();
+      return h('div', { class: 'field hand-settings' },
+        h('span', { class: 'field-label' }, '持つ手（メニューとボタンを寄せる側）'),
+        h('div', { class: 'hand-picks', role: 'group', 'aria-label': '持つ手' }, btns),
+        say,
+        h('span', { class: 'field-hint' }, '動くのは、メニューの列とボタンの位置だけです。文章・地図・年表の向きや、「戻る」「元に戻す」の矢印の向きは変わりません。'));
+    };
     // 書く画面では、画面を暗くしない（js/keepawake.js）
     const keepAwakeRow = () => {
       const KA = NS.KeepAwake;
@@ -752,6 +782,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         UI.field('行間', number(s.lineHeight, 1.3, 3, 0.1, (v) => { s.lineHeight = v; changed(); })),
         shapeSection(),
         immersiveSection(),
+        handSection(),
         h('h3', { class: 'form-section' }, '入力'),
         h('label', { class: 'rule-row' },
           h('input', { type: 'checkbox', checked: s.fullSpace !== false, onchange: (e) => { s.fullSpace = e.target.checked; changed(); } }),

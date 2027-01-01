@@ -541,6 +541,11 @@
     move: ['世界の地図を、広げて動かしてみる', 'hand', slowly(() => openExample(...WORLD, toLook, '世界の地図を、別の練習帳に作りました。2本の指で広げて（パソコンではホイール）、横へ動かしてみてください'))],
     nations: ['国の範囲を見て、直してみる', 'polygon', slowly(() => openExample(...NATIONS, toLook, '国が8つある地図を、別の練習帳に作りました。国の中を押すと、範囲が光ります。「広げる」「分ける」も試せます'))],
     erase: ['地図の「消す」を試す', 'eraser', slowly(() => openExample(...ISLAND, toMap, '島の地図を、別の練習帳に作りました。「消す」と「海・湖」でなぞって、ちがいを試せます'))],
+    hand: ['持つ手に合わせて、並びを変えてみる', 'hand', () => {
+      App.openSettings('view');
+      // ダイアログが、はじめの欄に目印（フォーカス）を移したあとで、その所まで送る
+      setTimeout(() => { const box = document.querySelector('.modal .hand-settings'); if (!box) return; const b = box.querySelector('button'); if (b) b.focus({ preventScroll: true }); box.scrollIntoView({ block: 'start' }); }, 120);
+    }],
     mapbig: ['地図を、画面いっぱいにしてみる', 'expand', slowly(() => openExample(...ISLAND, toLook, '島の地図を、別の練習帳に作りました。上の「画面いっぱい」を押すと、地図だけになります。右上の「もとの画面」で戻れます'))],
     photo: ['貼った地図の画像を、さわってみる', 'image', slowly(() => openExample(...PHOTO, toLook, '手で描いた絵を貼った地図を、別の練習帳に作りました。「地図の設定」の「貼った地図の画像」で、濃さを変えたり、隠したりできます'))],
     namehint: ['名前の付け方のヒントを読む', 'dice', slowly(() => openExample(...PEOPLE, toNames, '人物の一覧の「名前を考える」を押すと、候補の下に「名前の付け方のヒント」があります'))],
@@ -572,6 +577,7 @@
     rights: () => { App.navigate('home'); return until(() => document.querySelector('.home-rights')); },
     marks: () => { NS.Marks.open(); return until(() => document.querySelector('.modal .marks')); },
     dict: () => { NS.Dict.openModal(''); return until(() => document.querySelector('.modal .dict-data')); },
+    hand: () => { App.navigate('home'); App.openSettings('view'); return until(() => document.querySelector('.modal .hand-settings')); },
     island: () => openExample(...ISLAND, toMap),
     photo: () => openExample(...PHOTO, toLook),
     real: () => openExample(...REAL, toEmptyMap),
