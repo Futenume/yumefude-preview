@@ -341,6 +341,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    */
   const WORDS = {
     '本文': '小説の文章そのものです。',
+    '質問する': '使い方や「こんな機能はある？」を、ことばで聞ける場所です。答えはこのアプリの中に入っています。',
+    '画面いっぱい': '上下の帯を消して、地図だけを画面ぜんぶに出すことです。戻し方の札が、すみに出ます。',
+    '食い違い': '設定資料に書いたことと、本文に書いたことが合っていない所です。',
+    '公募': '出版社などが、作品を募集することです。新人賞もそのひとつです。',
     '台詞（せりふ）': '人物が話す言葉です。小説では「」（かぎかっこ）で囲みます。',
     'プレビュー': '読者が読むときと同じ見た目で、文章を表示することです。',
     'ルビ': '漢字の読み方を、その字のそばに小さく添えるものです（ふりがな）。',
@@ -565,6 +569,24 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const ideaAdd = () => byText('.quick-add .btn', 'メモする');
   const ideaCount = () => ((P() && P().ideas) || []).length;
   const exportMenu = () => byText('.popmenu', 'バックアップ');
+  // ───── 増えた機能の案内で使う小さな道具（2027-01-02） ─────
+  /** 重ねて出ている画面（ダイアログ）と、出ているメニューを、ぜんぶ閉じる */
+  function shutModals() {
+    document.querySelectorAll('.modal-overlay .modal-header [title^="閉じる"]').forEach((b) => safe(() => b.click()));
+    document.querySelectorAll('.popmenu').forEach((m) => m.remove());
+  }
+  /** 「書き出し・バックアップ」のメニューを開く（すでに出ていれば、そのまま） */
+  const exportBtn = () => byTitle('書き出し・バックアップ');
+  const openExport = () => { if (!exportMenu()) press(exportBtn()); };
+  /** そのメニューの中の項目（書き出しメニュー・その他の操作など） */
+  const menuItem = (t) => byText('.popmenu .popmenu-item', t);
+  /** 設定などのダイアログの中の、見出しのボタン（表示・入力／セキュリティ／データ など） */
+  const modalTab = (t) => byText('.modal-overlay .tab', t);
+  /** 採点の画面の中の、折りたたみの見出し */
+  const scoreBlock = (t) => byText('.score .sc-block > summary', t);
+  /** {{ask:質問する}} のボタン（パソコン：画面を切り替える列／スマートフォン：作品の画面） */
+  const askBtn = () => byTitle('質問する') || q('.home-ask');
+  const scoreOpen = (t) => { const b = scoreBlock(t); return !!b && !!b.parentElement && b.parentElement.open; };
 
   const LESSONS = {
     first: {
@@ -1147,12 +1169,225 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         { route: 'map', at: () => byText('.map-topbar button', '画像で保存') || byText('button', '画像で保存'), title: '画像で保存', text: '地図を、PNG・JPEG の画像にして保存します。\n凡例・縮尺・題名も入ります。印刷に使える大きさも選べます。' },
       ],
     },
+
+    // ───── ここから、増えた機能のレッスンと見学ツアー（2027-01-02 追加） ─────
+    ask: {
+      title: '困ったときに聞く', minutes: 2, mode: 'practice',
+      desc: '「〇〇はできる？」「〇〇はどうやる？」を、ことばで聞いて、答えを読みます。',
+      learned: ['{{ask:質問する}} で、使い方をことばで聞く', '答えから、その画面へすぐ行ける'],
+      steps: [
+        {
+          screen: 'home', title: 'ことばで聞いてみる',
+          text: '使い方が分からなくなったら、{{ask:質問する}} で聞けます。\n答えはこのアプリの中に入っているので、どこにも送りません。\nAI のキーを入れている人は、AI にも聞けます（そのときだけ、聞いた文が AI に送られます。キーがなければ、AI は動きません）。',
+          words: ['質問する'],
+          prep: shutModals,
+          ops: [
+            { say: () => `${byTitle('質問する') ? navWhere() + 'の ' : ''}{{ask:質問する}} を押します。`, screen: 'home', at: askBtn, goal: () => !!q('.ask-input'), demo: () => press(askBtn()) },
+            opTap(() => q('.ask-input'), '聞きたいことを書く欄を押します。', { screen: null, needs: () => !!q('.ask-input'), back: 1 }),
+            opField('バックアップ', () => q('.ask-input'), () => { const t = q('.ask-input'); return t ? t.value : ''; },
+              { say: '聞きたいことを書きます。', list: '[[バックアップ]] と書きます。', screen: null, needs: () => !!q('.ask-input'), back: 2, keep: () => [q('.ask-submit')] }),
+            { say: '{{search:調べる}} を押します。', screen: null, at: () => q('.ask-submit'), goal: () => !!q('.ask-card'), demo: () => press(q('.ask-submit')), needs: () => !!q('.ask-input') && !!q('.ask-input').value.trim(), back: 1, slow: true },
+            { say: '出てきた答えを読みます。', list: '答えの文を見ます。', look: true, screen: null, at: () => q('.ask-card'), needs: () => !!q('.ask-card'), back: 1 },
+            { say: '見終えたら、右上の {{x:閉じる}} を押します。', screen: null, slow: true, at: () => closeBtnOf(modalTitled(/^質問する$/)), goal: () => !modalTitled(/^質問する$/), demo: () => press(closeBtnOf(modalTitled(/^質問する$/))) },
+          ],
+          leave: shutModals,
+          done: '答えの下に「その画面を開く」や「練習してみる」が出ることがあります。そこから、すぐに行けます。\nぴったりの答えがないときは、近い答えが出ます。「使い方」の中にも、同じ {{ask:質問する}} があります。',
+        },
+      ],
+    },
+
+    score: {
+      title: '採点してみる', minutes: 2, mode: 'practice',
+      desc: '作品を採点して、細かい項目と、基準にした人気作の一覧を見ます。',
+      learned: ['{{trophy:採点}} で、作品を採点する', '「項目ごとの内訳」で、細かい点を見る', '「基準にした人気作」の一覧を見る'],
+      steps: [
+        {
+          screen: 'write', title: '採点してみる',
+          text: () => `「面白さ」「奇抜さ」「売れるか」を10点満点で出します。\n点数は、100個の細かい項目と、人気作${(NS.ScoringWorks && NS.ScoringWorks.WORKS ? NS.ScoringWorks.WORKS.length : 559)}作から出しています。\n文章の形から数えた目安です。この端末の中だけで計算して、どこにも送りません。`,
+          words: ['採点'],
+          prep: () => { shutModals(); return P() && P().chapters.some((ch) => (ch.body || '').trim()) ? null : practiceChapter(RUBY_TITLE, RUBY_DONE); },
+          ops: [
+            { say: '画面の上の {{trophy:採点}} を押します。', screen: 'write', at: () => q('.score-btn'), goal: () => !!scoreBlock('項目ごとの内訳'), demo: () => press(q('.score-btn')), slow: true },
+            { say: '「項目ごとの内訳」を押して開きます。', screen: null, at: () => scoreBlock('項目ごとの内訳'), goal: () => scoreOpen('項目ごとの内訳'), demo: () => press(scoreBlock('項目ごとの内訳')), needs: () => !!scoreBlock('項目ごとの内訳'), back: 1 },
+            { say: '点の低い項目を見ます。', list: '点の低い項目を見ます。', look: true, screen: null, at: () => q('.score .sc-parts') || scoreBlock('項目ごとの内訳') },
+            { say: '「基準にした人気作」を押して開きます。', screen: null, at: () => scoreBlock('基準にした人気作'), goal: () => !!q('.sc-ref .sc-work'), demo: () => press(scoreBlock('基準にした人気作')), needs: () => !!scoreBlock('基準にした人気作'), back: 1, slow: true },
+            { say: '見終えたら、右上の {{x:閉じる}} を押します。', screen: null, slow: true, at: () => closeBtnOf(modalTitled(/^作品の採点/)), goal: () => !modalTitled(/^作品の採点/), demo: () => press(closeBtnOf(modalTitled(/^作品の採点/))) },
+          ],
+          leave: shutModals,
+          done: '直すと点が上がる順に、項目が並んでいます。\n人気作の一覧には、受賞や部数などの事実と、その出典が付いています。感想のまとめがある作品もあります。',
+        },
+      ],
+    },
+
+    handy: {
+      title: 'スマホで地図を見やすくする', minutes: 2, mode: 'practice',
+      only: () => touch(),
+      desc: '地図を画面いっぱいに出して、戻し方の札をたたみます。',
+      learned: ['地図を画面いっぱいに出す', '戻し方の札を、押してたたむ', '{{shrink:もとの画面}} で戻る'],
+      steps: [
+        {
+          screen: 'map', title: '地図を画面いっぱいに出す',
+          text: '細い画面では、地図が小さくて見えにくくなります。\n地図だけを画面いっぱいに出すと、上下の帯が消えて、地図が広く使えます。\n戻し方の札が地図にかぶるときは、押すと小さくたためます。',
+          prep: ensureMap,
+          ops: [
+            { say: '地図の上の {{expand:画面いっぱい}} を押します。', screen: 'map', at: () => byTitle('地図だけを画面いっぱい'), goal: () => !!(NS.MapFull && NS.MapFull.full), demo: () => press(byTitle('地図だけを画面いっぱい')), slow: true },
+            { say: '札のはしの {{right:たたむ}} を押します。', screen: null, at: () => q('.mapfull-fold'), goal: () => !!(NS.MapFull && NS.MapFull.folded), demo: () => press(q('.mapfull-fold')), needs: () => !!(NS.MapFull && NS.MapFull.full), back: 1 },
+            { say: 'もう一度押して、元に戻します。', screen: null, at: () => q('.mapfull-fold'), goal: () => !!(NS.MapFull && !NS.MapFull.folded), demo: () => press(q('.mapfull-fold')), needs: () => !!(NS.MapFull && NS.MapFull.full), back: 2 },
+            { say: '{{shrink:もとの画面}} を押して、戻ります。', screen: null, at: () => q('.mapfull-out'), goal: () => !(NS.MapFull && NS.MapFull.full), demo: () => press(q('.mapfull-out')), needs: () => !!(NS.MapFull && NS.MapFull.full), back: 3 },
+          ],
+          leave: () => { if (NS.MapFull && NS.MapFull.full) safe(() => NS.MapFull.setFull(false)); },
+          done: 'たたむと、丸いボタン1つになります。\nAndroid の「戻る」でも、もとの画面に戻れます。\n地図だけを横画面にするボタンも、となりにあります。横にすると、横長の地図が大きく見えます。',
+        },
+      ],
+    },
+
+    'tour-publish': {
+      title: '見学：作品を世に出す', minutes: 3, mode: 'sample',
+      desc: 'サンプル作品で、投稿サイト用の書き出し・新人賞への応募・書いた日の証拠を見て回ります。',
+      steps: [
+        { route: 'write', prep: () => { shutModals(); openExport(); }, at: () => menuItem('投稿サイト用に書き出す') || exportBtn(), title: '投稿サイト用に書き出す',
+          text: '小説家になろう・カクヨム・アルファポリス・pixiv の書き方に直して書き出します。\nルビや傍点の書き方は、サイトごとに違うので、選んだサイトの形に変えます。\nそのまま、そのサイトの投稿の画面へ移れます。' },
+        { route: 'write', prep: () => { shutModals(); openExport(); }, at: () => menuItem('新人賞に応募する') || exportBtn(), title: '新人賞に応募する',
+          text: '公募の一覧（締め切り・枚数・あて先）を見て、その賞の形で書き出せます。\n公式ページも開けます。決まりは必ず公式で確かめてください。' },
+        { route: 'write', prep: () => { shutModals(); openExport(); }, at: () => menuItem('原稿用紙・応募書式で印刷') || exportBtn(), title: '原稿用紙で印刷する',
+          text: '20字×20行などの原稿用紙の形で、PDF にできます。\nWord（.docx）でも書き出せます。' },
+        { route: 'write', prep: () => { shutModals(); openExport(); }, at: () => menuItem('書いた日の証拠') || exportBtn(), title: '書いた日の証拠',
+          text: '「自分が先に書いた」ことの手がかりを残します。\n本文そのものは送りません。本文から作った短い印（ハッシュ）だけを、日時の記録に預けます。\nペンネームを決めておくと、証拠に名前が入ります。' },
+        { route: 'write', prep: shutModals, at: () => byTitle('版の保存と履歴'), title: '版の保存と履歴',
+          text: '書き進めた途中の形を、名前を付けて残せます。\n前の版と見くらべたり、戻したりできます。' },
+        { route: 'write', prep: () => { shutModals(); openExport(); }, at: () => menuItem('作品のバックアップ') || exportBtn(), title: 'バックアップ',
+          text: '作品ぜんぶを1つのファイル（.json）にして残します。\nブラウザのデータが消えても、このファイルがあれば元に戻せます。ときどき保存してください。',
+          leave: shutModals },
+      ],
+    },
+    'tour-research': {
+      title: '見学：調べる・まとめる', minutes: 3, mode: 'sample',
+      desc: 'サンプル作品で、辞書・創作ノート・食い違いチェック・本文の検索を見て回ります。',
+      steps: [
+        { route: 'write', prep: shutModals, at: () => byTitle('辞書で調べる'), title: '辞書で調べる',
+          text: '言葉の意味と、ものの始まり・歴史・伝説の諸説を調べられます。\n開いたときだけ読み込むので、書く画面は重くなりません。' },
+        { route: 'ideas', prep: () => { shutModals(); click(byText('.idea-mode .tab', '創作ノート')); }, at: () => q('.note-pane') || q('.idea-mode'), title: '創作ノート',
+          text: '設定資料を作らずに書いた小説から、人物・場所・用語と、本文に書いてあることを自動でまとめます。\nはじめはオフです。オンにすると、まとめが出ます。自分で書く欄は、オフでも使えます。' },
+        { route: 'lore', prep: () => { shutModals(); click(byText('.lore-tab', '食い違い')); }, at: () => q('.cross-card') || q('.lore-detail'), title: '食い違いチェック',
+          text: '設定資料と本文を1つずつ見くらべて、食い違っている所を知らせます。\n「瞳は青」と書いた人物が、本文で「黒い瞳」になっていれば、ここに出ます。' },
+        { route: 'lore', prep: () => click(byText('.cross-chip', '見てほしい')) || null, at: () => q('.cross-chip') || q('.cross-card'), title: '「食い違い」と「見てほしい」',
+          text: 'はっきり食い違う所は「食い違い」、どちらとも言えない所は「見てほしい」に分けます。\n見落としを減らすため、少しでもあやしい所は「見てほしい」に入れています。' },
+        { route: 'write', prep: shutModals, at: () => byTitle('検索・置換'), title: '本文で探す・入れ替える',
+          text: '言葉を探して、まとめて入れ替えられます。\n人物の名前を変えたくなったときに使います。' },
+        { route: 'write', reveal: 'panel', prep: shutModals, at: () => q('.panel-tabs [data-tab="stats"]') || q('.panel-tabs'), title: '統計',
+          text: '文字数・話ごとの長さ・よく使う言葉などを見られます。\n「資料」では、書きながら設定資料を見られます。',
+          leave: shutModals },
+      ],
+    },
+    'tour-mapphoto': {
+      title: '見学：地図に画像を貼る', minutes: 2, mode: 'sample',
+      desc: 'サンプル作品で、自分で描いた地図の画像を貼って使うやり方を見ます。',
+      steps: [
+        { route: 'map', prep: shutModals, at: () => newMapBtn() || q('.map-list') || q('.map-topbar'), title: '画像から地図を作る',
+          text: '{{plus:新しい地図}} の中に「画像を貼る」があります。\n自分で描いた地図や、ほかの場所で作った地図の画像を、そのまま地図にできます。\n（いま地図があるときは、このボタンは地図の一覧のそばにあります）' },
+        { route: 'map', reveal: 'mapSheet', prep: () => click(byText('.tab', '地図の設定')), at: () => q('.map-photo-part') || q('.map-inspector'), title: 'あとから貼る・取りかえる',
+          text: '「地図の設定」の中の {{image:画像を貼る}} で、あとから貼れます。取りかえも消すのもここです。' },
+        { route: 'map', reveal: 'mapSheet', at: () => q('.map-photo-part') || q('.map-inspector'), title: '画像の濃さ',
+          text: '「画像の濃さ」を下げると、画像が薄くなり、下の地形が透けます。\n貼った画像をなぞって、同じ形の陸を描くときに使います。描き終えたら、濃さを戻すか、画像を隠します。' },
+        { route: 'map', reveal: 'mapSheet', at: () => q('.map-photo-part') || q('.map-inspector'), title: '陸と海を読み取る',
+          text: '「陸と海を読み取る」を押すと、画像の色から陸と海を見分けて、地図の陸にします。\nそのあとは、道や町を置く・距離を測るなど、ふつうの地図と同じことができます。',
+          leave: shutModals },
+      ],
+    },
+    'tour-timeline': {
+      title: '見学：年表', minutes: 2, mode: 'sample',
+      desc: 'サンプル作品で、年表の段・月日・拡大縮小・丸の種類を見ます。',
+      steps: [
+        { route: 'lore', prep: () => { shutModals(); click(byText('.lore-tab', '年表')); }, at: () => q('.timeline') || q('.tlb') || q('.lore-detail'), title: '出来事を並べる',
+          text: '出来事を時期の順に並べます。「王国暦312年」のような、その世界だけの年も書けます。' },
+        { route: 'lore', at: () => q('.tl-row') || q('.timeline') || q('.lore-detail'), title: '世界ごとの段',
+          text: '世界（地球・異世界など）ごとに段を分けられます。\n時間の進み方が違う世界も、段ごとに決められます。' },
+        { route: 'lore', at: () => q('.tlb') || q('.timeline'), title: '拡大・縮小',
+          text: 'いちばん拡大すると、1日ずつの丸になります。縮めると、1週間・1か月にまとまった丸になり、押すと中の1日1日が見られます。\n指2本でも、拡大・縮小できます。' },
+        { route: 'lore', at: () => q('.tl-dot') || q('.timeline'), title: '丸の色と形',
+          text: '「重要」「些細な事」などの種類で、丸の色と形が変わります。\n丸を押すと、中身が出ます。いくつも並べて見られます。',
+          leave: shutModals },
+      ],
+    },
+    'tour-settings': {
+      title: '見学：設定とまもり', minutes: 3, mode: 'sample',
+      desc: 'ロック・バックアップ・AI のキー・水曜のメンテナンスなど、設定の場所を見て回ります。',
+      steps: [
+        { route: 'write', prep: () => { shutModals(); press(q('.nav-settings')); }, at: () => modalTab('表示・入力') || q('.modal-overlay'), title: '表示・入力',
+          text: '文字の大きさ・書体・行間・画面の色を変えられます。\n「持つ手」で、メニューとボタンを右か左に寄せられます。片手で持つときに使います。' },
+        { route: 'write', prep: () => { shutModals(); press(q('.nav-settings')); click(modalTab('セキュリティ')); }, at: () => modalTab('セキュリティ') || q('.modal-overlay'), title: 'セキュリティ（ロック）',
+          text: 'パスワードでロックをかけると、作品が暗号になります。\n指紋・顔・画面ロックの番号でも開けられます。\nパスワードを忘れたときのために、復元コードを必ず保存してください。' },
+        { route: 'write', prep: () => { shutModals(); press(q('.nav-settings')); click(modalTab('データ')); }, at: () => modalTab('データ') || q('.modal-overlay'), title: 'データ（バックアップ・点検）',
+          text: '作品の保存場所と、自動バックアップのフォルダを決められます。\n毎週水曜の朝4時に、このアプリが自分で点検します（日本時間。書きかけは守ります）。\n辞書のデータだけを消すボタンもここです。作品や設定資料には触れません。' },
+        { route: 'write', prep: () => { shutModals(); press(q('.nav-settings')); click(modalTab('AI')); }, at: () => modalTab('AI') || q('.modal-overlay'), title: 'AI',
+          text: 'AI を使いたい人だけ、自分のキーを入れます。キーを入れなければ、AI は動きません。\n料金はキーの持ち主にかかります。月の上限を決められます。\nキーは人に見せないでください。' },
+        { route: 'write', prep: shutModals, at: () => q('.nav-settings'), title: '困ったときは',
+          text: '{{ask:質問する}} で、ことばで聞けます。\n「使い方」には、練習レッスンと見学ツアー、言葉の説明、よくある質問があります。',
+          leave: shutModals },
+      ],
+    },
   };
   // 体験レッスン（練習帳で操作する）と、見学ツアー（サンプル作品で見る）
   /** はじめて開いたときの、1分の練習（くわしいレッスンの並び ORDER には入れない） */
   const FIRST = 'first';
-  const ORDER = ['basics', 'fix', 'lore', 'ideas', 'map', 'finish', 'challenge'];
-  const TOURS_ORDER = ['tour-lore', 'tour-creature', 'tour-map'];
+  const ORDER = ['basics', 'fix', 'lore', 'ask', 'ideas', 'map', 'handy', 'finish', 'score', 'challenge'];
+  const TOURS_ORDER = ['tour-lore', 'tour-creature', 'tour-map', 'tour-mapphoto', 'tour-timeline', 'tour-research', 'tour-publish', 'tour-settings'];
+  /** 見学ツアーの章分け（「使い方」の中で、まとまりごとに並べる） */
+  const TOUR_GROUPS = [
+    ['物語の設定を作る', ['tour-lore', 'tour-creature', 'tour-timeline']],
+    ['地図を作る', ['tour-map', 'tour-mapphoto']],
+    ['調べる・まとめる', ['tour-research']],
+    ['作品を世に出す', ['tour-publish']],
+    ['設定とまもり', ['tour-settings']],
+  ];
+  /** その機器で使えるレッスンだけ（only を書いたものは、合うときだけ出す） */
+  const fitsHere = (id) => { const L = LESSONS[id]; return !!L && (!L.only || safe(L.only, false)); };
+  const orderNow = () => ORDER.filter(fitsHere);
+  const toursNow = () => TOURS_ORDER.filter(fitsHere);
+
+  /*
+   * ───── 「全部を順番に見る」（2027-01-02） ─────
+   * 機能ごとに「動かして見せる（見学ツアー）」→「試しにやってみる（体験レッスン）」→ 次へ、と進みます。
+   * はじめの1分の練習のあとに「簡単に」か「全部」かを選べて、途中でやめても続きから見られます。
+   * 「簡単に」を選んだ人には、その機能をはじめて開いたときに、短いヒント（js/tips.js）で知らせます。
+   */
+  const RUN_KEY = 'tsuzuri.tourRunAll';
+  // 機能ごとに「動かして見せる（見学ツアー）」→「試しにやってみる（体験レッスン）」の順に並べる
+  const RUN_ORDER = [
+    'basics', 'fix',
+    'tour-lore', 'lore', 'tour-creature', 'tour-timeline',
+    'ask', 'ideas',
+    'tour-map', 'map', 'tour-mapphoto', 'handy',
+    'tour-research',
+    'tour-publish', 'finish', 'score',
+    'tour-settings',
+    'challenge',
+  ];
+  const runList = () => RUN_ORDER.filter(fitsHere);
+  const runOn = () => !!UI.lsGet(RUN_KEY, false);
+  const setRun = (on) => UI.lsSet(RUN_KEY, !!on);
+  /** 次にすること（この機器で使えて、まだ終えていないもの。afterId があれば、その次から探す） */
+  const runNext = (afterId) => {
+    const d = done();
+    const list = runList();
+    const i = afterId ? list.indexOf(afterId) : -1;
+    return list.slice(i + 1).find((k) => !d.includes(k)) || (i >= 0 ? null : list.find((k) => !d.includes(k)) || null);
+  };
+  const runLeft = () => runList().filter((k) => !done().includes(k)).length;
+  /** 「全部を順番に見る」を始める（続きがあれば、そこから） */
+  function runAll() {
+    setRun(true);
+    const id = runNext(null);
+    if (id) start(id);
+    else { UI.toast('ぜんぶ見終えています。見たい所は「使い方」から選べます'); menu(); }
+  }
+  /** 「簡単に」：基本だけで始める。ほかの使い方は、その機能をはじめて開いたときに知らせる */
+  function runEasy() {
+    setRun(false);
+    if (NS.Tips && !NS.Tips.enabled()) NS.Tips.setEnabled(true);
+    stop(true);
+    UI.toast('基本だけで始めます。ほかの使い方は、その画面をはじめて開いたときに知らせます');
+  }
   // 前の版の名前で呼ばれたとき（「はじめての方へ」のツアーは、最初のレッスンに）
   const ALIAS = { intro: 'basics', write: 'basics', creature: 'tour-creature' };
 
@@ -1350,6 +1585,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function stop(silent) {
     const c = cur;
     if (!c) return;
+    leaveStep(c);
     cur = null;
     setInert(c.layer, false);
     clearTimeout(c.timer);
@@ -1495,6 +1731,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   async function showSample(c, i) {
+    leaveStep(c); // 前の手順で開いたダイアログなどを閉じる
     if (i >= c.L.steps.length) { finishLesson(); return; }
     const token = ++c.token;
     const st = c.L.steps[i];
@@ -2574,6 +2811,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const c = cur;
     if (!c) return;
     const sample = c.L.mode === 'sample';
+    leaveStep(c);
     if (c.revealed) { safe(() => REVEAL[c.revealed].close()); c.revealed = null; }
     markDone(c.id);
     c.state = 'end';
@@ -2581,11 +2819,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     c.op = null;
     c.el = null;
     c.ring.hidden = true;
-    const list = sample ? TOURS_ORDER : ORDER;
+    const list = sample ? toursNow() : orderNow();
     const d = done();
     const nextId = list.slice(list.indexOf(c.id) + 1).concat(list.slice(0, list.indexOf(c.id))).find((k) => !d.includes(k)) || null;
-    const allDone = !sample && c.id !== FIRST && ORDER.every((k) => d.includes(k));
+    const allDone = !sample && c.id !== FIRST && orderNow().every((k) => d.includes(k));
     const first = c.id === FIRST;
+    // 「全部を順番に見る」の途中なら、次は見学ツアーと体験レッスンを行き来しながら進む
+    const runId = runOn() && runList().indexOf(c.id) >= 0 ? runNext(c.id) : null;
     const learned = c.L.learned || [];
     const back = (primary) => (c.prev ? btn(`「${c.prev.title}」に戻る`, { primary, ghost: !primary, small: sample, class: primary ? 'tour-main tour-next' : '', onClick: () => { const p = c.prev; stop(true); A().openProject(p.id); } }) : null);
     const title = first ? 'これで書き始められます' : allDone ? 'すべてのレッスンを終えました！' : sample ? '見学はおしまいです' : 'レッスン完了！';
@@ -2601,15 +2841,19 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         ? '添削・設定資料・地図などは、はじめて開いたときに、短いヒントで使い方を知らせます。くわしいレッスンは、' + whereHelp() + 'からいつでもできます。'
         : 'くわしいレッスン（添削・設定資料・地図など）は、' + whereHelp() + 'からいつでもできます。'));
       main = back(true) || btn('自分の作品を書く', { primary: true, icon: 'plus', class: 'tour-main tour-next tour-own', title: '作品の一覧へ戻って、「新しい作品」から書き始めます', onClick: () => { stop(true); A().navigate('home'); } });
-      sub.push(btn('ほかのレッスンを見る', { ghost: true, class: 'tour-more', onClick: () => { stop(true); menu(); } }),
+      sub.push(btn('全部を順番に見る', { ghost: true, icon: 'play', class: 'tour-runall', title: '機能ごとに、動かして見せてから、練習します。どれも飛ばせます。途中でやめても、続きから見られます', onClick: () => { stop(true); runAll(); } }),
+        btn('簡単に（迷ったらこちら）', { ghost: true, icon: 'check', class: 'tour-easy', title: '基本だけで始めます。ほかの使い方は、その画面をはじめて開いたときに知らせます', onClick: runEasy }),
+        btn('ほかのレッスンを見る', { ghost: true, class: 'tour-more', onClick: () => { stop(true); menu(); } }),
         btn('閉じる', { ghost: true, class: 'tour-finish', onClick: () => stop(true) }));
-    } else if (allDone) {
+    } else if (allDone && !runId) {
       body.push(h('p', { class: 'small' }, '練習帳は残しておいても、ごみ箱へ移してもかまいません（ごみ箱からは30日間戻せます）。使い方は、' + whereHelp() + 'からいつでも見返せます。'));
       main = back(true) || btn('作品の一覧へ', { primary: true, class: 'tour-main tour-next', onClick: () => { stop(true); A().navigate('home'); } });
       sub.push(btn('練習帳をごみ箱へ', { ghost: true, icon: 'trash', class: 'tour-trash', onClick: async () => { if (await trashPractice()) stop(true); } }),
         btn('閉じる', { ghost: true, class: 'tour-finish', onClick: () => stop(true) }));
     } else {
-      if (nextId) main = btn(`次：${LESSONS[nextId].title}`, { primary: true, small: sample, class: 'tour-main tour-next', onClick: () => start(nextId, { prev: c.prev }) });
+      const nid = runId || nextId;
+      if (nid) main = btn(`次：${LESSONS[nid].title}`, { primary: true, small: sample, class: 'tour-main tour-next', onClick: () => start(nid, { prev: c.prev }) });
+      if (runId) body.push(h('p', { class: 'small muted' }, `${LESSONS[runId].mode === 'sample' ? '次は動かして見せます。' : '次は自分でやってみます。'}残り ${runLeft()} 個です。「おわる」でやめても、続きから見られます。`));
       const b = back(!main);
       if (main) sub.push(b); else main = b;
       const end = btn('おわる', { ghost: !!main, primary: !main, small: sample, class: 'tour-finish' + (main ? '' : ' tour-main'), onClick: () => stop(true) });
@@ -2748,7 +2992,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function menu() {
     const d = done();
     // 次はこれ：まだ何も練習していなければ 1分の練習、そうでなければ、まだのレッスンのいちばん上
-    const nextId = !d.includes(FIRST) && !ORDER.some((k) => d.includes(k)) ? FIRST : ORDER.find((k) => !d.includes(k));
+    const nextId = !d.includes(FIRST) && !orderNow().some((k) => d.includes(k)) ? FIRST : orderNow().find((k) => !d.includes(k));
     let close = null;
     const item = (id, no, lead) => {
       const L = LESSONS[id];
@@ -2762,7 +3006,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('strong', null, L.title, h('span', { class: 'tour-item-min small muted' }, `約${L.minutes}分`), isDone ? h('span', { class: 'tour-item-badge done' }, '終えた') : id === nextId ? h('span', { class: 'tour-item-badge' }, '次はこれ') : null),
         h('span', { class: 'small muted' }, L.desc)));
     };
-    const doneN = ORDER.filter((k) => d.includes(k)).length;
+    const order = orderNow();
+    const doneN = order.filter((k) => d.includes(k)).length;
     const practiceRow = h('div', { class: 'row wrap tour-practice-row' });
     const faq = h('div', { class: 'tour-faq' }, FAQ.map(NS.AskView.byId).filter(Boolean).map((e) => h('details', { dataset: { id: e.id } }, h('summary', null, e.q), h('div', { class: 'tour-faq-a small' }, NS.AskView.answer(e)))));
     const askBtn = (cls, label) => btn(label, { icon: 'ask', small: true, class: cls, onClick: () => { close(); NS.AskView.open(); } });
@@ -2800,6 +3045,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       body: h('div', { class: 'stack' },
         h('div', { class: 'row wrap tour-ask' }, askBtn('tour-ask-top', '質問する'), h('span', { class: 'small' }, '「〇〇はできる？」「〇〇はどうやる？」を、ことばで聞けます（無料）。')),
         h('div', { class: 'tour-list tour-first' }, item(FIRST, 0, true)),
+        h('div', { class: 'tour-runbox' },
+          btn(runOn() && runLeft() < runList().length ? `続きから順番に見る（残り ${runLeft()} 個）` : `全部を順番に見る（${runList().length} 個）`,
+            { icon: 'play', class: 'tour-run', primary: !d.length, onClick: () => { close(); runAll(); } }),
+          h('span', { class: 'small muted' }, '機能ごとに、動かして見せてから、練習します。どれも飛ばせます。途中でやめても、続きから見られます')),
         screens,
         marksBox,
         tipsBox,
@@ -2807,12 +3056,17 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('p', { class: 'small muted' }, '練習用の作品「練習帳」を開いて、実際に操作しながら1つずつ案内します。やってみる間は、説明を左の端に小さくたたみます。あなたの作品は変わりません。'),
         h('details', { class: 'tour-howto', open: !d.length }, h('summary', null, '案内の見方（大きな説明・小さな説明・お手本・やめ方）'), legend()),
         h('div', { class: 'tour-progress' },
-          h('span', { class: 'small' }, `体験レッスン　${doneN} / ${ORDER.length} 終えた`),
-          h('span', { class: 'meter' }, h('span', { style: { width: Math.round(doneN / ORDER.length * 100) + '%' } }))),
-        h('div', { class: 'tour-list' }, ORDER.map((id, k) => item(id, k + 1))),
+          h('span', { class: 'small' }, `体験レッスン　${doneN} / ${order.length} 終えた`),
+          h('span', { class: 'meter' }, h('span', { style: { width: Math.round(doneN / order.length * 100) + '%' } }))),
+        h('div', { class: 'tour-list' }, order.map((id, k) => item(id, k + 1))),
         practiceRow,
         h('h3', { class: 'form-section' }, '見学ツアー（サンプル作品で、くわしい機能を見て回る）'),
-        h('div', { class: 'tour-list' }, TOURS_ORDER.map((id) => item(id, 0))),
+        h('div', { class: 'tour-groups' }, TOUR_GROUPS.map(([label, ids]) => {
+          const use = ids.filter((id) => LESSONS[id] && fitsHere(id));
+          return use.length ? h('div', { class: 'tour-group' },
+            h('h4', { class: 'tour-group-h' }, label),
+            h('div', { class: 'tour-list' }, use.map((id) => item(id, 0)))) : null;
+        }).filter(Boolean)),
         h('h3', { class: 'form-section' }, 'ことばの説明'),
         glossary,
         h('h3', { class: 'form-section' }, 'よくある質問'),
@@ -2836,7 +3090,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   NS.Tour = {
-    start, stop, menu, done, FIRST, ORDER, TOURS_ORDER, LESSONS,
+    start, stop, menu, done, FIRST, ORDER, TOURS_ORDER, TOUR_GROUPS, LESSONS, orderNow, toursNow,
+    runAll, runEasy, runOn, runNext, runLeft, RUN_ORDER, runList,
     TOURS: LESSONS,
     isActive: () => !!cur,
     /**
@@ -2845,6 +3100,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
      */
     state: () => (cur ? {
       id: cur.id, i: cur.i, n: cur.L.steps.length, kind: cur.state, mode: cur.view, resume: !!cur.resume,
+      el: !!cur.el, // 指し示す所が見つかったか（テスト用）
       title: cur.step ? plain(pick(cur.step.title, cur.ctx)) : null,
       op: cur.op ? cur.k : -1, ops: cur.step && cur.step.ops ? cur.step.ops.length : 0,
       say: cur.op && cur.view === 'card' ? opSay(cur) : '', word: cur.op && cur.op.type && cur.target ? cur.target.show : '', demo: cur.demoOk || null,

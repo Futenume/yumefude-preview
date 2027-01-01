@@ -631,6 +631,8 @@
       h('div', { class: 'row wrap otameshi-tries' },
         tries.map((k) => btn(TRY[k][0], { icon: TRY[k][1], onClick: TRY[k][2] })),
         btn('1分で試す', { icon: 'play', primary: !CHAPTERS.length, title: '夢筆の使い方の、はじめの練習です', onClick: () => Tour.start(Tour.FIRST || 'basics') }),
+        // 動かして見せる案内と、夢筆の中のチュートリアルは1つに合わせる（本人の要望 #243）
+        Tour.runAll ? btn('使い方を、順番に見る', { icon: 'play', title: '機能ごとに、見せてから練習します。途中でやめても、続きから見られます', onClick: () => Tour.runAll() }) : null,
         btn('はじめて開いた画面から試す', { icon: 'rotate', onClick: fresh })));
   }
   function dress() {

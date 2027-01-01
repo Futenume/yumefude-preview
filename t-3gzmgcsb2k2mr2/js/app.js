@@ -574,7 +574,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const body = h('div', { class: 'settings' });
     const tabBar = h('div', { class: 'tabs', role: 'tablist' });
     const pane = h('div', { class: 'settings-pane' });
-    const help = NS.Tour ? h('div', { class: 'row wrap settings-help' }, btn('質問する', { icon: 'ask', small: true, class: 'settings-ask', title: '使い方や「こんな機能はある？」を、ことばで聞けます（無料）', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.AskView.open(); } }), btn('使い方', { icon: 'info', small: true, ghost: true, title: '体験レッスン・よくある質問・キー操作の一覧', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } }), App.feedbackLink({ small: true, ghost: true })) : null;
+    const help = NS.Tour ? h('div', { class: 'row wrap settings-help' }, btn('質問する', { icon: 'ask', small: true, class: 'settings-ask', title: '使い方や「こんな機能はある？」を、ことばで聞けます（無料）', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.AskView.open(); } }), btn('使い方', { icon: 'info', small: true, ghost: true, title: '体験レッスン・よくある質問・キー操作の一覧', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.menu(); } }), btn('順番に見る', { icon: 'play', small: true, ghost: true, class: 'settings-runall', title: '機能ごとに、動かして見せてから練習します（途中でやめても、続きから見られます）', onClick: () => { document.querySelectorAll('.modal-overlay').forEach((o) => o.remove()); NS.Tour.runAll(); } }), App.feedbackLink({ small: true, ghost: true })) : null;
     body.append(...[help, tabBar, pane].filter(Boolean));
     const show = (id) => {
       tabBar.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === id));
