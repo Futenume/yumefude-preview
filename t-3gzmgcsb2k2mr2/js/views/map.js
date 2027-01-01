@@ -724,8 +724,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     M.zoomBar = ZOOM.bar();
     M.pad = GLIDE.build();
     // 画面いっぱいのときに出す札。戻し方をいつも画面に出しておく（Esc と Android の「戻る」でも戻る。js/mapfull.js）
-    M.fullTurn = btn('横画面', { icon: 'turn', small: true, ghost: true, onClick: () => M.turnBtn.click() });
-    M.fullOut = btn('もとの画面', { icon: 'shrink', small: true, onClick: () => { FULL.setFull(false); syncScreen(); if (M) resize(); } });
+    // 細い画面では文字を隠して絵だけにするので（css の mapfull-bar）、読み上げと長押しのために題（title）を付けておく
+    M.fullTurn = btn('横画面', { icon: 'turn', small: true, ghost: true, title: '地図だけを横画面にします', onClick: () => M.turnBtn.click() });
+    M.fullOut = btn('もとの画面', { icon: 'shrink', small: true, class: 'mapfull-out', title: 'もとの画面に戻ります', onClick: () => { FULL.setFull(false); syncScreen(); if (M) resize(); } });
     // 上の帯を隠している間も拡大・縮小できるように、この札にもボタンを置く（指 2 本でも広げられる）
     // 札が地図の題名などに重なるときのために、たためるようにする（たたむと、小さな丸いボタン 1 つだけになる）
     M.fullFold = btn('', { icon: 'right', ghost: true, small: true, class: 'mapfull-fold', title: '札をたたみます', onClick: () => { FULL.toggleFold(M.fullBar); syncFold(); } });
@@ -734,7 +735,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       h('span', { class: 'mapfull-note' }, '地図だけ'),
       btn('', { icon: 'minus', ghost: true, small: true, title: '縮小（-）', onClick: () => zoomBy(0.8) }),
       btn('', { icon: 'plus', ghost: true, small: true, title: '拡大（+）', onClick: () => zoomBy(1.25) }),
-      btn('全体', { ghost: true, small: true, title: '全体を表示（0）', onClick: fit }),
+      btn('全体', { icon: 'expand', ghost: true, small: true, title: '全体を表示（0）', onClick: fit }),
       M.fullTurn, M.fullOut);
     M.stage = h('div', { class: 'map-stage' }, M.canvas, M.pad, M.hint, M.draftBar, M.progress, M.zoomBar, M.fullBar);
     M.inspector = h('aside', { class: 'map-inspector', 'aria-label': '地図の詳細' });
