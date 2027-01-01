@@ -596,12 +596,12 @@ window.OTAMESHI_CHAPTERS = function (ex) {
     },
     {
       key: 'photo', name: '貼った地図の画像', title: '自分で描いた地図を、貼って使う', icon: 'image', own: 'photo',
-      what: '自分で描いた地図や、ダウンロードした地図の画像を、地図そのものとして貼れます。濃さも変えられます。',
+      what: '自分で描いた地図や、ダウンロードした地図の画像を、地図そのものとして貼れます。薄くして、なぞり書きの下絵にもできます。',
       open: () => ex.photo(),
       steps: [
         { say: '手で描いた絵を貼った地図です。「新しい地図」の「画像を貼る」で作れます。', at: () => q('.map-canvas'), ok: () => !!(NS.App.project.maps[0] && NS.App.project.maps[0].photo) },
         { say: '上の「地図の設定」に、「貼った地図の画像」の欄があります。', at: () => q('.btn', '地図の設定'), act: 'tap', then: () => q('.map-photo-part'), slow: 2000, ok: () => !!q('.map-photo-part') },
-        { say: '「画像の濃さ」を下げると、下の地形や、自分で塗った陸が透けます。', at: () => q('.map-photo-part input[type="range"]'), ok: () => !!q('.map-photo-part input[type="range"]') },
+        { say: '「画像の濃さ」で、貼った絵を薄くできます。下の「どういうときに使う？」を押します。', at: () => q('.map-photo-part summary', 'どういうときに使う'), act: 'tap', then: () => q('.map-photo-part details[open]'), ok: () => !!q('.map-photo-part details[open]') },
         { say: '「画像を出す」を外すと、画像だけを隠せます。置いた町や地名は残ります。', at: () => q('.map-photo-part .check'), ok: () => /画像を出す/.test(txt(q('.map-photo-part .check'))) },
         { say: '「取りはずす」は、押すと確かめる画面が出ます。まちがって消えません。', at: () => q('.map-photo-part .btn', '取りはずす'), ok: () => !!q('.map-photo-part .btn', '取りはずす') },
         { say: '貼った絵の上に、町・道・国の範囲・地名を置けます。距離も測れます。', at: () => q('.map-tools'), ok: () => !!q('.map-tools') },

@@ -9236,6 +9236,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       box.append(
         h('p', { class: 'small muted' }, `貼った画像：${ph.w}×${ph.h}・${PHOTO.size(Math.round(ph.src.length * 0.75))}`),
         UI.field('画像の濃さ', h('div', { class: 'row' }, op, opOut), '薄くすると、下の地形や、自分で塗った陸・海が透けて見えます'),
+        // どういうときに使うものかが分からない、という知らせへの直し（2027-01-02）。
+        // スマートフォンでは場所が狭いので、ふだんは 1 行だけにして、押したときに出す
+        h('details', { class: 'hint-details' }, h('summary', { class: 'small' }, 'どういうときに使う？'),
+          h('ul', { class: 'hint-list small muted' },
+            h('li', null, '濃いまま（100%）：貼った絵を、そのまま地図として使うとき'),
+            h('li', null, '薄くする：絵を下絵にして、「陸」「海・湖」でなぞって塗るとき。絵と同じ形の、夢筆の地図が作れます'),
+            h('li', null, '塗り終わったら、下の「画像を出す」のチェックを外すと、絵だけが消えて、塗った形が残ります'),
+            h('li', null, '「陸と海を読み取る」でうまく形が取れなかった所を、自分で直すときにも使えます'))),
         h('label', { class: 'check' }, h('input', {
           type: 'checkbox', checked: ph.show !== false, onchange: (e) => { pushUndo(); if (e.target.checked) delete m.photo.show; else m.photo.show = false; photoChanged(); renderInspector(); },
         }), '画像を出す'),
