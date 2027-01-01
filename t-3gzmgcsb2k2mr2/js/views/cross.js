@@ -21,7 +21,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     maybe: ['食い違いかも', 'ちがう人やもののことかもしれない所です。読んで、確かめてください。'],
     look: ['見てほしい', '合っているかどうかを、機械では決められない設定です。関係のありそうな文を並べています。読んで合っていたら「確かめた」を押してください。'],
     same: ['合っている', '設定どおりに書いてある所が見つかったか、自分で確かめた設定です。'],
-    none: ['まだ出てこない', '本文に、関係のありそうな所が見つからなかった設定です。まだ書いていないか、機械が見落としています。'],
+    none: ['まだ出てこない', '本文に関係のありそうな所が見つからなかった設定です。まだ書いていないか、機械が見落としています。'],
     hidden: ['無視した', '「無視」にした知らせです。ここから元に戻せます。'],
   };
   const PAGE = 40;
@@ -40,11 +40,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   // ───── 本文の所 ─────
   /** 本文の、その言葉の所へ。書き直して場所がずれていたら、近くから探す */
   function goText(x) {
-    const c = P().chapters.find((y) => y.id === x.c); if (!c) { toast('その話は、もうありません'); return; }
+    const c = P().chapters.find((y) => y.id === x.c); if (!c) { toast('その話はもうありません'); return; }
     let s = x.s;
     if (c.body.slice(s, s + x.raw.length) !== x.raw) {
       let best = -1; for (let k = c.body.indexOf(x.raw); k >= 0; k = c.body.indexOf(x.raw, k + 1)) if (best < 0 || Math.abs(k - x.s) < Math.abs(best - x.s)) best = k;
-      if (best < 0) { toast('その文は、もう本文にありません。もう一度調べます'); run(); return; } s = best;
+      if (best < 0) { toast('その文はもう本文にありません。もう一度調べます'); run(); return; } s = best;
     }
     NS.App.navigate('write', { id: c.id }); setTimeout(() => { if (NS.Views.write.focusRange) NS.Views.write.focusRange(s, s + x.raw.length); }, 60);
   }
@@ -68,7 +68,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const p = P(); const i = list.indexOf(key); if (on === (i >= 0)) return; if (on) list.push(key); else list.splice(i, 1); touch(); run();
     if (msg) toast(msg, null, { label: '元に戻す', onClick: () => { if (P() === p) mark(list, key, !on, ''); } });
   }
-  const ignore = (x, on) => { const c = P().chapters.find((y) => y.id === x.c); if (c) mark(c.ignored, x.key, on, on ? 'この知らせを、無視にしました' : 'もう一度、知らせるようにしました'); };
+  const ignore = (x, on) => { const c = P().chapters.find((y) => y.id === x.c); if (c) mark(c.ignored, x.key, on, on ? 'この知らせを無視にしました' : 'もう一度知らせるようにしました'); };
   /** 作品の印（name … crossOk か crossAi）を変える。「元に戻す」で、前のままに戻す */
   function change(name, fn, msg) {
     const p = P(); const before = p[name]; fn(p); touch(); run(); toast(msg, null, { label: '元に戻す', onClick: () => { if (P() !== p) return; if (before) p[name] = before; else delete p[name]; touch(); run(); } });
@@ -115,7 +115,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       open && n ? h('div', { class: 'cross-ats' }, all.slice(0, max).map((x) => placeBox(q, x, st)),
         all.length > max ? btn(`もっと見る（あと${all.length - max}）`, { small: true, ghost: true, onClick: () => { keep.more.add(id); draw(id); } }) : null,
         (all.length <= max && n > all.length) ? h('p', { class: 'note-sub' }, `ほかに${UI.fmtNum(n - all.length)}か所あります。`) : null) : null,
-      st === 'look' && open ? h('div', { class: 'row wrap cross-foot' }, q.again ? h('span', { class: 'note-sub' }, '前に確かめたあとに、新しく出てきた所です。') : q.ai && q.ai.v === 'q' ? h('span', { class: 'note-sub' }, 'AI にも、決められませんでした。') : q.also ? h('span', { class: 'note-sub' }, q.state === 'same' ? 'ほかの所は、設定どおりでした。' : 'ほかの所に、食い違いがありそうです。') : null, btn('確かめた', { icon: 'check', small: true, title: '読んで、設定どおりだと確かめた（設定を書き直すと、また出ます）', onClick: () => confirmRow(q, true) })) : null,
+      st === 'look' && open ? h('div', { class: 'row wrap cross-foot' }, q.again ? h('span', { class: 'note-sub' }, '前に確かめたあとに、新しく出てきた所です。') : q.ai && q.ai.v === 'q' ? h('span', { class: 'note-sub' }, 'AI にも決められませんでした。') : q.also ? h('span', { class: 'note-sub' }, q.state === 'same' ? 'ほかの所は設定どおりでした。' : 'ほかの所に食い違いがありそうです。') : null, btn('確かめた', { icon: 'check', small: true, title: '読んで、設定どおりだと確かめた（設定を書き直すと、また出ます）', onClick: () => confirmRow(q, true) })) : null,
       st === 'same' && q.ok ? h('div', { class: 'row wrap cross-foot' }, h('span', { class: 'note-sub' }, '自分で確かめた'), btn('取り消す', { small: true, ghost: true, onClick: () => confirmRow(q, false) })) : st === 'same' && q.ai && q.ai.v === 'o' && !q.same.length ? h('div', { class: 'row wrap cross-foot' }, h('span', { class: 'note-sub cross-why' }, `AI の見立て：${q.ai.why}`), btn('取り消す', { small: true, ghost: true, onClick: () => dropAi(q) })) : null);
   }
   /** 人物などの1人分（世界観ルールと年表は、それぞれ1つにまとめる） */
@@ -127,9 +127,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   // ───── 画面 ─────
   function drawBar() {
     clear(V.bar); V.meter = null;
-    if (V.err) { UI.append(V.bar, [h('p', { class: 'note-state' }, X.unable() ? 'このブラウザは古いため、全話の照合が動きません。執筆の画面の「設定チェック」は、これまでどおり使えます。' : '調べる部品を、読み込めませんでした。インターネットにつながる所で、もう一度お試しください。'), X.unable() ? null : btn('もう一度', { small: true, onClick: () => run() })]); return; }
+    if (V.err) { UI.append(V.bar, [h('p', { class: 'note-state' }, X.unable() ? 'このブラウザは古いため、全話の照合が動きません。執筆の画面の「設定チェック」は、これまでどおり使えます。' : '調べる部品を読み込めませんでした。インターネットにつながる所で、もう一度お試しください。'), X.unable() ? null : btn('もう一度', { small: true, onClick: () => run() })]); return; }
     if (V.busy) {
-      V.meter = h('div', { class: 'meter big', role: 'progressbar', 'aria-label': '全話を調べています', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('span')); V.say = h('p', { class: 'note-state', role: 'status' }, keep.res ? '変わった所を、調べ直しています…' : '全話を調べています…');
+      V.meter = h('div', { class: 'meter big', role: 'progressbar', 'aria-label': '全話を調べています', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('span')); V.say = h('p', { class: 'note-state', role: 'status' }, keep.res ? '変わった所を調べ直しています…' : '全話を調べています…');
       UI.append(V.bar, [V.say, V.meter]); return;
     }
     const R = keep.res; if (!R) return; const n = R.counts; const all = R.rows.length;
@@ -186,7 +186,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function pane() {
     const p = P(); if (keep.id !== p.id) keep = blank(p.id); const box = h('div', { class: 'entry-form cross-pane' });
     box.append(h('h2', { class: 'pane-title' }, '食い違いを調べる'), h('p', { class: 'note-say' }, '設定資料・年表・世界観ルールに書いたことを1つずつ、全話の本文と照らし合わせます。'));
-    if (!X.has(p)) { box.append(h('div', { class: 'empty' }, h('p', null, 'まだ、比べる設定がありません。人物や場所を登録すると、ここで本文と照らし合わせられます。'), btn('人物を登録する', { icon: 'users', onClick: () => NS.App.navigate('lore', { tab: 'character' }) }))); return box; }
+    if (!X.has(p)) { box.append(h('div', { class: 'empty' }, h('p', null, 'まだ比べる設定がありません。人物や場所を登録すると、ここで本文と照らし合わせられます。'), btn('人物を登録する', { icon: 'users', onClick: () => NS.App.navigate('lore', { tab: 'character' }) }))); return box; }
     V = { box, bar: h('section', { class: 'cross-bar card' }), chips: h('div', { class: 'chips cross-chips', role: 'group', 'aria-label': '様子でしぼる' }), kinds: h('div', { class: 'chips cross-kinds', role: 'group', 'aria-label': '種類でしぼる', hidden: true }), list: h('div', { class: 'cross-list' }), run: 0, busy: false, err: null };
     box.append(V.bar, V.chips, V.kinds, V.list, h('p', { class: 'note-sub cross-end' }, '本文も設定も、書き換えません。この端末の中だけで調べるので、どこにも送らず、料金もかかりません（「AI に見てもらう」を押したときだけ、送ります）。はじめて開いたときだけ、言葉の意味のデータ（約1MB）を読み込みます。機械が読むので、見落としやまちがいがあります。')); const me = V; draw();
     UI.afterPaint().then(() => { if (V !== me) return; const v = scroller(); if (v && keep.top) v.scrollTop = keep.top; if (!X.fresh(P(), keep.res, NS.App.settings.consistency)) run(); });

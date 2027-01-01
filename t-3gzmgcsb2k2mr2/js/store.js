@@ -343,7 +343,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (!ALT_KEYS[kind]) throw new Error('知らない開け方です');
       return withLock('exclusive', async () => {
         await refreshVault();
-        if (!V.meta) throw new Error('先に、アプリのロックをかけてください');
+        if (!V.meta) throw new Error('先にアプリのロックをかけてください');
         const meta = await SV().rewrap(V.meta, cred, String(secret));
         // 開けるときに要るもの（どのパスキーか・どの入れものか）。これだけでは開けられないので、暗号化せずに置く
         if (info) meta.how = info;

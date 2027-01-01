@@ -202,7 +202,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** ロック中なら、パスワードを聞いて外す。外せたら true */
   async function askUnlock() {
     if (!isLocked()) return hasKey();
-    if (keyWhere() === 'vault') { toast('先に、夢筆のロックを外してください'); return false; } // ロックの画面で外す
+    if (keyWhere() === 'vault') { toast('先に夢筆のロックを外してください'); return false; } // ロックの画面で外す
     const r = await NS.Secure.askPassword({
       title: 'APIキーのロックを外す',
       message: 'AIを使うには、APIキーにかけたパスワードを入れてください。外したキーは、このタブを閉じるか、30分使わないと、またロックされます。',
@@ -1064,7 +1064,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const m = Cost.spent();
       spentOut.textContent = monthText();
       clear(spentNote);
-      spentNote.append(`円は、1ドル${Cost.YEN}円で計算した目安です。`, m.blind ? `途中でやめるなどして、金額が分からない${m.blind}回分は入っていません。` : '', '正しい金額は、Claude Console の ', link(COST_URL, '「Cost」'), ' で見られます。');
+      spentNote.append(`円は1ドル${Cost.YEN}円で計算した目安です。`, m.blind ? `途中でやめるなどして、金額が分からない${m.blind}回分は入っていません。` : '', '正しい金額は、Claude Console の ', link(COST_URL, '「Cost」'), ' で見られます。');
     };
     let spentShown = false;
     const onCost = () => { if (box.isConnected) spentShown = true; else if (spentShown) { costListeners.delete(onCost); return; } fillSpent(); };
@@ -1078,8 +1078,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       fillSpent();
       return h('section', { class: 'ai-bill has-key', tabindex: '-1', dataset: { focus: 'top' }, 'aria-label': 'AIの料金' },
         h('p', { class: 'ai-bill-big' }, ['AI のボタンを', '押したときだけ、', '料金がかかります'].map((t) => h('span', null, t))),
-        h('p', null, '払うのは、キーを入れた人（あなた）です。使った分だけ、Anthropic に払います。'),
-        h('dl', { class: 'ai-spent' }, h('dt', null, '今月、この端末で使った分'), spentOut),
+        h('p', null, '払うのはキーを入れた人（あなた）です。使った分だけ、Anthropic に払います。'),
+        h('dl', { class: 'ai-spent' }, h('dt', null, '今月この端末で使った分'), spentOut),
         spentNote);
     };
     const feeRow = (tag, text, paid) => h('tr', { class: paid ? 'is-paid' : 'is-free' }, h('th', { scope: 'row' }, h('span', { class: 'ai-tag' }, tag)), h('td', null, text));
@@ -1090,7 +1090,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         feeRow('無料', 'AI を使わない「添削」「設定チェック」「採点」'),
         feeRow('有料', '「AI」と書いてあるボタンを押したとき（キーを入れていなければ、押しても0円）', true))),
       h('table', { class: 'ai-fee ai-who' }, h('caption', null, 'だれが払う？'), h('tbody', null,
-        whoRow('キーを入れていない人', '0円', '夢筆は、無料で使えます'),
+        whoRow('キーを入れていない人', '0円', '夢筆は無料で使えます'),
         whoRow('キーを入れた人', 'その人が払う', 'Anthropic に、使った分だけ', true),
         whoRow('夢筆を作った人や、ほかの人', '0円', 'だれが使っても、請求されません'))));
     const usd = (n) => `${n}ドル`;

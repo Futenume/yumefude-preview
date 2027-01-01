@@ -174,7 +174,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const top1 = r.level ? es[0] : null;
       if (top1) {
         seen(top1);
-        if (r.level === 1) main.appendChild(h('p', { class: 'ask-maybe' }, 'たぶん、これのことです。ちがうときは、下の「近い答え」も見てください。'));
+        if (r.level === 1) main.appendChild(h('p', { class: 'ask-maybe' }, 'たぶんこれのことです。ちがうときは、下の「近い答え」も見てください。'));
         main.appendChild(card(top1, q));
         const more = relatives(top1);
         const rest = es.slice(1).filter((e) => !more.includes(e));
@@ -185,7 +185,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           if (more.length) main.appendChild(block('いっしょに見るとよい答え', items(more)));
           if (rest.length) main.appendChild(h('details', { class: 'ask-rest' }, h('summary', null, `ほかに近い答え（${rest.length}）`), items(rest)));
         }
-        say.textContent = (r.level === 1 ? 'たぶん、これのことです。' : '答えが見つかりました。') + top1.q;
+        say.textContent = (r.level === 1 ? 'たぶんこれのことです。' : '答えが見つかりました。') + top1.q;
       } else if (es.length) {
         main.appendChild(h('p', { class: 'ask-none' }, 'ぴったりの答えは、見つかりませんでした。近いものは、こちらです。'));
         main.appendChild(items(es));
@@ -213,7 +213,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         : h('section', { class: 'ask-ai' }, h('h3', { class: 'ask-h' }, icon('sparkles', 16), h('span', null, 'AI にも聞けます（お金がかかります）')), box);
       if (!has) {
         box.append(
-          h('p', null, h('strong', null, 'いまは、AI は動きません。0円です。'), 'AI に聞けるのは、設定の「AI」に、自分の APIキーを入れた人だけです。'),
+          h('p', null, h('strong', null, 'いまはAI は動きません。0円です。'), 'AI に聞けるのは、設定の「AI」に、自分の APIキーを入れた人だけです。'),
           h('p', null, 'キーを入れて AI に聞くと、使った分のお金がかかります。キーを入れた人が、Anthropic（AI の会社）に払います。'),
           h('p', null, '上の答えと、下の一覧は、ずっと無料です。'),
           h('div', { class: 'row wrap' }, NS.Places.button('ai', close)));
@@ -263,9 +263,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       box.append(
         h('p', { class: 'ask-ai-fee' }, icon('yen', 18), h('span', null, h('strong', null, '押すと、お金がかかります。'), `1回で、多くても約${most.toLocaleString('ja-JP')}円です。`)),
         h('ul', { class: 'tour-bullets' },
-          h('li', null, '払うのは、APIキーを入れた人（あなた）です。使った分を、Anthropic（AI の会社）に払います。'),
+          h('li', null, '払うのはAPIキーを入れた人（あなた）です。使った分を、Anthropic（AI の会社）に払います。'),
           h('li', null, '押さなければ、0円です。上の答えと、下の一覧は、ずっと無料です。'),
-          h('li', null, '送るのは、質問のことばと、夢筆の説明の文だけです。作品や設定資料は送りません。', m.keep ? `送った文は、${m.keep}日間、Anthropic に保存されます。` : ''),
+          h('li', null, '送るのは質問のことばと、夢筆の説明の文だけです。作品や設定資料は送りません。', m.keep ? `送った文は、${m.keep}日間、Anthropic に保存されます。` : ''),
           h('li', null, 'AI の答えは、まちがうことがあります。')),
         h('p', { class: 'ask-ai-note' }, `使う AI は ${m.name} です（設定の「AI」で変えられます）。円は、1ドル${NS.AICost.YEN}円で計算した目安です。質問が長いほど、少し高くなります。`),
         now, row, state, out);

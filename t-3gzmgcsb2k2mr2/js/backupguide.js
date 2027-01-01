@@ -125,7 +125,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     return h('div', { class: 'bk-where' },
       h('div', { class: 'bk-where-row' }, icon('box', 18), h('div', null, h('strong', null, done ? '入った所' : '入る所'), h('p', { class: 'bk-place' }, place(d)))),
       h('div', { class: 'bk-where-row' }, icon('shield', 18), h('div', null, h('strong', null, done ? '送った先：なし' : '送り先：なし'),
-        h('p', null, (done ? '夢筆からは、どこにも送っていません。' : '夢筆からは、どこにも送りません。') + NOWHERE),
+        h('p', null, (done ? '夢筆からはどこにも送っていません。' : '夢筆からはどこにも送りません。') + NOWHERE),
         cloud ? h('p', { class: 'small muted' }, cloud) : null)));
   }
 
@@ -170,7 +170,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           where(true),
           h('h4', null, '見つけ方'), w[0],
           w.length > 1 ? h('details', { class: 'bk-more small' }, h('summary', null, 'ほかの見つけ方'), w.slice(1)) : null,
-          h('p', { class: 'small warn-text' }, (info.locked ? '開くには、いま決めたパスワードがいります。' : 'パスワードをかけていないので、このファイルがあれば、だれでも作品を読めます。') + KEEP),
+          h('p', { class: 'small warn-text' }, (info.locked ? '開くにはいま決めたパスワードがいります。' : 'パスワードをかけていないので、このファイルがあれば、だれでも作品を読めます。') + KEEP),
           h('p', { class: 'small' }, line('戻すときは、作品の一覧の {{upload:バックアップから読み込む}} で、このファイルを選びます。'))),
         actions: [{ label: '閉じる', primary: true }],
       });

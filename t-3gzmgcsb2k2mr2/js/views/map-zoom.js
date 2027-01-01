@@ -121,7 +121,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       kit.draw(true);
       if (had || found) kit.renderInspector();
       kit.updateHint();
-      if (!UI.lsGet('tsuzuri.map.zoomSeen', false) && !document.documentElement.classList.contains('touring')) { UI.lsSet('tsuzuri.map.zoomSeen', true); UI.toast('拡大した所の、くわしい地図に替わりました。ここで直したことも、もとの地図に残ります', 'info'); }
+      if (!UI.lsGet('tsuzuri.map.zoomSeen', false) && !document.documentElement.classList.contains('touring')) { UI.lsSet('tsuzuri.map.zoomSeen', true); UI.toast('拡大した所のくわしい地図に替わりました。ここで直したことも、もとの地図に残ります', 'info'); }
     }
     /** すぐ戻れるように残しておいた紙を、手放す */
     function forget() { if (Q.spare) free(Q.spare); Q.spare = null; }
@@ -272,7 +272,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
      * 本人が足した物・動かした物・消した物には、さわらない（地図を開いたときに、一度だけ）
      */
     function renew(m) {
-      if (Q.renewing) return; Q.renewing = true; note('国の形を、新しくしています…');
+      if (Q.renewing) return; Q.renewing = true; note('国の形を新しくしています…');
       if (helper()) Q.worker.postMessage({ t: 'renew', rev: send(m) });
       else { const q = Q; NS.RealMap.load().then(() => { if (Q === q) { const d = m.low || m; const r = NS.RealZoom.recolor(d.map, d.H, d.B); got({ t: 'renew', rev: rev(m), areas: r && r.areas, own: r && r.own, ver: (r && r.ver) || 0 }); } }).catch((e) => { if (Q === q) got({ t: 'error', of: 'renew', no: 0, message: String((e && e.message) || e) }); }); }
     }
@@ -495,7 +495,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         if (NS.RealZoom.depth(m.low.map, m.map, obj, v ? m.sheet.k : 0)) { m.sheet.was.stamps.set(obj.id, JSON.stringify(obj)); saved(m); }
         done();
       } }, [['0', 'いつも出す'], ['1', '拡大したときだけ出す']].map(([v, t]) => h('option', { value: v, selected: (v === '1') === on }, t)));
-      return UI.field('出し方', pick, on ? 'いまは、このくらい拡大したときだけ出ます' : '縮小して見たときに込み合うなら、「拡大したときだけ出す」に');
+      return UI.field('出し方', pick, on ? 'いまはこのくらい拡大したときだけ出ます' : '縮小して見たときに込み合うなら、「拡大したときだけ出す」に');
     }
     /** もとの地図の地形を変えた。変わったマスを覚えておき、拡大したとき、もとのデータで塗りつぶさない（height・biome … 変える前の控え） */
     function earth(height, biome) {

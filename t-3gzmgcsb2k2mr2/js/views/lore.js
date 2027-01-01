@@ -532,7 +532,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       } })),
       h('div', { class: 'row wrap lore-list-btns' }, btn('名前を考える', { icon: 'dice', small: true, ghost: true, title: '人物名・地名などの候補を出します', onClick: () => namesDialog(S.tab) }),
         S.tab === 'creature' && NS.Creature && p.entries.some((e) => e.type === 'creature')
-          ? btn('大きさくらべ', { icon: 'ruler', small: true, ghost: true, title: '生物ぜんぶを、人と同じ縮尺で並べた図', onClick: lineupDialog }) : null,
+          ? btn('大きさくらべ', { icon: 'ruler', small: true, ghost: true, title: '生物ぜんぶを人と同じ縮尺で並べた図', onClick: lineupDialog }) : null,
         orderBtn),
       h('div', { class: 'row lore-list-tools' }, countEl, sortSel),
       orderMsg,
@@ -1897,7 +1897,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       UI.field('時刻の言い方（なくても可）', textInput(cal.timeNote, (v) => { cal.timeNote = v; touch(); }, { placeholder: '例：一日を十二の鐘で数える（一の鐘＝日の出）' })),
       UI.field('季節・一年のメモ（なくても可）', textInput(cal.yearNote, (v) => { cal.yearNote = v; touch(); }, { textarea: true, rows: 2, placeholder: '例：一年は360日。春分の日が新年。夏至に収穫祭' })),
       h('div', { class: 'row wrap' }, btn('年表の月日を決める', { icon: 'calendar', small: true, onClick: () => { NS.App.navigate('lore', { tab: 'timeline' }); const pane = document.querySelector('.tl-pane'); if (pane) pane.openMonths(); } }),
-        h('span', { class: 'small muted' }, '月の名前は、年表でも使います。1年の月の数・1か月の日数や、月日のない世界にするかどうかは、年表のほうで決めます。')));
+        h('span', { class: 'small muted' }, '月の名前は年表でも使います。1年の月の数・1か月の日数や、月日のない世界にするかどうかは、年表のほうで決めます。')));
     showCount();
 
     // 文明の水準
@@ -1927,7 +1927,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       catBox,
       h('label', { class: 'check small' }, loanChk, 'カタカナの外来語を控える（和風・時代もの向け。「ドア→戸・扉」「チャンス→好機」など約120語）'),
       UI.field('この世界にはある言葉（指摘しない）', textInput(tc.allow, (v) => { tc.allow = v; touch(); }, { placeholder: '例：時計、ガラス、ランプ（「、」で区切る）' })),
-      UI.field('ほかに、この世界にないもの', textInput(tc.extra, (v) => { tc.extra = v; touch(); }, { placeholder: '例：紅茶、煙草、じゃがいも（「、」で区切る）' }), '食べ物や動物など、この世界にないものも足せます'));
+      UI.field('ほかにこの世界にないもの', textInput(tc.extra, (v) => { tc.extra = v; touch(); }, { placeholder: '例：紅茶、煙草、じゃがいも（「、」で区切る）' }), '食べ物や動物など、この世界にないものも足せます'));
 
     // NGワード・表記統一
     const secNg = section('ng', 'NGワード', '作中で使わない言葉（NGワード）', true);
@@ -2285,7 +2285,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const maxBtn = zoomBtn('いちばん大きくする（1日が丸1つになる大きさ）', '最大', () => flip(maxBtn, () => toDays()));
       const inBtn = zoomBtn('年表を大きくする', icon('plus', 18), () => zoomBy(1));
       // ボタンか設定で横にしている間だけ（横画面では、上の道具が表の下に回るので、戻るボタンは、いつも見える所に置く）
-      const backBtn = btn('縦に戻す', { icon: 'turn', small: true, class: 'tlb-back', title: '画面の向きを、元に戻します', onClick: () => NS.App.upright() });
+      const backBtn = btn('縦に戻す', { icon: 'turn', small: true, class: 'tlb-back', title: '画面の向きを元に戻します', onClick: () => NS.App.upright() });
       // 「古い → 新しい」の矢印：線と矢じりを、1つの絵の、同じ高さに描く（別々の部品にすると、線と矢じりの先がずれる）
       const arrow = svgEl('svg', { class: 'tlb-arrow' }); const head = svgEl('svg', { x: '100%', overflow: 'visible' }); head.appendChild(svgEl('path', { d: 'M-5.5 1.5L0 6L-5.5 10.5' })); arrow.append(svgEl('line', { x1: 1, y1: 6, x2: '100%', y2: 6 }), head);
       const nav = h('div', { class: 'tlb-nav', 'aria-hidden': 'true' }, mini, h('div', { class: 'tlb-ends' }, h('span', null, '古い'), arrow, h('span', null, '新しい')));
@@ -2705,7 +2705,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         const unit = !names.length ? '' : one ? names[0][1] : names.map(([r, n]) => `「${TL.rowName(rows, r)}」は${n}`).join('、');
         const text = [
           worn.days.length ? '丸1つ＝1日。点線の丸を押すと、その日のことを書けます。' : worn.groups.length ? '二重の丸を押すと、中の出来事が見られます。' : '',
-          unit && (short ? `目もり1つ＝${unit}。` : `線の目もり1つが、${unit}です。`), short && rows.length > 1 && !worn.key ? '縦にならぶ所は、どの段も同じころ。' : '', pos.cuts.length ? '波の形の所は、長い間を縮めてあります。' : '', loose ? '点線でつないだ所は、間の長さが分かりません。' : '',
+          unit && (short ? `目もり1つ＝${unit}。` : `線の目もり1つが、${unit}です。`), short && rows.length > 1 && !worn.key ? '縦にならぶ所は、どの段も同じころ。' : '', pos.cuts.length ? '波の形の所は長い間を縮めてあります。' : '', loose ? '点線でつないだ所は、間の長さが分かりません。' : '',
         ].join('');
         if (legend.textContent !== text) legend.textContent = text;
       };
@@ -2927,7 +2927,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         const mark = TL.markOf(rows[c.r]); const name = TL.rowName(rows, c.r);
         return h('section', { class: 'tlb-panel tone-' + c.tone + (c.last ? ' is-last' : ''), id: c.id, 'aria-label': c.day ? '選んだ日' : c.G ? 'まとまった丸の中' : `「${eventName(c.t)}」の内容` },
           h('div', { class: 'tlb-panel-top' },
-            does('find', h('button', { type: 'button', class: 'tlb-panel-row', title: 'この丸を、年表で見る', 'aria-label': `${c.no ? c.no + '番。' : ''}${name}。押すと、この丸を年表で見せます`, onclick: () => act.find(c) }, c.no ? h('b', { class: 'tlb-num' }, String(c.no)) : null, mark ? icon(mark, 15) : h('i', { class: 'tl-mark' }), h('span', null, name))),
+            does('find', h('button', { type: 'button', class: 'tlb-panel-row', title: 'この丸を年表で見る', 'aria-label': `${c.no ? c.no + '番。' : ''}${name}。押すと、この丸を年表で見せます`, onclick: () => act.find(c) }, c.no ? h('b', { class: 'tlb-num' }, String(c.no)) : null, mark ? icon(mark, 15) : h('i', { class: 'tl-mark' }), h('span', null, name))),
             c.day ? strong(c.blank.when || c.blank.about) : c.G ? strong(c.bunch.range) : when(c.event), does('close', btn('', { icon: 'x', small: true, ghost: true, class: 'tlb-close', title: 'しまう', onClick: () => act.close(c) }))),
           h('div', { class: 'tlb-panel-body' }, c.day ? blank(c.blank) : c.G ? bunch(c, c.bunch) : event(c.event)),
           c.t ? foot(c.t, only) : null);
@@ -2948,7 +2948,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // ── 画面の向き ──
     // 横に長い表なので、横画面のほうが、いちどに多くの時期が見える。端末の自動回転を切っていても、ボタンで横にできるようにする（js/shape.js）
     const turnBtn = btn('横画面', { icon: 'turn', small: true, ghost: true, class: 'tl-turn', title: '年表を横画面で見ます（端末の自動回転を切っていても、横になります）', onClick: async () => {
-      if (!(await NS.Shape.turn('landscape')) && alive()) toast('この端末では、ボタンで横にできませんでした。端末の「自動回転」を入れて、横にしてください');
+      if (!(await NS.Shape.turn('landscape')) && alive()) toast('この端末ではボタンで横にできませんでした。端末の「自動回転」を入れて、横にしてください');
     } });
     turnBtn.setAttribute('aria-label', '横画面で見る');
     /** 横画面にした・戻したとき：横画面では、表が画面いっぱいに見える所まで送る。戻したら、いちばん上から見せる */
@@ -3087,7 +3087,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!t.now, onchange: (ev) => { setNow(t, ev.target.checked); show(); drawInfo(); } }), h('span', null, 'この出来事を「物語の今」にする')),
           h('span', { class: 'field-hint' }, '人物の設定の年齢を、この時の年齢として数えます。')),
         say,
-        h('p', { class: 'small muted' }, '書いたものは、そのまま保存されます。'),
+        h('p', { class: 'small muted' }, '書いたものはそのまま保存されます。'),
       ]);
       lastRow = rows[TL.rowIndex(rows, t)].id;
       drawChips(); drawInfo(); if (on) tell(on.said);
@@ -3322,7 +3322,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             const [x, y] = pick.map((o) => o.list[+o.sel.value]);
             const was = { order: p.timeline.slice(), sync: new Map(p.timeline.map((t) => [t, t.sync])) };
             const res = TL.link(p.timeline, x, y, rows, book(), UI.uid('ts'));
-            if (!res) return bad('この2つは、順番が入れ違うので、そろえられません。ほかの組を選んでください。', pick[0].sel);
+            if (!res) return bad('この2つは順番が入れ違うので、そろえられません。ほかの組を選んでください。', pick[0].sel);
             setOrder(res.list); touch(); show(); renderTabs();
             setTimeout(() => { if (board && alive()) board.reveal(y); }, 60);
             undoToast(`「${eventName(x)}」と「${eventName(y)}」を、同じ時期にしました`, () => {
@@ -3503,7 +3503,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         title: '種類を決める',
         onClose: () => { closeDialog = outer; if (after) setTimeout(after, 0); else backToPane(); },
         body: h('div', { class: 'stack tl-dlg tl-kinds-dlg' },
-          h('p', { class: 'small tl-lead', tabindex: touchUI() ? '-1' : null, autofocus: touchUI() }, '年表の丸を、色と形で見分けるためのものです。名前は、好きなものに変えられます。名前の左を押すと、色と形を選べます。'),
+          h('p', { class: 'small tl-lead', tabindex: touchUI() ? '-1' : null, autofocus: touchUI() }, '年表の丸を色と形で見分けるためのものです。名前は、好きなものに変えられます。名前の左を押すと、色と形を選べます。'),
           list, h('div', null, addBtn), exampleBox, say),
         actions: [{ label: 'キャンセル', ghost: true }, { label: '保存', primary: true, onClick: save }],
       });
@@ -3517,8 +3517,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       btn('段を編集', { icon: 'pen', small: true, ghost: true, title: '段の名前・色・順番を変える、段を足す・なくす', onClick: () => rowsDialog() }))));
     // 段の表は、スマホでは、最初の画面に2段とも入るように、上の説明を1行にして、使い方は表の下に書く
     const narrow = !!(window.matchMedia && window.matchMedia('(max-width: 759px)').matches);
-    const howTo = (touchUI() ? '表は、指で横に動かせます。指2本で広げたり縮めたりすると、大きさが変わります。' : '') + '「最小」で、端から端までが、なるべく1つの画面に入り、近い日の出来事は、二重の丸1つにまとまります。「最大」で、丸1つが1日になり、まだ書いていない日にも書けます。「標準」で、最初の大きさに戻ります。'
-      + '丸の色と形は、「重要」「些細な事」などの種類です。内容の所の「種類」で変えられます。' + (rows.some(TL.paceOf) ? '砂時計を押すと、時間の進み方が出ます。' : '');
+    const howTo = (touchUI() ? '表は指で横に動かせます。指2本で広げたり縮めたりすると、大きさが変わります。' : '') + '「最小」で、端から端までが、なるべく1つの画面に入り、近い日の出来事は、二重の丸1つにまとまります。「最大」で、丸1つが1日になり、まだ書いていない日にも書けます。「標準」で、最初の大きさに戻ります。'
+      + '丸の色と形は「重要」「些細な事」などの種類です。内容の所の「種類」で変えられます。' + (rows.some(TL.paceOf) ? '砂時計を押すと、時間の進み方が出ます。' : '');
     box.appendChild(h('p', { class: 'muted small' }, inRows
       ? (asList ? '段に分けた年表を、縦の一覧で書きます。「段」で、どの世界の出来事かを選びます。' : narrow ? '線の長さが、時間の長さです。丸が、出来事です。' : `左から右へ、時間が進みます。線の長さが、時間の長さです。縦にならぶ所は、どの段も同じころです。丸が出来事で、押すと内容が出ます。${howTo}`)
       : '作中の出来事を時系列で並べます。「時期」は自由な書き方でかまいません（例：王国暦312年 春、第3話の三日後）。地図の設定で「年表の出来事」を選ぶと、出来事の場所に年代つきの印が立ちます。「今」の印を付けた出来事を物語の今として、ほかの出来事のときの人物の年齢を出します。'));
@@ -4093,7 +4093,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const p = P();
     const box = h('div', { class: 'entry-form cast-pane' });
     box.appendChild(h('h2', { class: 'pane-title' }, '出番表'));
-    box.appendChild(h('p', { class: 'muted small' }, 'どの話に、だれが何回出てくるか（名前・別名で数えます）。色が濃いほど多く出ています。マスを押すとその話を開きます。'));
+    box.appendChild(h('p', { class: 'muted small' }, 'どの話にだれが何回出てくるか（名前・別名で数えます）。色が濃いほど多く出ています。マスを押すとその話を開きます。'));
     if (!p.chapters.length) { box.appendChild(h('p', { class: 'muted' }, 'まだ話がありません。')); return box; }
     if (!S.mentionCache) S.mentionCache = NS.Consistency.countMentionsByEntry(p.chapters.map((c) => c.body), p.entries);
     const counts = S.mentionCache;
@@ -4200,7 +4200,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     UI.modal({
       title: '設定資料集を印刷・PDF',
       body: h('div', { class: 'stack' },
-        h('p', { class: 'small muted' }, '設定資料を、本のように読める形で印刷します。印刷画面で「PDFに保存」を選ぶとPDFになります。'),
+        h('p', { class: 'small muted' }, '設定資料を本のように読める形で印刷します。印刷画面で「PDFに保存」を選ぶとPDFになります。'),
         list,
         h('label', { class: 'check' }, boxes.figures, '生物の姿の図を入れる')),
       actions: [{ label: 'キャンセル', ghost: true }, { label: '印刷する', primary: true, icon: 'printer', onClick: () => {

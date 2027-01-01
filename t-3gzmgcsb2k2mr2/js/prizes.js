@@ -46,7 +46,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // ───── ライトノベル ─────
     {
       id: 'dengeki', name: '電撃小説大賞', round: '第34回', by: 'KADOKAWA', g: 'ln chara site', due: '2027-04-10', time: '23:59まで',
-      len: { u: 'page', min: 80, max: 130 }, form: [42, 34], also: '短編は、15〜30ページです。', send: 'web kakuyomu',
+      len: { u: 'page', min: 80, max: 130 }, form: [42, 34], also: '短編は15〜30ページです。', send: 'web kakuyomu',
       make: 'docx txt pdf', accept: 'txt・doc・docx・odt・jtd・pdf（10MBまで。txt のほかは縦書き）',
       top: [['title', 'pen', 'syn']], syn: { max: 800, at: 'top' }, aiAt: 'end',
       pre: '営利目的でない個人のサイトや同人誌にのせた作品は、出せます（サイト名を書きます）。カクヨムは、公開したままで大丈夫です。ほかのサイトでは、取りやめるか、非公開にします。',
@@ -69,15 +69,15 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       len: { u: 'page', min: 80, max: 130 }, form: [42, 34], send: 'web', make: 'txt', accept: 'txt だけ', ruby: 'paren',
       syn: { max: 1000, at: 'form', end: true, say: '空白と改行も、字数に入ります。' },
       pre: '営利目的でない個人のサイトや投稿サイトにのせた作品は、出せます。応募のときは、取り下げなくて大丈夫です。',
-      ai: 'AI は、校正とアイデア出しだけに使えます。使ったら、備考欄に書きます。',
-      notes: ['応募には、ユーザー登録がいります。', '42字ごとの改行は、いりません。', '一度送ると、直せません。', 'ほかの賞に応募中の作品は、出せません。'],
+      ai: 'AI は校正とアイデア出しだけに使えます。使ったら、備考欄に書きます。',
+      notes: ['応募にはユーザー登録がいります。', '42字ごとの改行は、いりません。', '一度送ると、直せません。', 'ほかの賞に応募中の作品は、出せません。'],
       url: 'https://ga.sbcr.jp/novel/taisyo/guide.html', more: [['よくある質問', 'https://ga.sbcr.jp/novel/taisyo/faq.html'], ['基本のき', 'https://ga.sbcr.jp/novel/taisyo/kihon.html']],
     },
     {
       id: 'gagaga', name: '小学館ライトノベル大賞', round: '第22回', by: '小学館（ガガガ文庫）', g: 'ln', due: '2027-09-30', time: '23:59まで',
       len: { u: 'page', min: 70, max: 150 }, form: [42, 34], send: 'web', make: 'docx txt', accept: 'doc・docx（縦書き）・txt（横書き）',
       top: [['title', 'pen', 'syn']], syn: { max: 800, at: 'top', say: '題とペンネームは、字数に入りません。' },
-      ai: 'AI は、校正・ブラッシュアップ・アイデア出しまでです。',
+      ai: 'AI は校正・ブラッシュアップ・アイデア出しまでです。',
       notes: ['スマートフォンからは応募できません。パソコンから送ります。', 'Word の文書は、作品の1ページ目からページ番号を付けます。'],
       url: 'https://gagagabunko.jp/grandprix/',
     },
@@ -101,7 +101,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       syn: { max: 1000, about: true, at: 'form', end: true },
       pre: '営利目的でないサイトや同人誌にのせた作品は、出せます。備考欄に、サイトか同人誌の名前を書きます。消さなくて大丈夫です。',
       ai: 'AI に書かせた作品は、対象外です。',
-      notes: ['応募には、メンバー登録（無料）がいります。', '1冊で完結する作品です。', '一度送ると、直せません。'],
+      notes: ['応募にはメンバー登録（無料）がいります。', '1冊で完結する作品です。', '一度送ると、直せません。'],
       url: 'https://over-lap.co.jp/bunko/award/award02.aspx', more: [['オンライン応募の質問', 'https://over-lap.co.jp/bunko/award/award03.aspx']],
     },
     {
@@ -157,16 +157,16 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     },
     {
       id: 'chara', name: '角川文庫キャラクター小説大賞', round: '第13回', by: 'KADOKAWA', g: 'chara site', due: '2027-05-07', time: '23:59まで',
-      len: { u: 'page', min: 100, max: 140 }, form: [38, 34], also: '本文は、9万〜12万字です。', send: 'web kakuyomu', make: 'docx', accept: 'doc・docx・docm',
+      len: { u: 'page', min: 100, max: 140 }, form: [38, 34], also: '本文は9万〜12万字です。', send: 'web kakuyomu', make: 'docx', accept: 'doc・docx・docm',
       syn: { at: 'tpl', say: '38字×35〜51行で書きます。' },
       ai: 'AI は補助だけに使えます。使ったら備考欄に書き、使った記録を残しておきます。',
-      notes: ['公式ページに、Word の応募用の用紙（原稿の扉・本文・あらすじ）があります。', 'マス目のある用紙は、使えません。', '3作品まで出せます（1回に1作品ずつ）。'],
+      notes: ['公式ページにWord の応募用の用紙（原稿の扉・本文・あらすじ）があります。', 'マス目のある用紙は、使えません。', '3作品まで出せます（1回に1作品ずつ）。'],
       url: 'https://kadobun.jp/awards/character-novels/guidelines/',
     },
     {
       id: 'fujimi', name: '富士見ノベル大賞', round: '第9回', by: 'KADOKAWA（富士見L文庫）', g: 'chara', due: '2026-05-07', time: '正午まで',
       len: { u: 'page', min: 100, max: 150 }, form: [40, 32], send: 'web kakuyomu', word: '第9回富士見ノベル大賞', make: 'docx txt', accept: 'Word・テキスト・一太郎',
-      syn: { min: 1200, max: 2000, at: 'form', end: true, say: '空白も、字数に入ります。' },
+      syn: { min: 1200, max: 2000, at: 'form', end: true, say: '空白も字数に入ります。' },
       notes: ['原稿の扉と本文を、1つのファイルにします。', 'カクヨムから出すときは、あらすじも入れて9万〜12万字です。あらすじは、最後の話に書きます。', '郵送はできません。'],
       url: 'https://lbunko.kadokawa.co.jp/award/', more: [['よくある質問', 'https://lbunko.kadokawa.co.jp/award/faq.html']],
     },
@@ -206,7 +206,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       id: 'yasei', name: '小説 野性時代 新人賞', round: '第18回', by: 'KADOKAWA', g: 'ent', due: '2027-08-27', time: '郵送は消印、Web は23:59まで',
       len: { u: 'genko', min: 200, max: 400 }, form: [40, 40], send: 'web post', make: 'docx txt', accept: 'txt・Word・一太郎',
       syn: { max: 2000, at: 'tpl' }, aiAt: 'end',
-      ai: 'AI は、補助なら使えます。使い方を、本文の終わりに書きます。',
+      ai: 'AI は補助なら使えます。使い方を、本文の終わりに書きます。',
       notes: ['扉・あらすじ・個人の情報は、公式ページにある用紙に書きます。', '1人1作品までです。', 'ほかの賞と同時には出せません。'],
       url: 'https://kadobun.jp/awards/yaseijidai/',
     },
@@ -258,13 +258,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       len: { u: 'genko', min: 100, max: 400 }, send: 'post web', make: 'docx pdf txt', accept: 'doc・docx・txt・pdf',
       top: [['title', 'genko', 'pen', '本名', '生年月日', '年齢', '住所', '電話番号', '略歴']], num: 'all',
       pre: 'ネットに公開した作品や、自費出版の作品は、出せません。', ai: '生成AI を使ったら、使い方を、略歴に書きます。',
-      notes: ['縦書きで、通しの番号を付けます。', 'ほかの賞に出した作品は、出せません。'],
+      notes: ['縦書きで通しの番号を付けます。', 'ほかの賞に出した作品は、出せません。'],
       url: 'https://www.kawade.co.jp/np/bungei.html',
     },
     {
       id: 'subaru', name: 'すばる文学賞', round: '第51回', by: '集英社', g: 'lit', due: '2027-03-31', time: '24時まで',
       len: { u: 'genko', min: 100, max: 300, about: true }, form: [30, 40], send: 'web', make: 'docx', accept: 'docx だけ',
-      pre: 'ネットに公開した作品は、出せません。', notes: ['公式ページに、応募用の用紙があります。', '縦書きで、通しの番号を付けます。', '郵送はできません。'],
+      pre: 'ネットに公開した作品は、出せません。', notes: ['公式ページに、応募用の用紙があります。', '縦書きで通しの番号を付けます。', '郵送はできません。'],
       url: 'https://subaru.shueisha.co.jp/bungakusho/', more: [['応募のページ', 'https://award.shueisha.co.jp/Subaru/']],
     },
     {
@@ -277,7 +277,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     {
       id: 'hayashi', name: '林芙美子文学賞', round: '第13回', by: '北九州市立文学館', g: 'lit short', due: '2026-09-11', time: '消印まで',
       len: { u: 'genko', min: 70, max: 120 }, form: [40, 30], also: 'A4 横・40字×30行なら、23〜40ページです。', send: 'post', make: 'print docx',
-      syn: { max: 400, at: 'paper' }, notes: ['応募用紙に書いて、作品とあらすじといっしょに送ります。', 'あらすじ・参考文献・生成AI の使用の記載は、枚数に入りません。', '要項は、例年6月ごろに出ます。'],
+      syn: { max: 400, at: 'paper' }, notes: ['応募用紙に書いて、作品とあらすじといっしょに送ります。', 'あらすじ・参考文献・生成AI の使用の記載は、枚数に入りません。', '要項は例年6月ごろに出ます。'],
       url: 'https://www.kitakyushucity-bungakukan.jp/award_cat/hayashi-entry/',
     },
     {
@@ -315,7 +315,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       len: { u: 'page', min: 75, max: 150 }, form: [40, 40], also: '400字詰めなら、300〜600枚です。', send: 'web post kakuyomu', make: 'docx', accept: 'doc・docx・docm',
       syn: { min: 1200, max: 2000, at: 'tpl', end: true, say: '40字×30〜50行です。' },
       pre: '自分で直したり消したりできる、営利目的でない投稿サイトにのせた作品は、出せます。サイト名を書きます。',
-      ai: 'AI は、補助なら使えます。応募者の情報の欄に書きます。', notes: ['公式ページに、Word の応募用の用紙（原稿の扉・本文・あらすじ）があります。', 'Web からは、3つのファイルを zip にまとめて送ります。郵送は、USB か CD-R に入れて送ります。', 'A4 横・縦書きです。手書きは使えません。', 'ほかの賞と同時には出せません。'],
+      ai: 'AI は補助なら使えます。応募者の情報の欄に書きます。', notes: ['公式ページにWord の応募用の用紙（原稿の扉・本文・あらすじ）があります。', 'Web からは、3つのファイルを zip にまとめて送ります。郵送は、USB か CD-R に入れて送ります。', 'A4 横・縦書きです。手書きは使えません。', 'ほかの賞と同時には出せません。'],
       url: 'https://kadobun.jp/awards/yokomizo/',
     },
     {
@@ -400,14 +400,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       id: 'tsubasa', name: '角川つばさ文庫小説賞 一般部門', round: '第15回', by: 'KADOKAWA', g: 'kids site', due: '2026-08-31', time: '',
       len: { u: 'page', min: 65, max: 85 }, form: [40, 30], also: '4万〜7万字くらいです。', send: 'web kakuyomu', make: 'docx txt',
       top: [['title', 'pen', 'chars'], ['syn']], syn: { max: 800, about: true, at: 'top' },
-      notes: ['受付は、例年7月1日から8月31日までです。', '表紙・あらすじ・本文を、1つのファイルにします。', '題とペンネームには、ふりがなを付けます。', '子どもが応募できる「こども部門」もあります。'],
+      notes: ['受付は例年7月1日から8月31日までです。', '表紙・あらすじ・本文を、1つのファイルにします。', '題とペンネームには、ふりがなを付けます。', '子どもが応募できる「こども部門」もあります。'],
       url: 'https://tsubasabunko.jp/award/ippan.html', more: [['こども部門', 'https://tsubasabunko.jp/award/kodomo.html']],
     },
     {
       id: 'jido', name: '講談社児童文学新人賞', round: '第68回', by: '講談社', g: 'kids', open: '2027-03-01', due: '2027-03-31', time: '23:59まで',
       len: { u: 'page', min: 7, max: 100 }, form: [40, 30], send: 'web', make: 'pdf', accept: 'pdf だけ',
       top: [['title', 'pages', 'pen'], ['syn']], syn: { min: 400, max: 800, at: 'top', end: true },
-      ai: 'AI を補助に使ったら、フォームに書きます。', notes: ['自作で、未発表の作品だけです。', 'ほかの賞と同時には出せません。', '郵送はできません。'],
+      ai: 'AI を補助に使ったら、フォームに書きます。', notes: ['自作で未発表の作品だけです。', 'ほかの賞と同時には出せません。', '郵送はできません。'],
       url: 'https://cocreco.kodansha.co.jp/cocreco/general/books/award/XvARu',
     },
     {
@@ -415,7 +415,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       len: { u: 'page', min: 50, max: 70 }, form: [40, 28], also: 'テキストなら、3万〜5万字です。', send: 'web post', make: 'docx txt print', accept: 'Web からは doc・docx・txt',
       top: [['本名', 'pen', '住所', '年齢', '職業', '連絡先', '応募歴'], ['title', 'pen', 'syn']], num: 'all', syn: { max: 800, about: true, at: 'top' },
       pre: 'ネットや同人誌にのせた作品は、出せます。本として売った作品（Kindle の自費出版も）は、出せません。',
-      notes: ['本文は、3ページ目からです。1つのファイルにまとめます。', 'A4 横・縦書きで、ページ番号を付けます。手書きは使えません。'],
+      notes: ['本文は3ページ目からです。1つのファイルにまとめます。', 'A4 横・縦書きで、ページ番号を付けます。手書きは使えません。'],
       url: 'https://miraibunko.jp/award/',
     },
 
@@ -429,7 +429,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     },
     {
       id: 'bocchan', name: '坊っちゃん文学賞', round: '第23回', by: '愛媛県松山市', g: 'short', what: 'ショートショート', due: '2026-09-30', time: '必着',
-      len: { u: 'char', max: 4000 }, send: 'web post', make: 'docx txt print', notes: ['受付は、例年5月1日から9月30日までです。'],
+      len: { u: 'char', max: 4000 }, send: 'web post', make: 'docx txt print', notes: ['受付は例年5月1日から9月30日までです。'],
       url: 'https://bocchan-shortshort-matsuyama.jp/', more: [['松山市のお知らせ', 'https://www.city.matsuyama.ehime.jp/hodo/202604/155901202604141.html']],
     },
   ];

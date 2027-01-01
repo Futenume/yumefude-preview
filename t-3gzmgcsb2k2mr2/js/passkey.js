@@ -149,12 +149,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // 登録のときに鍵のもとが返らない認証器もある（資料に明記）。そのときは、もう一度だけ確かめて受け取る
     let secret = out.secret;
     if (!secret) secret = await evaluate(id, salt);
-    if (!secret || secret.length !== 32) throw err('NO_PRF', 'この端末では、指紋で作品の鍵を守る仕組み（PRF）を使えませんでした。');
+    if (!secret || secret.length !== 32) throw err('NO_PRF', 'この端末では指紋で作品の鍵を守る仕組み（PRF）を使えませんでした。');
     return { id, salt: b64(salt), secret };
   }
 
   /**
-   * 登録ずみの指紋・顔で、同じ鍵のもと（32バイト）を受け取る。salt は登録のときに保存したもの。
+   * 登録済みの指紋・顔で、同じ鍵のもと（32バイト）を受け取る。salt は登録のときに保存したもの。
    * signal を渡すと、待っている途中でやめられる（ロックの画面で、パスワードを打ち始めたとき）
    */
   async function evaluate(id, salt, signal) {
@@ -184,7 +184,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** 鍵のもと（32バイト）を、パスワードと同じ入れ物で使える文字にする（js/secure.js は文字を受け取るため） */
   function asText(secret) { return 'pk1:' + b64(secret); }
 
-  /** 登録ずみの指紋・顔から、そのまま入れ物の文字を作る */
+  /** 登録済みの指紋・顔から、そのまま入れ物の文字を作る */
   async function secretText(id, salt, signal) {
     const s = await evaluate(id, salt, signal);
     try { return asText(s); } finally { s.fill(0); }

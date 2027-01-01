@@ -84,7 +84,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const one = (tag) => {
       if (tag === 0) { add(node, { atts: [{ tag: hex(r.take(8)), data: r.bytes(8192) }], ops: [] }); return; }
       const op = OPS[tag];
-      if (!op) throw bad('証明に、知らない計算があります');
+      if (!op) throw bad('証明に知らない計算があります');
       const arg = op.arg ? r.bytes(MAX_BYTES, 1) : null;
       add(node, { atts: [], ops: [{ tag, arg, to: readTree(r, (depth || 0) + 1) }] });
     };

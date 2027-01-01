@@ -52,7 +52,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const b = (text, near) => h('b', { class: 'prize-left' + (near ? ' is-near' : '') }, text);
     const day = (name, d, end) => h('span', { class: 'prize-date' }, `${name}：${P.dateText(d)}${end || ''}`);
     if (st.kind === 'always') return ['いつでも応募できます'];
-    if (st.kind === 'unknown') return ['次の締切は、まだ見つかりません'];
+    if (st.kind === 'unknown') return ['次の締切はまだ見つかりません'];
     if (st.kind === 'over') return [day('前の締切', st.due)];
     if (st.kind === 'soon') return [day('受付', st.open, 'から'), ' ', b(`始まるまで${st.days}日`)];
     return [day('締切', st.due), ' ', b(st.days === 0 ? '今日まで' : `あと${fmtNum(st.days)}日`, st.days <= 14)];
@@ -60,7 +60,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** 締切の欄に書く文（時刻や「消印」まで） */
   function dueText(st) {
     if (st.kind === 'always') return '締切はありません。いつでも応募できます。';
-    if (st.kind === 'unknown') return '次の締切は、まだ見つかりません。公式ページで確かめてください。';
+    if (st.kind === 'unknown') return '次の締切はまだ見つかりません。公式ページで確かめてください。';
     if (st.kind === 'over') return `${st.round ? st.round + 'は、' : ''}${P.dateText(st.due)}で終わりました。次の回の決まりは、公式ページで確かめてください。`;
     const till = P.dateText(st.due) + (st.time ? ' ' + st.time : '') + (/まで|消印|必着/.test(st.time || '') ? '' : 'まで');
     return st.kind === 'soon' ? `${P.dateText(st.open)}から、${till}です。` : `${till}です。`;
@@ -143,12 +143,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const fresh = h('p', { class: 'prize-fresh' + (age > OLD ? ' is-old' : '') }, icon('info', 16), h('span', null,
       `${checked}に確かめた決まりです。`,
       age > OLD ? h('b', null, `それから${Math.floor(age / 30)}か月たっているので、変わっているかもしれません。`) : '',
-      '送る前に、公式ページでも確かめてください。'));
+      '送る前に公式ページでも確かめてください。'));
 
     const body = h('div', { class: 'prize' },
       h('div', { class: 'prize-lead', tabindex: '-1', 'data-focus': 'top' },
         h('p', null, p ? '賞を選ぶと、決まりを見て、この作品をその賞の形のファイルにできます。' : '賞を選ぶと、決まりと公式ページが分かります。作品を開いてから使うと、その賞の形のファイルも作れます。'),
-        h('p', null, h('b', null, '送るのは、賞の公式ページから、自分で行います。'), '夢筆からは、どこにも送りません。')),
+        h('p', null, h('b', null, '送るのは賞の公式ページから、自分で行います。'), '夢筆からはどこにも送りません。')),
       p ? h('div', { class: 'prize-work' }, h('p', { class: 'prize-title' }, `『${p.title}』`), target, lenNow) : null,
       h('div', { class: 'prize-filters' }, UI.field('ジャンル', genreSel), fitBox),
       more('芥川賞・直木賞には応募できる？', 'prize-famous',
@@ -197,7 +197,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       fact('AI を使った作品', z.ai || NOT_FOUND);
       if (z.notes && z.notes.length) fact('そのほか', h('ul', null, z.notes.map((t) => h('li', null, t))));
 
-      const one = step(1, '公式ページで、決まりを確かめる',
+      const one = step(1, '公式ページで決まりを確かめる',
         h('p', null, `${checked}に確かめた決まりです。変わることがあるので、公式ページで、もう一度見てください。`),
         h('div', { class: 'row wrap prize-links' }, official(z), (z.more || []).map(([label, url]) => link(label, url))),
         h('dl', { class: 'prize-facts' }, facts),
@@ -205,7 +205,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
       const parts = [one];
       if (make.length) {
-        parts.push(step(2, 'この賞の形のファイルを作る', has ? files() : h('p', { class: 'prize-none' }, p ? 'この作品には、まだ本文がありません。本文を書くと、この賞の形のファイルを作れます。' : '作品を開いてから、もう一度この画面を開くと、この賞の形のファイルを作れます。')));
+        parts.push(step(2, 'この賞の形のファイルを作る', has ? files() : h('p', { class: 'prize-none' }, p ? 'この作品にはまだ本文がありません。本文を書くと、この賞の形のファイルを作れます。' : '作品を開いてから、もう一度この画面を開くと、この賞の形のファイルを作れます。')));
         parts.push(step(3, '公式ページから、自分で送る', sending()));
       } else parts.push(step(2, `${P.SITES[sites[0]].name}に公開して、応募する`, siteBox(sites[0])));
 
@@ -222,8 +222,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         const draw = () => {
           clear(box);
           const now = p.goal.deadline;
-          if (now === s.due) { box.append(h('p', null, icon('check', 15), h('span', null, 'この締切を、作品の「締め切り」にしてあります。残りの日数が、執筆の画面の下と、作品の一覧に出ます。'))); return; }
-          box.append(btn('この締切を、作品の「締め切り」にする', { icon: 'calendar', small: true, onClick: async () => {
+          if (now === s.due) { box.append(h('p', null, icon('check', 15), h('span', null, 'この締切を作品の「締め切り」にしてあります。残りの日数が、執筆の画面の下と、作品の一覧に出ます。'))); return; }
+          box.append(btn('この締切を作品の「締め切り」にする', { icon: 'calendar', small: true, onClick: async () => {
             if (now && !(await UI.confirm(`作品の「締め切り」は、いま${P.dateText(now)}です。${P.dateText(s.due)}に変えますか？`, { okLabel: '変える' }))) return;
             p.goal.deadline = s.due;
             NS.App.touch();
@@ -241,7 +241,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         const s = P.SITES[key];
         return h('div', { class: 'prize-site' },
           h('p', null, z.word ? `${s.name}に作品を公開して、${s.tag}に「${z.word}」を付けます。` : `${s.name}に作品を公開して、${s.name}の中から応募します。くわしいやり方は、公式ページで確かめてください。`),
-          has ? null : h('p', null, p ? 'この作品には、まだ本文がありません。' : '作品を開くと、はりつける文章を作れます。'),
+          has ? null : h('p', null, p ? 'この作品にはまだ本文がありません。' : '作品を開くと、はりつける文章を作れます。'),
           h('div', { class: 'row wrap' },
             has ? btn(`${s.name}用に書き出す`, { icon: 'upload', primary: !make.length, class: 'prize-publish', onClick: () => NS.PublishDialog.open({ chapterId: only || p.chapters[0].id, format: s.format, guest: s.after ? s : null }) }) : null,
             z.word ? btn(`「${z.word}」をコピー`, { icon: 'copy', class: 'prize-word', onClick: () => copy(z.word, 'コピーしました') }) : null));
@@ -250,11 +250,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       /** 3 送る */
       function sending() {
         const li = [];
-        if (send.includes('web')) li.push(h('li', null, '応募フォームを開いて、作ったファイルを選びます。', S && S.at === 'form' ? 'あらすじは、フォームの欄にはりつけます。' : ''));
+        if (send.includes('web')) li.push(h('li', null, '応募フォームを開いて、作ったファイルを選びます。', S && S.at === 'form' ? 'あらすじはフォームの欄にはりつけます。' : ''));
         if (send.includes('post')) li.push(h('li', null, send.includes('web') ? '郵送のときは、' : '', '印刷した原稿を送ります。あて先は、公式ページにあります。'));
         return [
-          st.kind === 'open' || st.kind === 'always' ? null : h('p', { class: 'prize-wait' }, 'いまは、受け付けていません。次の受付が始まったら、公式ページから送ります。'),
-          h('ul', null, li, h('li', null, '送る前に、ファイルを開いて、題・名前・最後のページを見てください。一度送ると、直せない賞が多いです。')),
+          st.kind === 'open' || st.kind === 'always' ? null : h('p', { class: 'prize-wait' }, 'いまは受け付けていません。次の受付が始まったら、公式ページから送ります。'),
+          h('ul', null, li, h('li', null, '送る前にファイルを開いて、題・名前・最後のページを見てください。一度送ると、直せない賞が多いです。')),
           h('div', { class: 'row wrap' }, official(z, true)),
           sites.map((s) => more(`${P.SITES[s].name}から出すとき`, '', siteBox(s)))];
       }
@@ -352,7 +352,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             count2(); later();
           } });
           count2();
-          const at = { top: `あらすじは、${z.top && z.top.length > 1 ? 'はじめのほうのページ' : '1ページ目'}に入ります。`, tail: 'あらすじは、本文のあとに入ります。', file: 'あらすじは、別のファイルになります。', form: 'あらすじは、応募フォームの欄にはりつけます。', tpl: 'あらすじは、公式ページの用紙にはりつけます。', paper: 'あらすじは、別の紙に印刷します。' }[S.at] || 'あらすじの出し方は、公式ページで確かめてください。';
+          const at = { top: `あらすじは、${z.top && z.top.length > 1 ? 'はじめのほうのページ' : '1ページ目'}に入ります。`, tail: 'あらすじは本文のあとに入ります。', file: 'あらすじは別のファイルになります。', form: 'あらすじは応募フォームの欄にはりつけます。', tpl: 'あらすじは公式ページの用紙にはりつけます。', paper: 'あらすじは別の紙に印刷します。' }[S.at] || 'あらすじの出し方は、公式ページで確かめてください。';
           synBox = h('div', { class: 'prize-synbox' }, UI.field('あらすじ', synArea), len,
             h('p', { class: 'prize-hint' }, at, S.end ? '結末まで書きます。' : '', own ? 'ここに書いた文は、設定資料の「作品のあらすじ」にも入ります。' : only ? '' : 'ここで直した文は、この賞だけのものとして残します。設定資料の「作品のあらすじ」は、変わりません。'), back);
         }
@@ -379,7 +379,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           UI.field('ルビ', rubySel),
           seen.length && P.needsIndent(list) ? null : check('段落のはじめを1字下げる（下がっていない段落だけ）', 'indent'),
           many ? check('話の題を入れる', 'titles') : null,
-          many ? check('話ごとに、新しいページから始める', 'breaks') : null);
+          many ? check('話ごとに新しいページから始める', 'breaks') : null);
 
         // 作るもの
         const done = h('p', { class: 'prize-done', role: 'status' });

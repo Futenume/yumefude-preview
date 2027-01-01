@@ -55,7 +55,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       class: 'btn btn-primary publish-go', href: site.url, target: '_blank', rel: 'noopener noreferrer',
       onclick: (e) => {
         const stop = (msg) => { e.preventDefault(); toast(msg, 'error'); };
-        if (!out.value.trim()) { stop('この話には、まだ本文がありません'); return; }
+        if (!out.value.trim()) { stop('この話にはまだ本文がありません'); return; }
         if (navigator.onLine === false) { stop(`インターネットにつながっていないので、${site.short}を開けません。つながってから、もう一度押してください`); return; }
         if (copyNow(out)) { toast(say); return; }
         // その場でコピーできない端末：先にコピーを終えてから開く。コピーできなければ、開かない（貼り付ける物がないまま移らないように）

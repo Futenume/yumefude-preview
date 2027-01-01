@@ -612,7 +612,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         btn('全体', { ghost: true, small: true, title: '全体を表示（0）', onClick: fit })),
       h('div', { class: 'toolbar-group' },
         layersBtn,
-        btn('画像で保存', { icon: 'image', small: true, title: '地図を、画像（PNG・JPEG）にして保存する', onClick: exportDialog }),
+        btn('画像で保存', { icon: 'image', small: true, title: '地図を画像（PNG・JPEG）にして保存する', onClick: exportDialog }),
         btn('詳細', { ghost: true, small: true, class: 'zoom-ok', title: 'パネルを表示/隠す', onClick: toggleSheet }),
         btn('', { icon: 'info', ghost: true, class: 'map-keys zoom-ok', title: 'キー操作の一覧（?）', onClick: showShortcuts })));
 
@@ -2299,7 +2299,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const more = () => { clear(folk); const el = M.errand && NS.PeopleView ? NS.PeopleView.errand(M.errand, ar.name, (who) => (ar.name.trim() ? '' : `名前を書くと、「${who}」の国籍にできます。`)) : null; if (el) folk.appendChild(el); };
     let undoPushed = false;
     // 下に別の国があるとき：上に重ねたままにするか、切り取って独立した国にするか（名前より先に聞く）
-    const cut = !ar.creature && M.newKept !== ar.id && NAT.overlap(ar) > 0.15 ? h('div', { class: 'area-new-cut' }, h('p', { class: 'small' }, '下に、ほかの国があります。どちらにしますか？'),
+    const cut = !ar.creature && M.newKept !== ar.id && NAT.overlap(ar) > 0.15 ? h('div', { class: 'area-new-cut' }, h('p', { class: 'small' }, '下にほかの国があります。どちらにしますか？'),
       h('div', { class: 'row wrap' },
         btn('独立した国にする', { icon: 'flag', small: true, primary: true, title: '下の国から切り取って、新しい国にする', onClick: () => NAT.carveOut(ar) }),
         btn('重ねたままにする', { small: true, title: '国の中の地方・森・交易の範囲など', onClick: () => { M.newKept = ar.id; renderInspector(); } }))) : null;
@@ -5912,7 +5912,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     renderInspector();
     if (made.length) markAdd(made.map((ln) => 'path:' + ln.id));
     draw();
-    if (!made.length) toast('選んだ場所は、もう道でつながっています');
+    if (!made.length) toast('選んだ場所はもう道でつながっています');
     else toast(`${PATH_KINDS[kind].label}でつなぎました（新しく引いた道 約${fmtKm(km)}${reused ? '・ある道も使っています' : ''}）${sea ? '。海を渡る所は航路でつなげます' : ''}`);
   }
 
@@ -7479,7 +7479,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     sel.addEventListener('change', upd);
     upd();
     UI.modal({
-      title: '地図を、画像で保存',
+      title: '地図を画像で保存',
       body: h('div', { class: 'stack' }, h('div', { class: 'grid-2' }, UI.field('大きさ', sel), UI.field('形式', fmt)), warn,
         h('p', { class: 'muted small' }, '隠しているレイヤーは、画像に入りません。枠・題名・縮尺・凡例は「地図の設定」で選べます。印刷するときは、用紙の向きを地図に合わせてください。')),
       actions: [{ label: 'キャンセル', ghost: true }, { label: '保存する', primary: true, onClick: () => { exportPng(opts.find(([v]) => v === sel.value)[1], fmt.value); } }],
@@ -7806,7 +7806,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (ms && ms.pts.length >= 2) {
         const info = routeInfo(ms.pts);
         parts.push(h('div', { class: 'measure-total' }, h('span', { class: 'muted small' }, '道のり'), h('strong', null, fmtKm(info.km))), terrainBar(info), tripTable(info),
-          h('p', { class: 'small muted' }, '日数は、通る地形（山・森・湿地など）と、描いてある道を通るかどうかを考えた目安です。'));
+          h('p', { class: 'small muted' }, '日数は通る地形（山・森・湿地など）と、描いてある道を通るかどうかを考えた目安です。'));
         const gm = geoOf(M.map);
         if (gm && gm.whole) {
           const pl = stagePlanet();
@@ -8062,7 +8062,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       hab ? `斜線の網かけで描きます。名前が空なら「${hab.name}のすみか」と表示します` : '設定資料の生物を選ぶと、その生き物がすむ範囲（分布）として描きます'));
     }
     if (folk) parts.push(folk.slot);
-    if (text) parts.push(h('details', { class: 'nat-look', open: !!M.natLook, ontoggle: (e) => { M.natLook = e.target.open; } }, h('summary', null, '名前の文字の、大きさ・向き・色'), h('div', { class: 'stack' }, ...labelLook(text, beginEdit, changed))));
+    if (text) parts.push(h('details', { class: 'nat-look', open: !!M.natLook, ontoggle: (e) => { M.natLook = e.target.open; } }, h('summary', null, '名前の文字の大きさ・向き・色'), h('div', { class: 'stack' }, ...labelLook(text, beginEdit, changed))));
     return parts;
   }
 
@@ -8149,7 +8149,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }, AS.thumb(s.a, palKey(), 22), h('span', null, stampName(s) || '（名前なし）', aliveAt(s, at) ? null : h('span', { class: 'small muted' }, '（この時代にない）')), s.entryId ? icon('link', 14) : h('span'))) : h('p', { class: 'muted small' }, '名前の付いた地点はまだありません。「素材」で城や町を置き、選択して名前を付けます。'));
     const todo = placeNamesToRegister();
     return section('地名の一覧',
-      named.filter((st) => stampName(st)).length >= 2 ? btn('道のり表（何日かかるか）', { small: true, ghost: true, icon: 'route', title: '地名どうしの、地形と道を考えた旅の日数を表にします', onClick: distanceTable }) : null,
+      named.filter((st) => stampName(st)).length >= 2 ? btn('道のり表（何日かかるか）', { small: true, ghost: true, icon: 'route', title: '地名どうしの地形と道を考えた旅の日数を表にします', onClick: distanceTable }) : null,
       todo.length ? h('div', { class: 'stack' },
       h('p', { class: 'small muted' }, `設定資料にまだない地名が${todo.length}件あります（町・城・国・川・山脈・森・砂漠・砦や遺跡などの名所）。`),
       btn('地名をまとめて設定資料に登録', { small: true, icon: 'plus', onClick: () => registerPlaceNames(todo) })) : null,
@@ -8904,8 +8904,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         polar ? row('dash', `点線：${polar}の境目（ここより${has(66.56) ? (has(-66.56) ? '北や南' : '北') : '南'}では、太陽が1日じゅう沈まない日があります）`) : null),
       eg.length ? h('p', null, `地図のはしの数字は、${eg.join('、')}のことです。`) : null,
       q && q.bent ? h('p', null, '丸い地球を平らに写しているので、線は少し曲がります。') : null,
-      !earth && (tropic || polar) ? h('p', null, '点線の場所は、地球と同じくらい傾いた星として、引いています。') : null,
-      h('p', null, '消すときは、上の欄で「なし」を選びます。枠や題名は、そのまま残ります。'));
+      !earth && (tropic || polar) ? h('p', null, '点線の場所は地球と同じくらい傾いた星として、引いています。') : null,
+      h('p', null, '消すときは上の欄で「なし」を選びます。枠や題名は、そのまま残ります。'));
   }
   function mapPane() {
     const p = P();
@@ -8985,7 +8985,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       h('div', { class: 'row wrap' },
         btn('山・森を置き直す', { icon: 'mountain', small: true, title: '今の地形（高さ・地面）に合わせて、山・丘・森などを自動で置き直します', onClick: replantDialog }),
         m.real ? null : btn('地形を作り直す', { icon: 'dice', small: true, onClick: () => newMapDialog(true) }), // 現実の形の地図では、空想の地形に置きかわってしまうので出さない
-        btn('自動で国に分ける', { icon: 'flag', small: true, title: '陸を、山や川を境にして国に分け、国境・国名・首都を付けます', onClick: countriesDialog }),
+        btn('自動で国に分ける', { icon: 'flag', small: true, title: '陸を山や川を境にして国に分け、国境・国名・首都を付けます', onClick: countriesDialog }),
         btn('範囲を詳しい地図に', { icon: 'search', small: true, title: '地図の一部を囲んで、その範囲を拡大した詳しい地図を新しく作ります（世界地図 → 国 → 地方）', onClick: () => {
           M.regionPick = true;
           M.sel = [];

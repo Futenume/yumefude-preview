@@ -401,7 +401,7 @@
     /** まだ出てこないはずの人が、地の文で動いている */
     const enterFact = (from) => ({
       kind: '登場', key: 'enter', gate: null, soft: true,
-      judge(S, f, K, out) { if (S.unreal || S.past || S.dlg || !(S.ch > 0) || S.ch >= from) return; const c = S.C.find((x) => x.ent === f.owner && isSubj(x) && /^(?:が|は|も)/.test(x.p)); if (!c) return; const v = S.C.filter((x) => x.i > c.i && (x.kind === 'v' || x.x)).pop(); if (!v || /という|とい[うっ]|噂|名|知(?:ら|って|り)|思|話|聞/.test(S.str.slice(c.ce))) return; S.o = { id: f.owner, how: 'subj', sure: 1 }; out('maybe', c.s, c.ce, `設定では、第${from}話から出てくる人です`); },
+      judge(S, f, K, out) { if (S.unreal || S.past || S.dlg || !(S.ch > 0) || S.ch >= from) return; const c = S.C.find((x) => x.ent === f.owner && isSubj(x) && /^(?:が|は|も)/.test(x.p)); if (!c) return; const v = S.C.filter((x) => x.i > c.i && (x.kind === 'v' || x.x)).pop(); if (!v || /という|とい[うっ]|噂|名|知(?:ら|って|り)|思|話|聞/.test(S.str.slice(c.ce))) return; S.o = { id: f.owner, how: 'subj', sure: 1 }; out('maybe', c.s, c.ce, `設定では第${from}話から出てくる人です`); },
     });
 
     // ───── 設定の文から、事がらを作る ─────

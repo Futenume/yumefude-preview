@@ -21,7 +21,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
     const fileIn = h('input', { type: 'file', accept: '.txt,.md,.text,.markdown,text/plain,text/markdown', hidden: true });
     const fileInfo = h('span', { class: 'small muted' }, '.txt・.md に対応（文字コードは UTF-8・Shift_JIS・UTF-16 を自動で判定）');
-    const paste = h('textarea', { class: 'input import-paste', rows: 5, placeholder: 'または、ここに原稿を貼り付けます', 'aria-label': '原稿を貼り付け' });
+    const paste = h('textarea', { class: 'input import-paste', rows: 5, placeholder: 'またはここに原稿を貼り付けます', 'aria-label': '原稿を貼り付け' });
     const split = h('select', { class: 'input', 'aria-label': '話の分け方' },
       [['auto', '見出しで分ける（第一話・# 題・プロローグ など）'], ['blank', '空行が3つ以上続く所で分ける'], ['none', '分けない（1つの話にする）']]
         .map(([v, l]) => h('option', { value: v }, l)));

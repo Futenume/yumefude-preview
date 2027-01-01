@@ -143,7 +143,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       titleText.textContent = login ? '夢筆にログイン' : '夢筆はロック中です';
       status.textContent = (why ? why + ' ' : '') + (login
         ? '作品は、メールアドレスとパスワードから作った鍵で暗号化して保存しています。続けるには、メールアドレスとパスワードを入れて、ログインしてください。'
-        : '作品は、パスワードから作った鍵で暗号化して保存しています。続けるには、パスワードを入れてください。');
+        : '作品はパスワードから作った鍵で暗号化して保存しています。続けるには、パスワードを入れてください。');
       const f = NS.Secure.passwordForm({
         account: ACCOUNT,
         email: !!login,
@@ -365,7 +365,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('li', null, 'この端末の作品を、すべて暗号化して保存します。暗号化とは、鍵がないと読めない形にすることです。'),
         h('li', null, 'しばらく使わないと、自動でログアウトします（時間は設定で変えられます）。'),
         h('li', null, '端末に残すのは、思い出すためのメールアドレスの一部（t•••@g•••.com のような形）だけです。パスワードは、どこにも保存しません。'),
-        h('li', null, 'パスワードは、夢筆のために新しく決めてください。メールのパスワード（Gmail などのパスワード）は入れないでください。'),
+        h('li', null, 'パスワードは夢筆のために新しく決めてください。メールのパスワード（Gmail などのパスワード）は入れないでください。'),
       ] : [
         h('li', null, h('strong', null, 'パスワードは、どこにも送らず、どこにも保存しません。'), '夢筆にはサーバーがないので、作者にも届きません。この端末の中だけで確かめます。'),
         h('li', null, 'この端末の作品を、すべて暗号化して保存します。暗号化とは、鍵がないと読めない形にすることです。'),
@@ -481,9 +481,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const hint = v.login.hint;
     const ok = await NS.Secure.askPassword({
       title: 'メールアドレスなしに変える',
-      message: 'これからは、パスワードだけで開くようにします。パスワードは、いまと同じものを使います。' +
+      message: 'これからはパスワードだけで開くようにします。パスワードは、いまと同じものを使います。' +
         (hint ? `思い出すために残しているメールアドレスの一部（${hint}）は、消します。` : '') +
-        '続けるには、いまのメールアドレスとパスワードを入れてください。',
+        '続けるにはいまのメールアドレスとパスワードを入れてください。',
       account: ACCOUNT,
       email: true,
       okLabel: 'パスワードだけにする',
@@ -492,7 +492,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     });
     if (!ok) return false;
     broadcast({ type: 'changed' });
-    toast('これからは、パスワードだけで開きます（メールアドレスは使いません）', 'success');
+    toast('これからはパスワードだけで開きます（メールアドレスは使いません）', 'success');
     return true;
   }
 
@@ -651,8 +651,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           'だから、この設定は最初はオフになっています。パスワードを入れるのが面倒でないなら、①のままがいちばん安全です。'),
         h('h3', { class: 'form-section' }, '指紋や顔のデータについて'),
         h('ul', { class: 'small' },
-          h('li', null, h('strong', null, '指紋や顔の写しは、端末の中だけで使われます。'), '夢筆にも、夢筆を作った人にも送られません。夢筆が受け取るのは、その端末だけが作れる短い記号だけです。'),
-          h('li', null, '夢筆は、その記号で「作品の鍵」を包みます。だから、指紋で開けるようにしても、作品は暗号化されたままです。'),
+          h('li', null, h('strong', null, '指紋や顔の写しは、端末の中だけで使われます。'), '夢筆にも夢筆を作った人にも送られません。夢筆が受け取るのは、その端末だけが作れる短い記号だけです。'),
+          h('li', null, '夢筆はその記号で「作品の鍵」を包みます。だから、指紋で開けるようにしても、作品は暗号化されたままです。'),
           h('li', null, '端末の決まりで、指紋が合わないときは画面ロックの番号（PIN）でも開けることがあります。'),
           h('li', null, '指紋の登録を消したり、端末を初期化したり、夢筆のパスキーを消したりすると、この開け方は使えなくなります。そのときは、パスワードで開いてください。'),
           h('li', null, 'あとから、いつでもやめられます（設定のセキュリティから）。')),
@@ -680,7 +680,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** 指紋・顔で開けるようにする（設定から） */
   async function bioFlow() {
     const v = vault();
-    if (!v || !v.on) { toast('先に、アプリのロックをかけてください', 'error'); return false; }
+    if (!v || !v.on) { toast('先にアプリのロックをかけてください', 'error'); return false; }
     const chk = await bioCheck();
     if (!chk.ok) {
       await UI.confirm((chk.why || 'この端末では使えません。') + ' パスワードでは、今までどおり開けます。', { title: '指紋・顔は使えません', okLabel: '分かりました' });
@@ -688,7 +688,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
     if (!await explainBio()) return false;
     if (!await UI.confirm('指紋・顔・画面ロックの番号でも、夢筆を開けるようにします。この端末のロックを外せる人は、夢筆も開けるようになります。本当にしてもいいですか？', {
-      title: 'もう一度、確認します', okLabel: 'はい、設定します',
+      title: 'もう一度確認します', okLabel: 'はい、設定します',
     })) return false;
     if (trialMode()) {
       await UI.confirm('お試し版では、ここまでです。指紋・顔の登録だけは、本番の夢筆でしてください（お試し版は本番と同じアドレスにあるので、ここでパスキーを作ると、本番の夢筆に残ってしまいます）。説明と確認の出かたは、いま見ていただいたとおりです。', {
@@ -739,7 +739,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** 復元コードを作る（作り直すときも、これ） */
   async function codeFlow() {
     const v = vault();
-    if (!v || !v.on) { toast('先に、アプリのロックをかけてください', 'error'); return false; }
+    if (!v || !v.on) { toast('先にアプリのロックをかけてください', 'error'); return false; }
     const again = v.alts.code;
     if (!await UI.confirm(again
       ? '新しい復元コードを作ります。前の復元コードは、この時点で使えなくなります。新しいコードを控えてください。'
@@ -786,7 +786,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('ul', { class: 'small' },
           h('li', null, '大文字・小文字と、間の「-」は、どちらでも構いません。'),
           h('li', null, 'このコードを持っている人は、この端末の作品を開けます。写真に撮ってSNSに載せたり、人に送ったりしないでください。'),
-          h('li', null, '使うのは、パスワードを忘れたときだけです。1回使っても、なくなりません。'),
+          h('li', null, '使うのはパスワードを忘れたときだけです。1回使っても、なくなりません。'),
           h('li', null, 'なくしたときや、人に見られたときは、設定から作り直してください（前のコードは使えなくなります）。')),
         h('div', { class: 'row pw-actions' }, h('button', { type: 'button', class: 'btn btn-primary', onclick: () => close() }, '控えました')));
       close = UI.modal({ title: '復元コード（1度だけ出します）', body, onClose: () => resolve(true) });
@@ -810,7 +810,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   async function bioUnlock(say, signal) {
     const v = vault();
     const how = v && v.alts ? v.alts.how.bio : null;
-    if (!how || !how.cid) { if (say) say('指紋・顔は、いまのロックには登録されていません。パスワードで開いてください。'); return false; }
+    if (!how || !how.cid) { if (say) say('指紋・顔はいまのロックには登録されていません。パスワードで開いてください。'); return false; }
     if (!PK() || !PK().supported()) { if (say) say('このブラウザでは、指紋・顔で開けません。パスワードで開いてください。'); return false; }
     let secret = '';
     try {
@@ -882,7 +882,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     toast('復元コードで開きました。新しいパスワードを決めてください', 'success');
     const login = v.login;
     const cred = login
-      ? await askLogin({ title: '新しいメールアドレスとパスワード', message: 'これからは、このメールアドレスとパスワードで開きます。メールアドレスは、どこにも送りません。', okLabel: '決める' })
+      ? await askLogin({ title: '新しいメールアドレスとパスワード', message: 'これからはこのメールアドレスとパスワードで開きます。メールアドレスは、どこにも送りません。', okLabel: '決める' })
       : await NS.Secure.askNewPassword({
         title: '新しいパスワード',
         message: 'これからは、このパスワードで開きます。どこにも送りません。',
@@ -890,7 +890,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         okLabel: '決める',
         warn: 'パスワードはどこにも保存されません。忘れると、復元コードがないかぎり、作品を開けなくなります。',
       });
-    if (!cred) { toast('パスワードは、前のままです。設定のセキュリティから、いつでも変えられます'); return; }
+    if (!cred) { toast('パスワードは前のままです。設定のセキュリティから、いつでも変えられます'); return; }
     try {
       await v.resetPassword('code', code, cred);
       broadcast({ type: 'changed' });

@@ -2938,6 +2938,8 @@ html.touring * { scroll-margin: 64px 0 72px; }
 .sec-list .sec-dot.sec-warn { background: var(--sev-warning); }
 .sec-list .sec-dot.sec-bad { background: var(--sev-error); }
 .sec-list .sec-body { min-width: 0; }
+/* あとから足したもの（「ほかの開け方」の見出し・ロックの行・自動ロックの欄）は、点の列ではなく本文の列に置く */
+.sec-list li > :not(.sec-dot) { grid-column: 2; }
 .sec-hosts { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
 
 /* ───── 起動の読み込み画面（js/boot.js）─────

@@ -74,7 +74,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       w.why ? h('div', { class: 'sc-more-sec sc-analysis' }, h('h6', null, '夢筆の分析（推測を含む）'), h('p', null, w.why)) : null,
       h('p', { class: 'sc-more-note' }, [
         groups.some((g) => g.items.some((x) => !x.s)) ? '出典を書いていない事実は、カードの下の「出典」によるもの。' : '',
-        '数や順位は、それぞれの出典が発表した時点のものです。',
+        '数や順位はそれぞれの出典が発表した時点のものです。',
         groups.some((g) => g.id === 'media') ? '映像化・舞台化は売れたあとに決まることも多く、売れた原因とは限りません。' : '',
       ].join('')),
     ]);

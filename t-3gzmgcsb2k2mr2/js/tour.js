@@ -346,7 +346,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     'ルビ': '漢字の読み方を、その字のそばに小さく添えるものです（ふりがな）。',
     '傍点': '強めたい言葉のそばに打つ、小さな点（﹅）です。',
     '話': '作品を分ける区切りです（「章」と同じです）。第一話・第二話のように並べます。',
-    '添削': '文の、直したほうがよさそうな所を見つけて、直し方の案を出すことです。',
+    '添削': '文の直したほうがよさそうな所を見つけて、直し方の案を出すことです。',
     'パネル': () => '指摘（直したほうがよい所）や設定チェックを、一覧で見る所です。' + (drawers() ? '本文の上に重ねて開きます。' : '本文の右に開きます。'),
     '設定資料': '登場人物・場所・用語などの決めごと（設定）を、書いておく所です。',
     '照合': '本文と食い違っていないかを、照らし合わせて調べることです。',
@@ -357,7 +357,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     '道具': '地図を描くときに選ぶ、働きの決まったボタンです（陸・素材・選択など）。選んだ道具で、地図を押したときに起きることが変わります。',
     '詳細': '選んだ物の名前などを書く所です。何も選んでいないときは、国や地名の一覧と、地図の設定が出ます。',
     'バックアップ': '作品をまるごと1つのファイルにして、別に取っておくことです。もしもの時に、そのファイルから元に戻せます。',
-    '書き出し': '作品を、ほかのアプリや投稿サイトで使える形のファイルにすることです。',
+    '書き出し': '作品をほかのアプリや投稿サイトで使える形のファイルにすることです。',
     '採点': '作品の面白さなどに、10点満点で目安の点を付ける機能です。',
     '練習帳': '使い方の練習に使う、練習用の作品です。あなたの作品とは別なので、何を書いてもかまいません。',
     'お手本': '押すと、その手順を代わりにやって見せます。そのあと、自分でもやってみます。',
@@ -388,10 +388,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const row = (mark, text) => h('li', null, h('span', { class: 'tour-legend-mark', 'aria-hidden': 'true' }, mark), h('span', null, inline(text)));
     return h('ul', { class: 'tour-legend' },
       row(h('span', { class: 'tour-legend-page' }), '大きな説明を読んで、{{hand:やってみる}} を押します。'),
-      row(h('span', { class: 'tour-legend-card' }), '説明は、画面の左の端に小さく残ります。輪で囲んだ所を、押したり書いたりします。'),
+      row(h('span', { class: 'tour-legend-card' }), '説明は画面の左の端に小さく残ります。輪で囲んだ所を、押したり書いたりします。'),
       row(h('span', { class: 'tour-ok' }, icon('check', 18)), 'できたら、大きな説明に戻ります。'),
       row(icon('info', 18), '困ったら、小さな説明の {{説明}} を押します。{{play:お手本を見る}} で、代わりにやって見せます。'),
-      row(icon('x', 18), 'やめるときは、大きな説明の右上の × を押します。あなたの作品は変わりません。'));
+      row(icon('x', 18), 'やめるときは大きな説明の右上の × を押します。あなたの作品は変わりません。'));
   }
 
   // ───── レッスンの中身 ─────
@@ -447,7 +447,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     say, at,
     goal: () => entered(at()),
     demo: () => demoFocus(at()),
-    hint: '欄の中を、もう一度押します。',
+    hint: '欄の中をもう一度押します。',
   }, o || {});
   const sheet = () => q('.editor-sheet');
   const OP_BODY = opTap(sheet, () => `本文を書く所を${tapWord()}ます。`, { screen: 'write' });
@@ -601,7 +601,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         },
         {
           screen: 'write', title: '読者の見え方で読む',
-          text: '書いた文章を、読者が読むときと同じ見た目で表示します。書き間違いにも、気づきやすくなります。',
+          text: '書いた文章を読者が読むときと同じ見た目で表示します。書き間違いにも、気づきやすくなります。',
           words: ['プレビュー'],
           prep: async (c) => { await openChapter(writingChapter(c).id); closeDrawers(); },
           ops: PREVIEW_OPS,
@@ -635,7 +635,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
               goal: () => !!rubyBox(), demo: () => press(byTitle('ルビを振る')),
             },
             opField('夜空', () => rubyInput(0), rubyVal(0), {
-              say: '上の欄に、ルビを振る字を書きます。', list: '上の欄に [[夜空]] と書きます。', screen: null,
+              say: '上の欄にルビを振る字を書きます。', list: '上の欄に [[夜空]] と書きます。', screen: null,
               // 字を選んでから押したときは、もう入っている
               skipIf: () => { const i = rubyInput(0); return !i || !!i.value.trim(); },
               needs: rubyBox, back: 1, keep: () => [rubyInput(1), rubyOk()],
@@ -714,7 +714,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     fix: {
       title: '添削で直してみよう', minutes: 2, mode: 'practice',
       desc: '直したほうがよい所に付く波線を見て、出てきた案のとおりに直します。',
-      learned: ['波線は、直したほうがよさそうな所の印', '波線を押すと、直し方の案が出る', '案のボタンで、そのまま直せる', '{{panel:パネル}} の「添削」に、話の指摘がまとめて出る'],
+      learned: ['波線は直したほうがよさそうな所の印', '波線を押すと、直し方の案が出る', '案のボタンで、そのまま直せる', '{{panel:パネル}} の「添削」に、話の指摘がまとめて出る'],
       steps: [
         {
           screen: 'write', title: '波線の所を直す',
@@ -817,7 +817,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
               hint: '欄の中を押すと、キーボードで書けます。はじめに入っている「新しい人物」は、消します。',
             }),
           ],
-          done: '人物のほかに、場所・用語・組織・生物などの設定も、ここにまとめます。',
+          done: '人物のほかに場所・用語・組織・生物などの設定も、ここにまとめます。',
         },
         {
           title: '年齢を書く',
@@ -835,13 +835,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             opTap(ageInput, '「年齢」の欄を押します。', { screen: 'lore', lost: minaLost }),
             opField('{16|十六}', ageInput, (c) => { const e = mina(c); return (e && e.fields && e.fields.age) || ''; }, {
               say: '年齢を書きます。', list: '[[16]] と書きます。', screen: 'lore', lost: minaLost, goal: is16, settle: 900, part: true,
-              nudge: (c) => { const a = ageOf(mina(c)); return a && !is16(c) && a.max > 16 ? '練習では、「16」と書きます。' : null; },
+              nudge: (c) => { const a = ageOf(mina(c)); return a && !is16(c) && a.max > 16 ? '練習では「16」と書きます。' : null; },
             }),
           ],
           done: '一人称・髪や瞳の色・呼び方なども、書いておくと本文と照らし合わせます。',
         },
         {
-          title: '本文に、ちがう年齢を書く',
+          title: '本文にちがう年齢を書く',
           text: '設定とちがうことを本文に書くと、このアプリが気づいて知らせます。「ミナは18歳だった。」と、わざと書いてみましょう。',
           prep: async (c) => {
             if (!minaIs16(c)) return;
@@ -854,7 +854,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             OP_BODY,
             opBody((c) => `${(mina(c) || {}).name || 'ミナ'}は{18|十八}歳だった。`, {
               list: '[[ミナは18歳だった。]] と書きます。', goal: ageIssue, settle: 700,
-              nudge: (c, r) => (r && r.done && !ageIssue(c) && quiet(3500) ? '名前は、設定資料と同じ字（ミナ）で書きます。' : null),
+              nudge: (c, r) => (r && r.done && !ageIssue(c) && quiet(3500) ? '名前は設定資料と同じ字（ミナ）で書きます。' : null),
             }),
           ],
           linger: 2000,
@@ -907,7 +907,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             opField('{猫|ねこ}がしゃべる', ideaBox, () => { const t = ideaBox(); return t ? t.value : ''; }, { say: '思いつきを書きます。', list: '[[猫がしゃべる]] と書きます。', screen: 'ideas', part: true, keep: () => [ideaAdd()] }),
             { say: '{{plus:メモする}} を押します。', screen: 'ideas', at: ideaAdd, goal: () => false, demo: () => press(ideaAdd()), needs: () => !!ideaBox() && !!ideaBox().value.trim(), back: 1 },
           ],
-          done: 'メモは、種類（伏線・読み方など）やタグで分けて探せます。',
+          done: 'メモは種類（伏線・読み方など）やタグで分けて探せます。',
         },
         {
           title: '場面をカードにする',
@@ -923,7 +923,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             }),
             { say: '{{保存}} を押します。', screen: 'plot', at: plotSave, needs: () => !!modalTitled(PLOT_NEW), back: 1, goal: () => false, demo: () => press(plotSave()) },
           ],
-          done: () => (touch() ? 'カードを押すと、中身や、置く列を変えられます。' : 'カードは、ドラッグで別の列へ動かせます。押すと、中身を変えられます。'),
+          done: () => (touch() ? 'カードを押すと、中身や、置く列を変えられます。' : 'カードはドラッグで別の列へ動かせます。押すと、中身を変えられます。'),
         },
       ],
     },
@@ -935,7 +935,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       steps: [
         {
           title: '地図を作る',
-          text: '大陸や島を、このアプリが自動で作ります。地形・大きさ・気候は、あとから変えられます。',
+          text: '大陸や島をこのアプリが自動で作ります。地形・大きさ・気候は、あとから変えられます。',
           skipIf: () => mapCount() > 0,
           begin: (c) => { c.n = mapCount(); },
           goal: (c) => mapCount() > c.n && !modalTitled(NEW_MAP),
@@ -956,7 +956,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           ops: [
             { say: () => toolsWhere() + '{{tree:素材}} を押します。', screen: 'map', at: () => toolBtn('stamp'), skipIf: () => toolOn('stamp'), goal: () => toolOn('stamp'), demo: () => press(toolBtn('stamp')) },
             {
-              say: () => `地図の、陸の上を${tapWord()}ます。`, screen: 'map', at: mapStage, rect: mapVisible,
+              say: () => `地図の陸の上を${tapWord()}ます。`, screen: 'map', at: mapStage, rect: mapVisible,
               needs: () => toolOn('stamp'), back: 0,
               goal: (c) => { const m = curMap(); return !!m && m.id === c.map && m.stamps.some((s) => !c.ids.has(s.id)); },
               after: (c) => { const m = curMap(); const s = m && m.stamps.find((x) => !c.ids.has(x.id)); c.s.stampId = s ? s.id : null; },
@@ -1012,7 +1012,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             }),
           ],
           linger: 1300,
-          done: '名前は、地名として地図に出ます。設定資料の「場所」とも、つなげられます。',
+          done: '名前は地名として地図に出ます。設定資料の「場所」とも、つなげられます。',
         },
         {
           screen: 'map', title: '地図の動かし方',
@@ -1035,7 +1035,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       steps: [
         {
           screen: 'write', title: '作品をファイルに残す',
-          text: '作品を、ファイルにして残せます。ブラウザのデータが消えても、バックアップのファイルがあれば元に戻せます。',
+          text: '作品をファイルにして残せます。ブラウザのデータが消えても、バックアップのファイルがあれば元に戻せます。',
           words: ['書き出し', 'バックアップ'],
           ops: [
             { say: '画面の上の {{download:書き出し・バックアップ}} を押します。', screen: null, at: () => byTitle('書き出し・バックアップ'), goal: () => !!exportMenu(), demo: () => press(byTitle('書き出し・バックアップ')) },
@@ -1072,7 +1072,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           screen: 'write', title: '作品の一覧に戻る',
           text: '作品の一覧では、新しい作品を作ったり、選んで開いたりします。',
           ops: [opNav('home')],
-          done: '練習帳も、この一覧に出ています。',
+          done: '練習帳もこの一覧に出ています。',
         },
         {
           screen: 'home', title: '自分の作品を始めるには',
@@ -2043,7 +2043,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // スマートフォンでキーボードが出ている間は、下の列（と、書く画面以外では上の帯）をしまっている（js/keyboard.js・css の kbd-up）。
     // 押す所がそこにあって見えないときは、キーボードをしまうように知らせる（しまえば、しまった物はすぐに戻る）
     if (op && op.at && navBottom() && NS.Keyboard && NS.Keyboard.isUp() && !c.el) {
-      return { key: 'kbd', msg: '押す所は、キーボードをしまうと出ます。', label: 'キーボードをしまう', go: () => { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); } };
+      return { key: 'kbd', msg: '押す所はキーボードをしまうと出ます。', label: 'キーボードをしまう', go: () => { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); } };
     }
     return null;
   }
@@ -2696,11 +2696,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             renamed ? h('p', { class: 'tour-renamed' }, 'アプリの名前を「', NAME(), '」に変えました（前の名前は「綴り」）。作品と設定は、そのままです。') : null,
             again ? null : h('p', null, '小説を書くためのアプリです。まず1分だけ、実際に書いてみましょう。'),
             again
-              ? [sub('新しくしたところ'), list(['はじめに大きな説明を読み、やってみる間は、説明が左の端に小さく残ります', 'できたら、大きな説明に戻ります', '書く練習では、書く言葉を決めました。書けた字から、色が付きます'])]
+              ? [sub('新しくしたところ'), list(['はじめに大きな説明を読み、やってみる間は、説明が左の端に小さく残ります', 'できたら、大きな説明に戻ります', '書く練習では書く言葉を決めました。書けた字から、色が付きます'])]
               : [sub('この1分でやること'), list(['文を1つ書く', '会話を「」で書く', '読者に見える形で読む（プレビュー）'], 'ol')],
             sub('案内の見方'), legend(),
             again ? null : h('p', null, 'ほかの機能（添削・設定資料・地図など）は、はじめて開いたときに、短いヒントを出します。'),
-            h('p', { class: 'muted small' }, '練習は、練習用の作品「練習帳」の中で行います。くわしいレッスンは、' + whereHelp() + 'からいつでもできます。'))),
+            h('p', { class: 'muted small' }, '練習は練習用の作品「練習帳」の中で行います。くわしいレッスンは、' + whereHelp() + 'からいつでもできます。'))),
         h('div', { class: 'tour-page-foot' }, h('div', { class: 'tour-sub' }, btn('あとで', { ghost: true, class: 'tour-later', onClick: () => finish(false) })), goBtn)]);
       layer.append(catcher, page);
       catcher.addEventListener('click', () => nudgeMain(page));
@@ -2777,7 +2777,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('div', { class: 'row' }, btn('ヒントをもう一度はじめから出す', { small: true, ghost: true, icon: 'bulb', class: 'tips-reset', onClick: () => {
           NS.Tips.reset();
           cb.checked = true;
-          UI.toast('ヒントを、もう一度はじめから出します（作品や設定は変わりません）');
+          UI.toast('ヒントをもう一度はじめから出します（作品や設定は変わりません）');
         } })));
     }
     // このアプリでできること（画面ごと）。画面を切り替える列と同じ絵と名前で並べる（W3C「Set Expectations」：全体の見通し）

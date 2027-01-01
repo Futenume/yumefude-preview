@@ -239,7 +239,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   // ───── テキスト ─────
   function toText(p) {
     const f = of(p); const out = [`${p.title || '無題'}　創作ノート`, '']; const V = f.on ? result(p) : null;
-    if (V) out.push('夢筆が本文を読んで自動で書き出したものと、自分で書いたものです。', '自動の分には、見落としやまちがいもあります。「？」は、はっきりしないものです。', '');
+    if (V) out.push('夢筆が本文を読んで自動で書き出したものと、自分で書いたものです。', '自動の分には見落としやまちがいもあります。「？」は、はっきりしないものです。', '');
     const ch = (q) => `第${q.no + 1}話`; const head = (name, yomi, note) => `■ ${name || '（無題）'}${yomi ? `（${yomi}）` : ''}${note ? '　' + note : ''}`;
     sections(p).forEach((s) => {
       if (!s.count) return; out.push(`【${s.label}】`, '');

@@ -808,10 +808,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       sub('question', '謎・問いかけ', 0.08, o.question ? 1 : 0, o.question ? 'あり' : 'なし',
         '冒頭に「なぜ？」「誰が？」と思わせる謎や問いかけを一つ置きましょう。'),
       sub('senses', '五感の描写', 0.08, o.senses >= 2 ? 1 : o.senses ? 0.5 : 0, `音・匂い・光・手ざわりなどの言葉 ${o.senses}個（2個で満点）`,
-        '冒頭に、音・匂い・光・手ざわりなどを一つ二つ入れると、場面がすぐ立ち上がります。'),
+        '冒頭に音・匂い・光・手ざわりなどを一つ二つ入れると、場面がすぐ立ち上がります。'),
       sub('when', 'いつ・どこの話か', 0.06, (o.when ? 0.5 : 0) + (o.place ? 0.5 : 0),
         [o.when ? '時を表す言葉あり' : '', o.place ? '場所を表す言葉あり' : ''].filter(Boolean).join('・') || 'なし',
-        '冒頭に、いつ（朝・夜・季節）と、どこ（部屋・学校・王都）が分かる言葉を一つずつ置くと、場面がすぐ見えます。'),
+        '冒頭にいつ（朝・夜・季節）と、どこ（部屋・学校・王都）が分かる言葉を一つずつ置くと、場面がすぐ見えます。'),
       sub('desire', '主人公の望み', 0.04, o.desire ? 1 : 0, o.desire ? 'あり（〜したい・決めた など）' : 'なし',
         '冒頭に「〜したい」「〜しなければ」を一つ入れると、読む人が主人公と同じ方を向いて読み進められます。'),
       sub('headpara', '冒頭の説明の固まり', 0.15, m.headParaMax > 200 ? 1 : m.headParaMax > 120 ? 0.5 : 0,
@@ -949,7 +949,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const hookSubs = [
       sub('cliff', '謎・危機・予告で終わる話', 1, share(ek.cliff),
         noEnd ? '300字以上の話がないので数えていません' : `${Math.round(ek.cliff * 100)}%（${ek.n}話のうち）`,
-        '話の終わりに、謎・危機・残り時間のどれかを置くと、次の話を読みたくなります（Web の連載ではとくに効きます）。'),
+        '話の終わりに謎・危機・残り時間のどれかを置くと、次の話を読みたくなります（Web の連載ではとくに効きます）。'),
       sub('aha', '気づきで終わる話', 0.8, share(ek.aha),
         noEnd ? '300字以上の話がないので数えていません' : `${Math.round(ek.aha * 100)}%（「〜と気づいた」などで終わる話）`,
         '「そうか、あの人は——」のような気づきで終わるのも、次への引きになります。'),
@@ -1057,7 +1057,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const conceptSubs = [
       sub('rarity', '定番から離れているか', 0.7, common == null ? (PRIOR - 0.1) / 0.7 : 1 - common,
         common == null ? 'はっきりした題材を読み取れませんでした（ふつうとして数えます）' : `題材：${top.map((t) => t.label).join('・')}（よく見る題材ほど低い）`,
-        '定番の題材に、ひとつ「ずらし」を入れましょう（意外な主人公・珍しい職業・ふつうは組み合わせない題材）。'),
+        '定番の題材にひとつ「ずらし」を入れましょう（意外な主人公・珍しい職業・ふつうは組み合わせない題材）。'),
       sub('combo', '珍しい組み合わせ', 0.2, Math.min(0.3, combo) / 0.3,
         manyTropes ? 'よく見る型が多いので数えません' : rare.length ? `基準の人気作にない組み合わせ：${rare.join('、')}` : 'なし（基準の人気作にもある組み合わせ）',
         '基準の人気作にない題材の組み合わせを探してみましょう（例：後宮×薬の知識、辞書作り×恋愛）。'),
@@ -1179,7 +1179,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
     const parts = discount([
       part('concept', '題材の珍しさ', 0.3, concept, conceptDetail,
-        '定番の題材に、ひとつ「ずらし」を入れましょう（意外な主人公・珍しい職業・ふつうは組み合わせない題材）。', 'tensura', false,
+        '定番の題材にひとつ「ずらし」を入れましょう（意外な主人公・珍しい職業・ふつうは組み合わせない題材）。', 'tensura', false,
         { subs: conceptSubs, base: 0.1 }),
       part('world', '世界の決まり・専門の厚み', 0.25, world, worldDetail,
         '能力や世界の決まりに「代償」や「できないこと」を決めると、独自の緊張が生まれます。現代ものなら、仕事や専門の題材を深く調べて書き込みましょう。', 'sao', true,
@@ -1206,7 +1206,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       sub('opening', '冒頭の引き', 0.5, clamp01(fun.opening), `面白さの「冒頭の引き」${pct(clamp01(fun.opening))}`,
         '書き出しの数行で、事件・謎・違和感のどれかを見せましょう。'),
       sub('title', '題名', 0.15, titleS, m.titleDefault ? 'なし（無題）' : `「${m.title}」${m.titleTells ? '・内容が伝わる言葉あり' : '・内容が伝わる言葉なし'}`,
-        light ? '題名で「どんな話か」が伝わるようにしましょう（ライトノベル・Web 小説では、長めの説明的な題名もよく使われます）。' : '題名に、作品の中心（人物・場所・題材）を表す言葉を入れましょう。'),
+        light ? '題名で「どんな話か」が伝わるようにしましょう（ライトノベル・Web 小説では、長めの説明的な題名もよく使われます）。' : '題名に作品の中心（人物・場所・題材）を表す言葉を入れましょう。'),
       sub('chaptitle', '各話の題名', 0.08, m.chapters ? (m.chapterTitled >= 0.8 ? 1 : m.chapterTitled >= 0.4 ? 0.6 : 0.2) : 0.2,
         m.chapters ? `題名を付けた話 ${Math.round(m.chapterTitled * 100)}%（「第1話」だけの題名は数えません）` : '話がありません',
         '各話に短い題名を付けると、投稿サイトの一覧で中身が見え、読む人が選びやすくなります。'),
@@ -1276,7 +1276,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const compDetail = m.whole ? `${m.chars.toLocaleString()}字（目標 ${m.goalTotal.toLocaleString()}字）` : `1話だけの採点（${m.chars.toLocaleString()}字）`;
     const lenSubs = [
       sub('total', '書けている量', 0.6, comp0, compDetail,
-        '本にするには、物語を最後まで書き上げることが必要です（目標の字数は「目標」で変えられます）。'),
+        '本にするには物語を最後まで書き上げることが必要です（目標の字数は「目標」で変えられます）。'),
       sub('chaplen', '1話の長さ', 0.15,
         !m.chapterCount ? 0.3 : m.chapterMean < 1000 ? 0.5 : m.chapterMean <= 5000 ? 1 : ramp(m.chapterMean, 5000, 10000, 1, 0.5),
         m.chapterCount ? `1話あたり約${m.chapterMean.toLocaleString()}字（2,000〜4,000字がスマートフォンで読みやすい目安）` : '300字以上の話がありません',
@@ -1303,7 +1303,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         n < 6 ? '「よくある話」と思われないよう、ひとつ新しい要素を足しましょう。' : '新しすぎる所は、分かりやすい入口（なじみのある舞台や感情）で包みましょう。', n < 6 ? 'honzuki' : 'kagami', true, { subs: sweetSubs }),
       part('chara', '人物', 0.1, fun.chara, '面白さの「人物の立ち方」と同じ', '印象に残る主人公は、続きを読ませる一番の力です。', 'haruhi', true),
       part('read', '読みやすさ', 0.05, fun.read, '面白さの「読みやすさ・表記」と同じ', '読みやすさは、最後まで読んでもらう土台です。', null, true),
-      part('length', '分量', 0.15, comp, compDetail, '本にするには、物語を最後まで書き上げることが必要です（目標の字数は「目標」で変えられます）。', null, true,
+      part('length', '分量', 0.15, comp, compDetail, '本にするには物語を最後まで書き上げることが必要です（目標の字数は「目標」で変えられます）。', null, true,
         { subs: lenSubs }),
     ];
     return { score: total(parts), parts };

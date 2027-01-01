@@ -490,7 +490,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     };
     V.drawOpts = h('div', { class: 'sg-row sg-opts' },
       opt('sg-mirror', '左右対称', '真ん中の線で折り返して、左右に同じ線を描きます', () => mem.mirror, (v) => { mem.mirror = v; drawGuide(); }),
-      opt('sg-grid', '補助線', '描く所に、十字とななめの線を出します', () => mem.guide, (v) => { mem.guide = v; drawGuide(); }),
+      opt('sg-grid', '補助線', '描く所に十字とななめの線を出します', () => mem.guide, (v) => { mem.guide = v; drawGuide(); }),
       opt('sg-auto', '描くたびに整える', '1本描くごとに、その線を整えます', () => !!pref.auto, (v) => { pref.auto = v; savePref(); }),
       h('button', { type: 'button', class: 'sg-width sg-opt sg-wipe', onclick: () => {
         const gg = curGlyph();
@@ -502,9 +502,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         toast('線を全部消しました', null, { label: '元に戻す', onClick: undo });
       } }, '全部消す'));
     V.selBox = h('div', { class: 'sg-row sg-selbox', role: 'group', 'aria-label': '選んだ線を直す' },
-      btn('まっすぐに', { small: true, class: 'sg-sel-line', title: '角と角の間を、まっすぐな線にします', onClick: () => editSel((s) => TD.fix(s, 'line'), true) }),
-      btn('なめらかに', { small: true, class: 'sg-sel-curve', title: '曲がった線の、がたつきを取ります', onClick: () => editSel((s) => TD.fix(s, 'curve'), true) }),
-      btn('向きを逆に', { small: true, class: 'sg-sel-flip', title: '書き順の、始めと終わりを入れかえます', onClick: () => { editSel((s) => Object.assign({}, s, { d: TD.flip(s.d) })); if (!orderOn()) toast('書く向きを逆にしました'); } }),
+      btn('まっすぐに', { small: true, class: 'sg-sel-line', title: '角と角の間をまっすぐな線にします', onClick: () => editSel((s) => TD.fix(s, 'line'), true) }),
+      btn('なめらかに', { small: true, class: 'sg-sel-curve', title: '曲がった線のがたつきを取ります', onClick: () => editSel((s) => TD.fix(s, 'curve'), true) }),
+      btn('向きを逆に', { small: true, class: 'sg-sel-flip', title: '書き順の始めと終わりを入れかえます', onClick: () => { editSel((s) => Object.assign({}, s, { d: TD.flip(s.d) })); if (!orderOn()) toast('書く向きを逆にしました'); } }),
       btn('消す', { small: true, class: 'sg-sel-del', title: 'この線だけを消します', onClick: () => editSel(() => null) }));
     return h('div', { class: 'sg-pane sg-draw' }, V.tools, h('div', { class: 'sg-swap' }, V.drawOpts, V.selBox));
   }
@@ -519,7 +519,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         btn('まん中に置く', { icon: 'marker', small: true, class: 'sg-center', title: '大きさはそのままで、文字を枠のまん中に動かします', onClick: centerGo })),
       V.levels);
   }
-  const noInk = () => { const g = curGlyph(); if (g && g.strokes.length) return false; toast('先に、枠の中に文字を描いてください'); return true; };
+  const noInk = () => { const g = curGlyph(); if (g && g.strokes.length) return false; toast('先に枠の中に文字を描いてください'); return true; };
   function tidyGo() {
     if (V.tidy && V.tidy.level >= 0 && V.tidy.after === V.snapshot()) { stopPlay(); toast('もう整っています。もっと整えるときは「強め」を選んでください'); return; }
     tidyTo(Math.max(0, pref.level));
@@ -559,7 +559,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const g = curGlyph();
     const from = g.strokes;
     const to = TD.center(from);
-    if (to === from) { toast('もう、まん中にあります'); return; }
+    if (to === from) { toast('もうまん中にあります'); return; }
     pushUndo(V.snapshot());
     g.strokes = to;
     V.sel = null;
@@ -642,7 +642,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const from = g.strokes.slice();
     const next = fn(g.strokes[V.sel.i]);
     if (next === null) { g.strokes.splice(V.sel.i, 1); V.sel = null; } else g.strokes[V.sel.i] = next;
-    if (V.snapshot() === before) { if (done) toast('この線は、もう変わりません'); return; }
+    if (V.snapshot() === before) { if (done) toast('この線はもう変わりません'); return; }
     pushUndo(before);
     touch();
     redrawPad();
@@ -837,10 +837,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // いちばん下の1行：今、何ができるか
     const none = !list.length;
     const nums = V.sel ? list.map((q, k) => (q.i === V.sel.i ? k + 1 : 0)).filter(Boolean) : [];
-    const say = mem.pane === 'tidy' ? (none ? '先に、枠の中に文字を描いてください。' : V.tidy ? 'いちばん合うものを選んでください。「元のまま」で、描いた線に戻ります。' : '手ぶれを取り、まっすぐな線・丸・角・つなぎ目を整えます。')
-      : mem.pane === 'order' ? (none ? '先に、枠の中に文字を描いてください。' : `${list.length}画です。描いた順が、そのまま書き順になります。`)
+    const say = mem.pane === 'tidy' ? (none ? '先に枠の中に文字を描いてください。' : V.tidy ? 'いちばん合うものを選んでください。「元のまま」で、描いた線に戻ります。' : '手ぶれを取り、まっすぐな線・丸・角・つなぎ目を整えます。')
+      : mem.pane === 'order' ? (none ? '先に枠の中に文字を描いてください。' : `${list.length}画です。描いた順が、そのまま書き順になります。`)
         : sel ? (none ? 'まだ線がありません。「ペン」で描いてください。' : V.sel ? `選んだ線（${nums.join('・')}画目）を直せます。押したまま動かすと、場所を変えられます。` : '直したい線を押してください。押したまま動かすと、場所を変えられます。')
-          : V.tool === 'eraser' ? '消したい線を押すと、その線が消えます。' : none ? '枠の中をなぞると、線が描けます。' : '描いた線は、「整える」できれいにできます。';
+          : V.tool === 'eraser' ? '消したい線を押すと、その線が消えます。' : none ? '枠の中をなぞると、線が描けます。' : '描いた線は「整える」できれいにできます。';
     if (V.help.textContent !== say) V.help.textContent = say;
     drawPickBox();
   }
@@ -1277,8 +1277,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         chk('oppose', '対立', '真向かいどうしが打ち消し合う（点線・偶数のとき）'),
         chk('rays', '中心から各属性へ', '中心の力を属性に配る（放射線）')),
       text('between', 'あいだの言葉', '例：熱・湿・冷・乾', 'となりの属性が共有する性質など。点と点の間に置きます'),
-      text('ward', '守りの名（外の帯）', '例：守護者の名・神々の名', '外側の帯に、くり返して書きます'),
-      text('chant', '詠唱（中の帯）', '例：呪文の言葉', '内側の帯に、くり返して書きます'),
+      text('ward', '守りの名（外の帯）', '例：守護者の名・神々の名', '外側の帯にくり返して書きます'),
+      text('chant', '詠唱（中の帯）', '例：呪文の言葉', '内側の帯にくり返して書きます'),
       h('div', { class: 'sc-row2' }, text('core', '中心の語', '例：魔法の名・核の文字'), UI.field('中心の形', shapeSel)),
       h('div', { class: 'sc-rels' },
         chk('dirs', '四方の印', '東西南北に十字（ヘプタメロンの円）'),

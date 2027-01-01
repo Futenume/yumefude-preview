@@ -269,7 +269,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     unread: (x) => [`${nm(x)}を読めません。この端末の中で、データが壊れているようです。バックアップのファイルがあれば、元に戻せます。`, 'restore', 'howto'],
     'unread-now': (x) => [`${nm(x)}を、いまは読めませんでした。端末の空きが少ないと起こります。夢筆を閉じて、開き直してみてください。`, 'howto'],
     gone: (x) => [`${nm(x)}は、一覧にはありますが、中身が見つかりません。バックアップのファイルがあれば、元に戻せます。`, 'restore', 'howto'],
-    nowrite: (x) => [x.full ? '端末の空きが足りず、書いたものを保存できません。使っていない写真やアプリを消して、空きを作ってください。' : '書いたものを、この端末に保存できません。先に、作品をバックアップしてください。', 'backup'],
+    nowrite: (x) => [x.full ? '端末の空きが足りず、書いたものを保存できません。使っていない写真やアプリを消して、空きを作ってください。' : '書いたものをこの端末に保存できません。先に、作品をバックアップしてください。', 'backup'],
     space: (x) => [`夢筆が使える場所の ${x.n}% を使っています。大きな絵を外すか、いらない作品をごみ箱から消すと、空きます。`],
     backup: (x) => [`しばらくバックアップしていない作品が、${x.n}つあります。`, 'backup', 'howto'],
     folder: (x) => [`フォルダ${x.t ? `「${x.t}」` : ''}への自動バックアップが、止まっています。`, 'data'],
@@ -284,7 +284,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const fixed = arr(rep && rep.fixed).map((x) => say(FIXED, x)).filter(Boolean);
     const todo = arr(rep && rep.todo).map((x) => say(TODO, x)).filter(Boolean).map(([text, ...go]) => ({ text, go }));
     const bad = arr(rep && rep.todo).some((x) => x && BAD.has(x.c));
-    const head = [fixed.length ? `${fixed.length}つ直しました` : bad ? '' : '直す所は、ありませんでした', todo.length ? `お願いが${todo.length}つあります` : ''].filter(Boolean).join('。');
+    const head = [fixed.length ? `${fixed.length}つ直しました` : bad ? '' : '直す所はありませんでした', todo.length ? `お願いが${todo.length}つあります` : ''].filter(Boolean).join('。');
     return { head, fixed, todo };
   }
 

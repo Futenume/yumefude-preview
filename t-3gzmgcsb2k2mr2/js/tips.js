@@ -77,10 +77,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       text: () => '{{plus:新しい作品}} で、あなたの作品を作ります。書いたものは、この端末の中に自動で保存されます。',
     },
     {
-      id: 'write-wavy', route: 'write', title: '波線は、直す所の印',
+      id: 'write-wavy', route: 'write', title: '波線は直す所の印',
       at: () => { const m = qa('.editor-backdrop mark')[0]; return m && onScreen(m) ? m : null; },
       used: () => !!q('.issue-bar:not([hidden])'),
-      text: () => (narrow() ? '本文の波線' : '波線') + 'は、直したほうがよさそうな所の印です。' + (touch() ? '押す' : 'クリックする') + 'と、下に直し方の案が出ます。',
+      text: () => (narrow() ? '本文の波線' : '波線') + 'は直したほうがよさそうな所の印です。' + (touch() ? '押す' : 'クリックする') + 'と、下に直し方の案が出ます。',
     },
     {
       // 指摘があるときだけ（指摘のない話では、パネルを開いても役に立たない）
@@ -124,7 +124,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       id: 'plot-add', route: 'plot', title: '場面をカードに',
       at: () => qa('.plot-add')[0] || null,
       used: () => !!P() && (((P().plot || {}).cards) || []).length > 0,
-      text: () => '{{plus:カードを追加}} で、場面をカードにして列に並べます。' + (touch() ? 'カードを押すと、中身や列を変えられます。' : 'カードは、ドラッグで別の列へ動かせます。'),
+      text: () => '{{plus:カードを追加}} で、場面をカードにして列に並べます。' + (touch() ? 'カードを押すと、中身や列を変えられます。' : 'カードはドラッグで別の列へ動かせます。'),
     },
     {
       id: 'map-new', route: 'map', title: '地図を作る',

@@ -219,7 +219,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       title: '設定資料にする',
       body: h('div', { class: 'stack' },
         UI.field('名前', name), UI.field('種類', chips),
-        h('p', { class: 'small idea-say' }, (it.word ? '読みとメモも、いっしょに入ります。' : '2行目からは、説明（人物は「経歴」、生物は「姿の特徴」）に入ります。') + 'タグは「メモ」に残します。元のメモはそのまま残ります。')),
+        h('p', { class: 'small idea-say' }, (it.word ? '読みとメモもいっしょに入ります。' : '2行目からは説明（人物は「経歴」、生物は「姿の特徴」）に入ります。') + 'タグは「メモ」に残します。元のメモはそのまま残ります。')),
       actions: [
         { label: 'やめる' },
         { label: '作る', primary: true, onClick: () => {

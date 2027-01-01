@@ -331,7 +331,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       d.under = under;
       const key = N.key && find(N.key) ? N.key : under;
       if (!key) {
-        if (d.mode === 'grow') { toast('先に、広げたい国を押してください'); return false; }
+        if (d.mode === 'grow') { toast('先に広げたい国を押してください'); return false; }
         d.key = '';
       } else {
         d.key = key;
@@ -389,7 +389,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (!R.C.before.size) {
         dropUnheld();
         const T = R.T;
-        if (grow && !d.pts.some((p) => { const g = A.at(T, p[0], p[1]); return g && g.key === d.key; })) toast('海の上は、国の範囲になりません（陸をなぞってください）');
+        if (grow && !d.pts.some((p) => { const g = A.at(T, p[0], p[1]); return g && g.key === d.key; })) toast('海の上は国の範囲になりません（陸をなぞってください）');
         kit.renderInspector(); kit.draw(true);
         return;
       }
@@ -563,9 +563,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('p', { class: 'small nat-lit' }, '光っている所が範囲です。', km2 > 0 ? h('span', { class: 'nat-size', title: '面積' }, '約' + kit.fmtArea(km2) + '（' + compare(km2) + '）') : null),
         h('div', { class: 'nat-tiles' },
           tile('広げる', 'expand', 'なぞった所まで、この範囲を広げる', () => start('grow', key)),
-          tile('けずる', 'eraser', 'なぞった所を、この範囲からはずす', () => start('cut', key)),
+          tile('けずる', 'eraser', 'なぞった所をこの範囲からはずす', () => start('cut', key)),
           tile('分ける', 'flip', '線を引いて、2つに分ける', () => start('split', key)),
-          !over && many ? tile('まとめる', 'link', 'ほかの国を、この国にまとめる', () => mergeDialog(key)) : null));
+          !over && many ? tile('まとめる', 'link', 'ほかの国をこの国にまとめる', () => mergeDialog(key)) : null));
     }
     const tile = (label, ic, title, onclick) => h('button', { type: 'button', class: 'nat-tile', title, onclick }, icon(ic, 18), h('span', null, label));
     /** 国・領域の一覧。押すと、その国を選んで光らせ、見える所へ寄せる */
@@ -584,11 +584,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         }, l)))));
         parts.push(h('p', { class: 'small nat-lit' }, word() + 'を押すと、その範囲が地図で光ります。'));
         parts.push(list((key) => { kit.select(key); kit.setSheet(true); setTimeout(() => { if (M()) show(key); }, 0); }, ''));
-      } else parts.push(h('p', { class: 'small' }, 'この地図には、まだ国や領域がありません。国に分けると、どこまでがどの国かを、色で見分けられます。'));
+      } else parts.push(h('p', { class: 'small' }, 'この地図にはまだ国や領域がありません。国に分けると、どこまでがどの国かを、色で見分けられます。'));
       parts.push(h('div', { class: 'nat-acts' },
         has() ? btn('範囲を直す', { icon: 'polygon', small: true, title: '道具「領域」で、広げる・けずる・分ける', onClick: () => { kit.tall(false); kit.setTool('area', true); if (mode() === 'new') setMode('grow'); } }) : null,
         btn('新しく作る', { icon: 'pen', small: true, title: '国や領地の形を、なぞって囲む', onClick: () => start('new', '') }),
-        btn('自動で国に分ける', { icon: 'flag', small: true, title: '陸を、山や川を境にして国に分け、国境・国名・首都を付けます', onClick: kit.countriesDialog })));
+        btn('自動で国に分ける', { icon: 'flag', small: true, title: '陸を山や川を境にして国に分け、国境・国名・首都を付けます', onClick: kit.countriesDialog })));
       return parts;
     }
     /** はじめて「領域」を開いたときの、短い説明 */
@@ -628,7 +628,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       }, icon(x.icon, 18), x.id === 'new' ? h('span', null, '新しく', h('wbr'), '作る') : h('span', null, x.label)))));
       if (md === 'new') return parts.concat(kit.newPane(!!box));
       if (!has()) {
-        parts.push(h('p', { class: 'small' }, 'この地図には、まだ国や領域がありません。「新しく作る」で囲むか、陸を自動で国に分けられます。'),
+        parts.push(h('p', { class: 'small' }, 'この地図にはまだ国や領域がありません。「新しく作る」で囲むか、陸を自動で国に分けられます。'),
           btn('自動で国に分ける', { icon: 'flag', small: true, onClick: kit.countriesDialog }));
         return parts;
       }

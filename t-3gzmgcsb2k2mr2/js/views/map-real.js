@@ -96,7 +96,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     let plain = false; let kept = null;
     const kinds = h('div', { class: 'rm-kinds', role: 'radiogroup', 'aria-label': '地名を入れるか' });
     const kindBtn = (v, t, d) => h('button', { type: 'button', class: 'rm-kind', role: 'radio', 'data-plain': String(v), onclick: () => setPlain(v) }, h('b', null, t), h('span', null, d));
-    UI.append(kinds, [kindBtn(false, '地名も入れる', '国や町の名前が、はじめから入ります'), kindBtn(true, '形だけにする', '名前は、自分で付けていきます')]);
+    UI.append(kinds, [kindBtn(false, '地名も入れる', '国や町の名前が、はじめから入ります'), kindBtn(true, '形だけにする', '名前は自分で付けていきます')]);
     kinds.addEventListener('keydown', (e) => { if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) { e.preventDefault(); setPlain(!plain); kinds.querySelector('[aria-checked="true"]').focus(); } });
     const progress = h('div', { class: 'rm-progress', role: 'status', hidden: true }, h('span', { class: 'rm-progress-text' }), h('div', { class: 'rm-bar' }, h('i')));
     const values = () => Object.fromEntries(C.map((c) => [c.key, c.el.checked && !c.row.hidden]));

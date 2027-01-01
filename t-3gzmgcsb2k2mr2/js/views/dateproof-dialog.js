@@ -14,7 +14,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
   const SITE = 'https://opentimestamps.org/';
   const NOTARY = 'https://www.koshonin.gr.jp/notary/ow10';
-  const LIMIT = 'この日に、この文章があったことを示すものです。だれが書いたかの証明や、裁判での保証ではありません。';
+  const LIMIT = 'この日にこの文章があったことを示すものです。だれが書いたかの証明や、裁判での保証ではありません。';
   const MINE = '夢筆のサンプル作品では、使わないでください。自分で書いた作品で使ってください。';
   const TIME = '数時間から、長いと1日ほど';
   const FIRST = 8; // はじめに出す件数
@@ -32,7 +32,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const where = () => h('div', { class: 'stack-sm' },
     h('p', null, '送る先は、OpenTimestamps（オープン・タイムスタンプス）という、だれでも無料で使えるしくみの記録所です（3か所）。公開の記録は、ビットコインの台帳です。お金はかからず、ビットコインを持つこともありません。'),
     h('p', null, '通信のとき、ほかのサイトを開くときと同じように、IPアドレス（インターネットでの番号）・ブラウザの種類・夢筆から来たことは、相手に伝わります。公開の記録に入った記号は、あとから消せません。'),
-    h('p', null, '夢筆は、OpenTimestamps の公式アプリではありません。'),
+    h('p', null, '夢筆はOpenTimestamps の公式アプリではありません。'),
     h('p', null, out(SITE, 'OpenTimestamps の公式サイト（英語）')));
   /** 証拠に入る名前と、決める・変えるボタン（残すボタンの近くに、いつも出す） */
   function who(p) {
@@ -61,7 +61,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           '2つのファイルは、いつもいっしょに取っておきます。どちらかだけでは、証拠になりません。',
           '本文.txt は、1文字でも変わると合わなくなります。開いても、上書き保存はしないでください。',
           '作品のバックアップには、証拠もいっしょに入ります。機種を変える前に、バックアップしてください。',
-          '名前は、残した時のものが入ります。自分で入れた名前なので、だれが書いたかの証明にはなりません。']),
+          '名前は残した時のものが入ります。自分で入れた名前なので、だれが書いたかの証明にはなりません。']),
         h('h4', null, 'もっとしっかりした証拠が要るとき'),
         h('p', null, '公証役場（こうしょうやくば）の「確定日付」という方法があります。紙に印刷した文章に、その日の日付の印をもらいます（1件700円）。これも、その日にその文章があったことを示すものです。'),
         h('p', null, out(NOTARY, '日本公証人連合会「確定日付」')),
@@ -85,7 +85,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       '■ 入っているもの',
       it.author ? '・本文.txt … その時の、題名・名前・本文' : '・本文.txt … その時の、題名と本文',
       '・本文.txt.ots … 証明のファイル（OpenTimestamps の形）',
-      'この2つは、いつもいっしょに取っておいてください。どちらかだけでは、証拠になりません。',
+      'この2つはいつもいっしょに取っておいてください。どちらかだけでは、証拠になりません。',
       '「本文.txt」は、1文字でも（空白や改行でも）変わると、合わなくなります。上書き保存はしないでください。', '',
       '■ 確かめ方（だれでも、無料で確かめられます。夢筆は要りません）',
       `1. ${SITE} を開きます（英語のページです）。`,
@@ -98,7 +98,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   async function save(pid, it) {
     if (!it.seen && !(await UI.confirm(`まだ確定していません。確定は、${TIME}かかります。確定してから書き出すのがおすすめです。`, { title: '確定する前の証拠', okLabel: 'いま書き出す' }))) return;
     const pair = await D().pair(pid, it);
-    if (!pair || !pair.ots) { toast('この証拠は、取っておいた本文と合わないので、書き出せませんでした', 'error'); return; }
+    if (!pair || !pair.ots) { toast('この証拠は取っておいた本文と合わないので、書き出せませんでした', 'error'); return; }
     const d = new Date(it.at);
     const zip = NS.Epub.zip([
       { name: '本文.txt', data: pair.text }, { name: '本文.txt.ots', data: pair.ots },
@@ -175,7 +175,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (e && e.code === 'LOCKED') return;
     console.warn(e);
     const full = e && (e.name === 'QuotaExceededError' || /quota/i.test(String(e.message || '')));
-    toast((full ? '端末の保存場所が足りないので、証拠を残せませんでした' : '証拠を残せませんでした：' + ((e && e.message) || e)) + '。作品は、そのままです', 'error');
+    toast((full ? '端末の保存場所が足りないので、証拠を残せませんでした' : '証拠を残せませんでした：' + ((e && e.message) || e)) + '。作品はそのままです', 'error');
   }
   let working = 0; // 送っている間は、裏からの描き直しをしない（押したボタンが入れ替わって、もう一度押せてしまうため）
   /** ボタンを押せなくして、終わるまで待つ（送るのに、数秒かかることがある） */
@@ -214,7 +214,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('p', { class: 'dp-lead' }, '「この日に、この文章があった」ことを、あとから示せるように残します。無料で、登録も要りません。'),
         h('section', { class: 'dp-box' }, h('h3', null, icon('sparkles'), 'どうやって残すか'), how()),
         h('section', { class: 'dp-box' }, h('h3', null, icon('info'), '先に知っておいてください'), notes([
-          LIMIT, '前に書いた文章も、証拠の日付は、残した日になります。', '証拠には、その時の本文も要るので、この端末にいっしょに取っておきます。', '残るのは、題名・ペンネーム・本文です。設定資料や地図は入りません。'])),
+          LIMIT, '前に書いた文章も、証拠の日付は、残した日になります。', '証拠にはその時の本文も要るので、この端末にいっしょに取っておきます。', '残るのは題名・ペンネーム・本文です。設定資料や地図は入りません。'])),
         more('送る先について、くわしく', where()),
         h('section', { class: 'dp-box' }, who(p)),
         mine(),
@@ -236,7 +236,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             modal({ title: when(it.at) + ' の本文', wide: true, body: h('pre', { class: 'snapshot-text', tabindex: '-1', 'data-focus': 'top' }, new TextDecoder().decode(pair.text).trim()) });
           } }),
           btn('', { icon: 'trash', small: true, ghost: true, title: 'この証拠を消す', onClick: async () => {
-            if (!(await UI.confirm(`${when(it.at)} の証拠を消します。元に戻せません。作品は、そのままです。`, { danger: true, okLabel: '消す' }))) return;
+            if (!(await UI.confirm(`${when(it.at)} の証拠を消します。元に戻せません。作品はそのままです。`, { danger: true, okLabel: '消す' }))) return;
             try { await D().remove(p.id, it.id); } catch (e) { sorry(e); }
             await draw();
           } })));
@@ -245,7 +245,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     async function check() {
       if (navigator.onLine === false) { toast('インターネットにつながっていません。つながってから、もう一度押してください', 'error'); return; }
       const r = await D().follow(p.id);
-      toast(r.done ? `${r.done}件が確定しました` : r.net ? 'つながりませんでした。少したってから、もう一度押してください' : r.wait ? `まだ確定していません。残してから、${TIME}かかります` : 'どれも、もう確定しています', r.done ? 'success' : r.net ? 'error' : null);
+      toast(r.done ? `${r.done}件が確定しました` : r.net ? 'つながりませんでした。少したってから、もう一度押してください' : r.wait ? `まだ確定していません。残してから、${TIME}かかります` : 'どれももう確定しています', r.done ? 'success' : r.net ? 'error' : null);
       await draw();
     }
     function main() {
@@ -278,7 +278,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('div', { class: 'row wrap' },
           btn('証拠の使い方', { icon: 'ask', onClick: guide }),
           items.length > 1 ? btn('文でさがす', { icon: 'search', onClick: async () => {
-            const w = await UI.prompt('文でさがす', '', { message: 'その文が入っている、いちばん古い証拠をさがします。', placeholder: '本文の中の、1つの文', okLabel: 'さがす' });
+            const w = await UI.prompt('文でさがす', '', { message: 'その文が入っている、いちばん古い証拠をさがします。', placeholder: '本文の中の1つの文', okLabel: 'さがす' });
             if (!w || !w.trim()) return;
             const it = await D().find(p.id, w);
             if (!it) { toast('その文が入っている証拠は、ありませんでした'); return; }
@@ -287,8 +287,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             toast(`いちばん古いのは、${when(it.at)} の証拠です`);
           } }) : null),
         more('しくみと、送る先', how(), where()),
-        items.length ? more('残した証拠を、全部消す',
-          h('p', null, 'この作品の証拠と、いっしょに取っておいた本文を消します。元に戻せません。作品は、そのままです。'),
+        items.length ? more('残した証拠を全部消す',
+          h('p', null, 'この作品の証拠と、いっしょに取っておいた本文を消します。元に戻せません。作品はそのままです。'),
           h('div', { class: 'row' }, btn('証拠を全部消す', { icon: 'trash', small: true, danger: true, onClick: async () => {
             if (!(await UI.confirm(`この作品の証拠 ${items.length}件を、全部消します。元に戻せません。`, { danger: true, okLabel: '全部消す' }))) return;
             try { await D().removeAll(p.id); } catch (e) { sorry(e); }

@@ -32,11 +32,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
   /** 本文の、その文の所へ。書き直して場所がずれていたら、近くから探す */
   function goText(q) {
-    const c = P().chapters.find((x) => x.id === q.id); if (!c) { toast('その話は、もうありません'); return; }
+    const c = P().chapters.find((x) => x.id === q.id); if (!c) { toast('その話はもうありません'); return; }
     let s = q.s; const len = q.raw.length;
     if (c.body.slice(s, s + len) !== q.raw) {
       let best = -1; for (let k = c.body.indexOf(q.raw); k >= 0; k = c.body.indexOf(q.raw, k + 1)) if (best < 0 || Math.abs(k - q.s) < Math.abs(best - q.s)) best = k;
-      if (best < 0) { toast('その文は、もう本文にありません。書き直したあとの本文を、もう一度読みます'); refresh(); return; }
+      if (best < 0) { toast('その文はもう本文にありません。書き直したあとの本文を、もう一度読みます'); refresh(); return; }
       s = best;
     }
     NS.App.navigate('write', { id: c.id }); setTimeout(() => { if (NS.Views.write.focusRange) NS.Views.write.focusRange(s, s + len); }, 60);
@@ -66,7 +66,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     decide((d) => { g.forms.forEach((w) => { d.kinds[w] = type; drop(d.ignore, w); }); }, (d) => { [d.kinds, d.ignore] = JSON.parse(old); }, `「${g.name}」を「${N.LABEL[type]}」にしました`, true);
   }
   function sameAs(g) {
-    const V0 = N.result(P()); const l = V0.people.filter((x) => x !== g && !x.nameless); if (!l.length) { toast('ほかに、まとめる相手の人物がまだいません'); return; }
+    const V0 = N.result(P()); const l = V0.people.filter((x) => x !== g && !x.nameless); if (!l.length) { toast('ほかにまとめる相手の人物がまだいません'); return; }
     const sel = h('select', { class: 'input' }, l.map((x) => h('option', { value: x.name }, x.name)));
     UI.modal({
       title: 'ほかの人と同じにする',
@@ -219,7 +219,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     UI.modal({
       title: isNew ? (c.from ? `「${c.title}」に書き足す` : '自分で書く') : 'カードを直す', wide: true, light: true,
       body: h('div', { class: 'stack' },
-        h('p', { class: 'note-say small' }, c.from && isNew ? '本文から見つかったことを、はじめに入れてあります。好きなように書きかえられます（本文は変わりません）。' : '書いたものは、その場で保存されます。'),
+        h('p', { class: 'note-say small' }, c.from && isNew ? '本文から見つかったことを、はじめに入れてあります。好きなように書きかえられます（本文は変わりません）。' : '書いたものはその場で保存されます。'),
         h('div', { class: 'grid-2' }, UI.field('見出し', title), UI.field('種類', sel)), freshBox,
         h('div', { class: 'field' }, h('span', { class: 'field-label' }, '項目'), rowBox, h('div', { class: 'row wrap' }, btn('項目を足す', { icon: 'plus', small: true, ghost: true, onClick: () => add('') }), hintBox)),
         UI.field('自由に書く所', body), h('details', { class: 'note-extra', open: !!(c.reading || c.color) }, h('summary', null, '読みと色'), UI.field('読み', input(c.reading, (v) => { c.reading = v; }, { placeholder: 'なくても可' })), UI.field('色', sw))),
@@ -282,7 +282,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       let st = x.key === 'rel' || x.key === 'custom' ? 'new' : x.key === 'notes' ? (e && e.notes.includes(x.text) ? 'same' : 'add') : room(e, x);
       if (x.key === 'rel' && e && String(e.notes).includes(x.text)) st = 'same'; if (st === 'new' && !x.line && x.key !== 'rel' && x.key !== 'custom') { if (seen[x.key]) st = 'full'; seen[x.key] = true; }
       const ok = st === 'new' || st === 'add'; const c = h('input', { type: 'checkbox', checked: ok && x.on, disabled: !ok }); if (ok) checks.push([c, x]);
-      return h('label', { class: 'note-pick' + (ok ? '' : ' is-off') }, c, h('span', { class: 'note-k' }, x.label), h('span', { class: 'note-pt' }, x.text, st === 'same' ? h('small', null, 'もう書いてあります') : st === 'full' ? h('small', null, e ? `設定資料は「${(e.fields || {})[x.key] || ''}」です（変えません）` : 'この欄には、1つだけ入ります') : null));
+      return h('label', { class: 'note-pick' + (ok ? '' : ' is-off') }, c, h('span', { class: 'note-k' }, x.label), h('span', { class: 'note-pt' }, x.text, st === 'same' ? h('small', null, 'もう書いてあります') : st === 'full' ? h('small', null, e ? `設定資料は「${(e.fields || {})[x.key] || ''}」です（変えません）` : 'この欄には1つだけ入ります') : null));
     });
     UI.modal({
       title: e ? '設定資料に足す' : '設定資料に入れる',
@@ -343,7 +343,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
   function fixesDialog() {
     const box = h('div', { class: 'note-uns' });
-    const fill = () => { clear(box); const l = fixesOf(P()); if (!l.length) box.appendChild(h('p', { class: 'note-say small' }, 'まだ、何も直していません。')); l.forEach(([t, undo, again]) => box.appendChild(h('div', { class: 'note-un' }, h('span', null, t), btn('取り消す', { small: true, ghost: true, onClick: () => { undo(N.data(P())); touch(); fill(); if (V) { draw(); if (again) refresh(); } } })))); };
+    const fill = () => { clear(box); const l = fixesOf(P()); if (!l.length) box.appendChild(h('p', { class: 'note-say small' }, 'まだ何も直していません。')); l.forEach(([t, undo, again]) => box.appendChild(h('div', { class: 'note-un' }, h('span', null, t), btn('取り消す', { small: true, ghost: true, onClick: () => { undo(N.data(P())); touch(); fill(); if (V) { draw(); if (again) refresh(); } } })))); };
     fill(); UI.modal({ title: '直したこと', body: h('div', { class: 'stack' }, h('p', { class: 'note-say small' }, '「これはちがう」「名前ではない」などと決めたことです。取り消すと、もう一度出てきます。'), box), actions: [{ label: '閉じる', primary: true }] });
   }
 
@@ -358,12 +358,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (!on) {
       UI.append(V.bar, [h('h2', { class: 'note-lead' }, '本文から自動で書き出す'),
         h('p', { class: 'note-say' }, '小説の本文を読んで、人物・場所・組織・世界の決まりなどを、ここに自動で書き出します。設定資料を作っていない作品でも使えます。'),
-        h('ul', { class: 'note-list-plain' }, ['オンにするまで、本文は読みません。オフに戻しても、自分で書いたものは消えません。', 'この端末の中だけで読みます。AIは使わないので、料金はかかりません。本文をどこかへ送ることもありません。', '機械が読むので、見落としやまちがいがあります。まちがいは、あとから直せます。', 'オンの間は、見つけた名前を、添削の「同じ語の近い繰り返し」で指摘しません。'].map((t) => h('li', null, t))),
+        h('ul', { class: 'note-list-plain' }, ['オンにするまで、本文は読みません。オフに戻しても、自分で書いたものは消えません。', 'この端末の中だけで読みます。AIは使わないので、料金はかかりません。本文をどこかへ送ることもありません。', '機械が読むので、見落としやまちがいがあります。まちがいは、あとから直せます。', 'オンの間は見つけた名前を、添削の「同じ語の近い繰り返し」で指摘しません。'].map((t) => h('li', null, t))),
         h('div', { class: 'row wrap' }, btn('オンにする', { primary: true, icon: 'check', onClick: () => setOn(true) }))]);
       return;
     }
     V.say = h('p', { class: 'note-state', role: 'status' }); V.meter = h('div', { class: 'meter big note-meter', role: 'progressbar', 'aria-label': '本文を読んでいます', 'aria-valuemin': 0, 'aria-valuemax': 100, hidden: true }, h('span'));
-    const more = btn('', { icon: 'more', ghost: true, small: true, title: '創作ノートの、そのほかの操作', onClick: () => UI.menu(more, [
+    const more = btn('', { icon: 'more', ghost: true, small: true, title: '創作ノートのそのほかの操作', onClick: () => UI.menu(more, [
       { label: 'テキストで保存', icon: 'download', onClick: saveText }, { label: `直したこと（${fixesOf(P()).length}）`, icon: 'history', onClick: fixesDialog }]) });
     UI.append(V.bar, [h('div', { class: 'note-top' }, h('button', { type: 'button', role: 'switch', class: 'note-switch', 'aria-checked': 'true', onclick: () => setOn(false) }, h('i', { 'aria-hidden': 'true' }), h('span', null, '本文から自動で書き出す'), h('b', { 'aria-hidden': 'true' }, 'オン')), more), V.meter, V.say]);
     progress();

@@ -478,8 +478,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       modal({
         title: 'バックアップを書き出す',
         body: h('div', { class: 'stack-sm' },
-          h('p', null, (count > 1 ? `${count}作品` : '作品') + 'の写しを、1つのファイル（.tsuzuri.json）にします。'),
-          BG() ? h('p', { class: 'bk-line' }, icon('shield', 18), h('span', null, BG().place(BG().device()) + 'に入るだけです。', h('strong', null, '夢筆からは、どこにも送りません。'))) : null,
+          h('p', null, (count > 1 ? `${count}作品` : '作品') + 'の写しを1つのファイル（.tsuzuri.json）にします。'),
+          BG() ? h('p', { class: 'bk-line' }, icon('shield', 18), h('span', null, BG().place(BG().device()) + 'に入るだけです。', h('strong', null, '夢筆からはどこにも送りません。'))) : null,
           h('p', { class: 'small' }, 'パスワードをかけると、中身が暗号化され、パスワードを知らない人には読めなくなります。おすすめです。クラウド（Google ドライブ・iCloud など）やメールに置くときは、かけてください。'),
           h('p', { class: 'small warn-text' }, 'パスワードを忘れると、そのバックアップは誰にも（このアプリにも）開けません。パスワードを覚えるアプリなどに控えてください。')),
         onClose: () => { if (!done) resolve(null); },
@@ -693,7 +693,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         const how = await asked;
         keepShape();
         if (wasPc !== S.pc) App.navigate(App.route, App.params);
-        if (how === 'held') toast('いまは、端末が画面を横にしています。本体を縦に持つと、縦画面になります', 'info');
+        if (how === 'held') toast('いまは端末が画面を横にしています。本体を縦に持つと、縦画面になります', 'info');
         else if (how === 'no') toast(`この端末では、ここから${NAME[v]}にできませんでした。端末の「自動回転」を入れて、本体を${v === 'portrait' ? '縦' : '横'}にしてください`, 'error');
         else if (wasPc && !S.pc) toast(`${NAME[v]}にしました。向きを選んでいる間は、スマホの形で表示します`, 'success');
       };
@@ -835,10 +835,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             ]),
             // ほかの開け方（指紋・顔、パスワードを忘れたときの復元コード）。どちらも最初はオフ
             h('h3', { class: 'form-section' }, 'ほかの開け方'),
-            h('p', { class: 'small muted' }, 'どちらも、入れなくて構いません。入れないままが、いちばん安全です。パスワードでは、いつでも開けます。'),
+            h('p', { class: 'small muted' }, 'どちらも入れなくて構いません。入れないままがいちばん安全です。パスワードでは、いつでも開けます。'),
             h('div', { class: 'lock-rows' }, [
               alts.bio
-                ? row('指紋・顔で開けるのを、やめる', L.bioOffFlow, '登録ずみ')
+                ? row('指紋・顔で開けるのをやめる', L.bioOffFlow, '登録済み')
                 : row('指紋・顔・画面ロックの番号でも開けるようにする', L.bioFlow, 'オフ'),
               alts.code
                 ? row('復元コードを作り直す（前のコードは使えなくなります）', L.codeFlow, '作ってあります')
@@ -881,7 +881,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       },
       data: () => {
         const info = h('p', { class: 'small' },
-          '作品は、この端末のブラウザの中（' + ({ idb: 'IndexedDB', ls: 'localStorage', mem: 'メモリのみ・再読み込みで消えます' }[Store.mode]) +
+          '作品はこの端末のブラウザの中（' + ({ idb: 'IndexedDB', ls: 'localStorage', mem: 'メモリのみ・再読み込みで消えます' }[Store.mode]) +
           '）に保存しています。端末をなくしたり、ブラウザのデータを消したりすると、作品も消えます。ときどき、バックアップを書き出してください。バックアップは、作品の写しを1つのファイルにしたものです。' +
           (Store.mode === 'idb' ? (Store.persisted ? '（ブラウザに「消さないで」と頼んであります）' : '（このブラウザでは、容量が少なくなると消される場合があります）') : ''));
         const appInfo = App.standalone() ? 'アプリとして開いています。オフラインでも使えます。'
@@ -1251,7 +1251,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           h('li', null, 'もう一度、夢筆を閉じます。数分すると、新しいアプリに入れ替わります（同じ画面の「Display Mode」が standalone になります）。')),
         h('h3', { class: 'form-section' }, '方法2：入れ直す（chrome://webapks に夢筆が無いとき）'),
         h('ol', null,
-          h('li', null, 'まず、作品をすべて書き出しておきます（念のため）。 ',
+          h('li', null, 'まず作品をすべて書き出しておきます（念のため）。 ',
             btn('すべての作品をバックアップ', { small: true, icon: 'save', onClick: () => App.exportAll() })),
           h('li', null, 'ホーム画面の夢筆のアイコンを長押しして、アンインストール（削除）します。'),
           h('li', null, 'Chrome で ', code(site), ' を開き、右上のメニュー（︙）の「アプリをインストール」（または「ホーム画面に追加」）で入れ直します。 ',
@@ -1326,7 +1326,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const box = h('div', { id: 'rescue', class: 'rescue', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'rescue-title' },
       h('div', { class: 'rescue-card stack' },
         h('h2', { id: 'rescue-title' }, '夢筆をうまく開けませんでした'),
-        h('p', null, '書いた作品は、この端末に残っています（消えていません）。下のどれかを試してください。'),
+        h('p', null, '書いた作品はこの端末に残っています（消えていません）。下のどれかを試してください。'),
         h('div', { class: 'rescue-actions' },
           btn('作品の一覧から開き直す', { icon: 'home', primary: true, onClick: () => { UI.lsSet(BOOT_TRIES, 2); location.reload(); } }),
           btn('すべての作品を書き出す（バックアップ）', { icon: 'save', onClick: () => rescueExport(status) }),
