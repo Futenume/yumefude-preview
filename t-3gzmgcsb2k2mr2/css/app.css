@@ -3948,3 +3948,31 @@ html.touring * { scroll-margin: 64px 0 72px; }
   html.kbd-up .map-layout.sheet-open { grid-template-columns: 0 minmax(0, 1fr) min(300px, 38vw); }
   html.kbd-up .map-inspector, html.kbd-up .map-inspector:not(.sheet-full) { max-height: none; }
 }
+
+/* ── かっこ・記号と読点の使い方（js/marks.js） ── */
+.marks h3 { margin: 1.2em 0 .3em; font-size: 1.02rem; }
+.marks-list { display: flex; flex-direction: column; gap: 2px; }
+.marks-item { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.marks-item > summary { display: flex; align-items: baseline; gap: .5em; flex-wrap: wrap; padding: .5em .7em; cursor: pointer; }
+.marks-item[open] > summary { border-bottom: 1px solid var(--line); }
+.marks-sign { font-weight: 700; font-size: 1.1rem; letter-spacing: .05em; min-width: 4.2em; }
+.marks-name { font-weight: 600; }
+.marks-use { flex: 1 1 14em; }
+.marks-body { padding: .6em .8em .8em; }
+.marks-body p { margin: .4em 0; }
+.marks-ex { margin: 0 0 .5em; padding-left: 1.1em; }
+.marks-ex li { font-family: var(--font-serif, serif); margin: .15em 0; }
+.marks-src { margin-top: .6em !important; }
+.marks-comma { border-left: 3px solid var(--accent); padding: .1em 0 .1em .7em; margin: .8em 0; }
+.marks-comma h4 { margin: 0 0 .2em; font-size: .98rem; }
+.marks-lead { color: var(--accent); margin: 0 0 .3em !important; }
+.marks-bad, .marks-good li { font-family: var(--font-serif, serif); }
+.marks-bad { margin: .2em 0 !important; color: var(--ink-2); }
+.marks-tag { display: inline-block; font-family: inherit; font-size: .72rem; border: 1px solid var(--line-strong);
+  border-radius: 4px; padding: 0 .35em; margin-right: .4em; vertical-align: .1em; color: var(--muted); }
+.marks-good { margin: .2em 0 .3em; padding-left: 1.1em; }
+.marks-no dt { font-weight: 600; margin-top: .5em; }
+.marks-no dd { margin: 0 0 .2em; }
+.marks-no .marks-bad { display: block; }
+.tour-marks { display: flex; flex-direction: column; gap: .3em; padding: .6em .7em; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+@media (max-width: 560px) { .marks-sign { min-width: 3.4em; } .marks-use { flex-basis: 100%; } }

@@ -2785,6 +2785,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       h('summary', null, 'このアプリでできること（画面ごと）'),
       h('dl', null, SCREENS.map(([ic, name, what]) => h('div', { class: 'tour-screen' },
         h('dt', null, h('span', { class: 'tour-chip' }, icon(ic, 14), h('span', null, name))), h('dd', null, what)))));
+    // かっこ・記号と読点の使い方（js/marks.js）。書き方そのものの案内なので、ことばの説明の前に置く
+    const marksBox = NS.Marks ? h('div', { class: 'tour-marks' },
+      btn('かっこ・記号と読点の使い方', { icon: 'info', small: true, ghost: true, class: 'tour-marks-btn',
+        onClick: () => { close(); NS.Marks.open(); } }),
+      h('span', { class: 'small muted' }, '「」『』（）……――！？の使い分けと、読点（、）を打つとよい所を、例つきで見られます。')) : null;
+
     // ことばの説明（WCAG 3.1.3「Unusual Words」：このアプリだけの言葉・むずかしい言葉の意味を、いつでも見られるように）
     const glossary = h('details', { class: 'tour-glossary' },
       h('summary', null, 'このアプリで使う言葉の意味'),
@@ -2795,6 +2801,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('div', { class: 'row wrap tour-ask' }, askBtn('tour-ask-top', '質問する'), h('span', { class: 'small' }, '「〇〇はできる？」「〇〇はどうやる？」を、ことばで聞けます（無料）。')),
         h('div', { class: 'tour-list tour-first' }, item(FIRST, 0, true)),
         screens,
+        marksBox,
         tipsBox,
         h('h3', { class: 'form-section' }, 'くわしいレッスン'),
         h('p', { class: 'small muted' }, '練習用の作品「練習帳」を開いて、実際に操作しながら1つずつ案内します。やってみる間は、説明を左の端に小さくたたみます。あなたの作品は変わりません。'),

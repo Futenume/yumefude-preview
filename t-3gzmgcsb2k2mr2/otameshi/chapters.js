@@ -577,5 +577,17 @@ window.OTAMESHI_CHAPTERS = function (ex) {
         { say: '「標準」で、ふだんの大きさに戻ります。「−」「＋」なら、少しずつ変えられます。', at: () => size('標準'), act: 'tap', ok: () => lit('標準') },
       ],
     },
+    {
+      key: 'marks', name: 'かっこ・記号と読点', title: 'かっこ・記号と読点の使い方', icon: 'info', own: 'marks',
+      what: '「」『』（）……――！？の使い分けと、読点（、）を打つとよい所を、例つきで見られます。',
+      open: () => ex.marks(),
+      steps: [
+        { say: '「使い方」の中に、かっこ・記号の説明を入れました。', at: () => q('.modal .marks > p'), ok: () => /正解はありません/.test(txt(q('.modal .marks > p'))) },
+        { say: '記号を押すと、例と、小説での書き方が出ます。', at: () => q('.marks-item > summary'), act: 'tap', then: () => q('.marks-item[open] .marks-body'), ok: () => !!q('.marks-item[open]') },
+        { say: '何の資料を見て書いたかも、1つずつ出しています。', at: () => q('.marks-item[open] .marks-src'), ok: () => /資料/.test(txt(q('.marks-item[open] .marks-src'))) },
+        { say: '下には、読点（、）を打つとよい所が4つ。これは、2通りに読めてしまう例です。', at: () => q('.marks-comma[data-kind="amb"]'), ok: () => /黒い/.test(txt(q('.marks-comma[data-kind="amb"]'))) },
+        { say: '「打たなくてよい所」も書きました。短い主語のあとには、夢筆は知らせません。', at: () => q('.marks-no > summary'), act: 'tap', then: () => q('.marks-no dl'), ok: () => !!q('.marks-no[open]') },
+      ],
+    },
   ];
 };

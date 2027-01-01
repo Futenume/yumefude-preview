@@ -49,6 +49,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       desc: '設定した文字数を超える一文を検出します。' },
     { id: 'commas', name: '読点の多い文', category: '読みやすさ', severity: 'info', default: true,
       desc: '一文の中の読点（、）が多すぎる箇所を検出します。' },
+    { id: 'comma-spot', name: '読点があると読みやすい所', category: '読みやすさ', severity: 'info', default: true, fix: true,
+      desc: '読み違えそうな所と、長くて切れ目が分かりにくい所に、読点のおすすめを出します（足す提案だけで、打った読点を誤りとは言いません）。' },
     { id: 'ending-repeat', name: '同じ文末の連続', category: '読みやすさ', severity: 'info', default: true,
       desc: '「〜た。〜た。〜た。」のように同じ文末が続く箇所を検出します。' },
     { id: 'conj-repeat', name: '接続詞の連続', category: '読みやすさ', severity: 'info', default: true,
@@ -490,6 +492,17 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         if (n > maxCommas) {
           add('commas', s.start, s.end, `一文に読点が${n}個あります（目安：${maxCommas}個以内）`, null);
         }
+      });
+    }
+
+    // 読点を打つと読みやすい所（js/marks.js）。読み違えそうな所と、長くて切れ目が分かりにくい所だけ
+    if (enabled('comma-spot') && NS.Marks) {
+      const src = String(text || '');
+      NS.Marks.commaSpots(src, { long: opts.commaLong || 45 }).forEach((sp) => {
+        // 直せるのは、場所が決まるものだけ。ひらがなが続く所は、場所を示さずに知らせる
+        const fix = sp.at == null ? null
+          : src.slice(sp.from, sp.at) + '、' + src.slice(sp.at, sp.to);
+        add('comma-spot', sp.from, sp.to, sp.why, fix, { kind: sp.kind });
       });
     }
 

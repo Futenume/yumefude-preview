@@ -27,6 +27,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     help: { path: '「使い方」', go: () => NS.Tour.menu() },
     ask: { path: '「質問する」', go: () => NS.AskView.open() },
     rights: { path: '「権利と、使うときの決まり」', go: () => NS.Rights.open() },
+    marks: { path: '「使い方」の「かっこ・記号と読点の使い方」', label: 'かっこ・記号と読点の使い方を開く', go: () => NS.Marks.open() },
+    commaspot: { path: '「使い方」の「かっこ・記号と読点の使い方」', label: '読点のおすすめを開く', go: () => NS.Marks.open('comma') },
     rename: { path: '名前のこと', label: '名前のことをくわしく', go: () => A().showRenameHelp() },
     import: { path: '「テキストを取り込む」', go: () => NS.ImportDialog.open({ mode: 'new' }) },
 
