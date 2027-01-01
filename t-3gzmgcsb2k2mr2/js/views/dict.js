@@ -232,6 +232,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (!PK) return;
       const box = h('div', { class: 'dict-data' });
       out.append(box);
+      // 夢筆を入れている人は、辞典を保存に入れるのは sw.js の役なので、
+      // 読み込み終わってから保存に入るまで、わずかにずれる。0 のままに見えないよう、少しの間だけ数え直す
+      let again = 5;
       const draw = () => {
         PK.usage().then(({ files, bytes }) => {
           clear(box);
@@ -241,7 +244,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
               ? `いま ${files} 個・${PK.size(bytes)} を取ってあります。重くなったら、下のボタンで消してください。`
               : '辞書のデータは、まだ取っていません。辞典を開くと取ってきます。重くなったら、下のボタンで消してください。'),
             h('p', { class: 'small muted' }, '消しても、作品・設定資料・バックアップ・ゴミ箱・設定は消えません。次に辞典を開くと、また取ってきます。'),
-            btn('辞書のデータを消す', { icon: 'trash', small: true, ghost: true, onClick: () => clearData(draw) }));
+            btn('辞書のデータを消す', { icon: 'trash', small: true, ghost: true, onClick: () => { again = 0; clearData(draw); } }));
+          if (!files && again > 0 && PK.loadedIds().length && box.isConnected) { again -= 1; setTimeout(draw, 400); }
         });
       };
       draw();

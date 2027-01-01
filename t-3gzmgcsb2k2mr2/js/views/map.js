@@ -11,6 +11,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const E = NS.MapEngine;
   const A = NS.Areas; // 領域（国など）の計算（js/areas.js）
   const AS = NS.MapAssets;
+  const PHOTO = NS.MapPhoto; // 貼った地図の画像（js/mapphoto.js）
 
   const TOOLS = [
     { id: 'select', label: '選択', icon: 'cursor', key: 'v', hint: 'クリックで選択、ドラッグで移動。何もない所をドラッグで範囲選択（Shift で追加）。Delete で削除' },
@@ -413,24 +414,35 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     climate.addEventListener('change', syncPlanetNote);
 
     // 作り方の切り替え：空想の地形／現実の世界（国・島・大陸の形）（js/views/map-real.js）
-    const KINDS = [['fantasy', '空想の地形', 'dice'], ['real', '現実の世界', 'globe']];
+    const KINDS = [['fantasy', '空想の地形', 'dice'], ['real', '現実の世界', 'globe'], ['photo', '画像を貼る', 'image']];
+    const HOST = { real: 'gen-real', photo: 'gen-photo' };
     let kind = 'fantasy';
     let real = null;
+    let photo = null;
     const realHost = h('div', { class: 'gen-real', id: 'gen-real', role: 'tabpanel', 'aria-label': KINDS[1][1], hidden: true });
+    const photoHost = h('div', { class: 'gen-photo', id: 'gen-photo', role: 'tabpanel', 'aria-label': KINDS[2][1], hidden: true });
     const tabs = regenerate ? null : h('div', { class: 'gen-kind', role: 'tablist', 'aria-label': '地図の作り方' }, KINDS.map(([k, label, ic]) => h('button', {
-      type: 'button', class: 'gen-kind-btn', role: 'tab', 'data-kind': k, 'aria-controls': k === 'real' ? 'gen-real' : 'gen-fantasy', onclick: () => setKind(k),
+      type: 'button', class: 'gen-kind-btn', role: 'tab', 'data-kind': k, 'aria-controls': HOST[k] || 'gen-fantasy', onclick: () => setKind(k),
     }, icon(ic, 18), h('span', null, label))));
     const setKind = (k, focus) => {
       kind = k;
       tabs.querySelectorAll('.gen-kind-btn').forEach((b) => { const on = b.dataset.kind === k; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
-      fantasy.hidden = k === 'real';
+      fantasy.hidden = k !== 'fantasy';
       realHost.hidden = k !== 'real';
+      photoHost.hidden = k !== 'photo';
       if (k === 'real' && !real) { real = NS.MapReal.pane({ onPick: syncGo }); realHost.appendChild(real.el); }
+      if (k === 'photo' && !photo) { photo = NS.MapPhotoPane.pane({ onPick: syncGo }); photoHost.appendChild(photo.el); }
       syncGo();
     };
-    if (tabs) tabs.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setKind(kind === 'real' ? 'fantasy' : 'real', true); } });
-    // 現実の世界の方は、場所を選んでから「作成」が出る
-    const syncGo = () => { go.hidden = kind === 'real' && !(real && real.chosen()); };
+    if (tabs) tabs.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const ks = KINDS.map(([k]) => k);
+      const i = ks.indexOf(kind);
+      setKind(ks[(i + (e.key === 'ArrowRight' ? 1 : ks.length - 1)) % ks.length], true);
+    });
+    // 現実の世界の方は場所を選んでから、画像を貼る方は画像を選んでから「作成」が出る
+    const syncGo = () => { go.hidden = (kind === 'real' && !(real && real.chosen())) || (kind === 'photo' && !(photo && photo.chosen())); };
     const addMap = (m) => {
       if (m.areas.length && !m.style.areaStyle) m.style.areaStyle = 'fill'; // 国の範囲が、開いた時から分かるように（「地図の設定」で変えられる）
       P().maps.push(m);
@@ -440,6 +452,15 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       NS.App.navigate('map', { id: m.id });
     };
     const go = btn(regenerate ? '作り直す' : '作成', { primary: true, onClick: async () => {
+      if (kind === 'photo') {
+        if (photo.busy()) return;
+        const pm = photo.create();
+        if (!pm) return;
+        close();
+        addMap(pm);
+        toast(`「${pm.name}」を作りました。画像の上に、町や地名を置けます`);
+        return;
+      }
       if (kind !== 'real') { make(); close(); return; }
       if (real.busy()) return;
       go.disabled = true;
@@ -500,11 +521,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     };
     const close = UI.modal({
       title: regenerate ? '地形を作り直す' : '新しい地図', wide: true,
-      onClose: () => { if (real) real.stop(); },
-      body: tabs ? h('div', { class: 'gen-all' }, tabs, fantasy, realHost) : fantasy,
+      onClose: () => { if (real) real.stop(); if (photo) photo.stop(); },
+      body: tabs ? h('div', { class: 'gen-all' }, tabs, fantasy, realHost, photoHost) : fantasy,
       actions: [{ label: 'キャンセル', ghost: true }, go],
     });
-    if (tabs) setKind(way === 'real' ? 'real' : 'fantasy');
+    if (tabs) setKind(way === 'real' || way === 'photo' ? way : 'fantasy');
     // 新しい地図は「世界地図」から（作り直しは今の地図の形に近い「大陸」から）
     preset.value = regenerate ? 'continent' : 'world';
     preset.dispatchEvent(new Event('change'));
@@ -518,7 +539,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   let last = null;
   let lastTimer = 0;
   /** 高さと地面のほかに、地形の絵を決めるもの */
-  const landLook = (m) => JSON.stringify([m.gw, m.gh, m.cell, m.seed, m.style, m.region || null]);
+  const landLook = (m) => JSON.stringify([m.gw, m.gh, m.cell, m.seed, m.style, m.region || null, photoKey(m)]);
+  /** 貼った画像の見分け（中身そのものではなく、長さと濃さ・出す / 隠すだけ） */
+  const photoKey = (m) => (m && m.photo && m.photo.src ? [m.photo.src.length, m.photo.w, m.photo.h, m.photo.op || 1, m.photo.show !== false] : null);
   function dropLast() { last = null; clearTimeout(lastTimer); }
   function keepLast() {
     dropLast();
@@ -557,6 +580,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     M.maskCtx = M.mask.getContext('2d');
     M.maskImg = M.maskCtx.createImageData(M.base.width, M.base.height);
     M.maskRev = (M.maskRev || 0) + 1;
+    loadPhoto(map, !!was);
     if (!was) { M.baseCtx.fillStyle = '#e9e2d0'; M.baseCtx.fillRect(0, 0, M.base.width, M.base.height); }
     build();
     if (!was) renderTerrainFull();
@@ -914,6 +938,69 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    * 地形の絵を、全部描く。画面の裏で、手分けして描いてもらう（js/views/map-land.js）。
    * 頼めないとき（1ファイル版・古いブラウザ）は、画面の側で、少しずつ描く
    */
+  // ───── 貼った地図の画像（自分で描いた地図・ダウンロードした地図を、地面の代わりに敷く） ─────
+  /**
+   * 地図の画像を読み込む。読めたら、地形の絵（M.base）の上に重ねて、画面を描き直す。
+   * again が true のときは、前に閉じたときの絵（画像を重ねたあとの絵）をそのまま使うので、重ね直さない
+   */
+  function loadPhoto(map, again) {
+    M.photoImg = null;
+    M.photoFor = '';
+    if (!PHOTO.has(map)) return;
+    const want = map.photo.src;
+    PHOTO.load(want).then((img) => {
+      // 読んでいる間に、ほかの地図へ移ったり、画像を替えたりしていたら捨てる
+      if (!M || !M.map || M.map.id !== map.id || !M.map.photo || M.map.photo.src !== want) return;
+      M.photoImg = img;
+      M.photoFor = want;
+      if (again) return;
+      if (M.job) return; // 地形を描いている途中なら、描き終わるときに重なる
+      photoOnBase();
+      M.sceneDirty = true;
+      M.scene = null;
+      M.consistent = false;
+      drawTerrain();
+      paint();
+    }, () => {
+      if (!M || !M.map || M.map.id !== map.id) return;
+      toast('貼った地図の画像を読めませんでした。「地図の設定」から入れ直してください');
+    });
+  }
+
+  /**
+   * 貼った画像を、地形の絵（M.base）の上に重ねる。
+   * x0〜x1・y0〜y1 は M.base の画素の範囲（省くと全部）。
+   * 地形を少しずつ描いているときは、描けた帯の分だけ重ねる
+   */
+  function photoOnBase(x0, y0, x1, y1) {
+    if (!M || !M.photoImg || !PHOTO.isOn(M.map) || layerHidden('terrain')) return false;
+    const g = M.baseCtx;
+    const l = x0 == null ? 0 : Math.max(0, Math.floor(x0));
+    const tp = y0 == null ? 0 : Math.max(0, Math.floor(y0));
+    const rt = x1 == null ? M.base.width : Math.min(M.base.width, Math.ceil(x1));
+    const bt = y1 == null ? M.base.height : Math.min(M.base.height, Math.ceil(y1));
+    if (rt <= l || bt <= tp) return false;
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.beginPath();
+    g.rect(l, tp, rt - l, bt - tp);
+    g.clip();
+    g.setTransform(M.res, 0, 0, M.res, 0, 0);
+    PHOTO.paint(g, M.map, M.photoImg);
+    g.restore();
+    return true;
+  }
+
+  /** 画像を替えた・濃さを変えた・出す / 隠すを変えたあと、地形から描き直す */
+  function photoChanged() {
+    M.photoImg = null;
+    M.photoFor = '';
+    dropLast();
+    if (PHOTO.has(M.map)) loadPhoto(M.map, false);
+    renderTerrainFull();
+    commit(true);
+  }
+
   function renderTerrainFull() {
     invalidateDetail();
     stopJob();
@@ -928,6 +1015,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     /** y0〜y1 の行の色が決まった：地形の絵と、陸の形の絵に写す。n … いままでにできた行の数 */
     const put = (y0, y1, n) => {
       M.baseCtx.putImageData(M.img, 0, 0, 0, y0, iw, y1 - y0);
+      photoOnBase(0, y0, iw, y1);
       M.maskCtx.putImageData(M.maskImg, 0, 0, 0, y0, iw, y1 - y0);
       M.maskRev++;
       markLive(0, y0 / M.res, M.W, y1 / M.res);
@@ -1202,6 +1290,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
     E.renderTerrain(M.map, M.H, M.B, M.img, x0, y0, x1, y1, r, M.maskImg, 0, 0, step);
     M.baseCtx.putImageData(M.img, 0, 0, x0, y0, x1 - x0, y1 - y0);
+    photoOnBase(x0, y0, x1, y1);
     punchDetail(x0 / r, y0 / r, x1 / r, y1 / r);
     let changed = true;
     if (before) {
@@ -4281,6 +4370,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         sliceUsed(t0);
         if (y < ph) { requestAnimationFrame(step); return; }
         g.putImageData(img, 0, 0);
+        // 貼った地図の画像は、この細かい絵にも重ねる（重ねないと、拡大したとき画像が消える）
+        if (M.photoImg && PHOTO.isOn(M.map) && !layerHidden('terrain')) {
+          g.save();
+          g.setTransform(k, 0, 0, k, -rx * k, -ry * k);
+          PHOTO.paint(g, M.map, M.photoImg);
+          g.restore();
+        }
         M.detail = { canvas, x: rx, y: ry, w: pw / k, h: ph / k, res: k, ready: true };
         M.detailJob = null;
         draw(true);
@@ -7511,6 +7607,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       }
     }
     bctx.putImageData(img, 0, 0);
+    // 貼った地図の画像（隠しているときと、「地形」の層を隠しているときは入れない）
+    if (M.photoImg && PHOTO.isOn(M.map) && !layerHidden('terrain')) {
+      bctx.save();
+      bctx.setTransform(scale, 0, 0, scale, 0, 0);
+      PHOTO.paint(bctx, M.map, M.photoImg);
+      bctx.restore();
+    }
     mctx.putImageData(mimg, 0, 0);
     const c = document.createElement('canvas');
     c.width = iw;
@@ -8568,6 +8671,25 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     });
   }
 
+  // 見本のために読み込んだ画像を、少しの間だけ覚えておく（同じ画像を何度も読まない）
+  const photoMem = new Map();
+  /**
+   * 貼った画像を返す。まだ読めていなければ null を返し、読めたら again() を呼ぶ
+   * （呼んだ側が、見本を描き直す）
+   */
+  function previewPhoto(src, again) {
+    const got = photoMem.get(src);
+    if (got) return got === 'ng' || got === 'wait' ? null : got;
+    photoMem.set(src, 'wait');
+    PHOTO.load(src).then((im) => {
+      photoMem.set(src, im);
+      // 覚えるのは3枚まで（古いものから忘れる）
+      if (photoMem.size > 3) photoMem.delete(photoMem.keys().next().value);
+      if (again) again();
+    }, () => { photoMem.set(src, 'ng'); });
+    return null;
+  }
+
   /** 地図データの小さな見本を描く（地形・線・素材） */
   function drawMapPreview(canvas, m) {
     const n = m.gw * m.gh;
@@ -8580,6 +8702,17 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const img = ctx.createImageData(canvas.width, canvas.height);
     E.renderTerrain(m, H, B, img, 0, 0, canvas.width, canvas.height, res);
     ctx.putImageData(img, 0, 0);
+    // 貼った地図の画像。まだ読めていないときは、読めてから見本を描き直す
+    // （線や素材より先に重ねないと、上下が入れ替わってしまうため）
+    if (PHOTO.isOn(m)) {
+      const im = previewPhoto(m.photo.src, () => { if (canvas.isConnected) drawMapPreview(canvas, m); });
+      if (im) {
+        ctx.save();
+        ctx.setTransform(res, 0, 0, res, 0, 0);
+        PHOTO.paint(ctx, m, im);
+        ctx.restore();
+      }
+    }
     const plt = E.PALETTES[m.style.palette] || E.PALETTES.parchment;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -8907,6 +9040,83 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       !earth && (tropic || polar) ? h('p', null, '点線の場所は地球と同じくらい傾いた星として、引いています。') : null,
       h('p', null, '消すときは上の欄で「なし」を選びます。枠や題名は、そのまま残ります。'));
   }
+  /**
+   * 「地図の設定」の中の「貼った地図の画像」。
+   * 濃さを変える・出す / 隠す・入れ替える・取りはずす
+   */
+  function photoPart(m) {
+    const box = h('div', { class: 'map-photo-part' });
+    const file = h('input', { type: 'file', accept: PHOTO.TYPES.join(','), class: 'visually-hidden' });
+    const note = h('p', { class: 'small muted' });
+    let keep = false;
+    file.onchange = async () => {
+      const f = file.files && file.files[0];
+      file.value = '';
+      if (!f) return;
+      note.classList.remove('mp-bad');
+      note.textContent = '画像を読んでいます…';
+      const had = !!(m.photo && m.photo.src);
+      try {
+        const out = await PHOTO.fromFile(f);
+        pushUndo();
+        const was = m.photo || {};
+        m.photo = { src: out.src, w: out.w, h: out.h };
+        if (keep && was.op) m.photo.op = was.op;
+        if (keep && was.show === false) m.photo.show = false;
+        photoChanged();
+        renderInspector();
+        toast(had ? '地図の画像を入れ替えました' : '地図に画像を貼りました');
+      } catch (e) {
+        note.classList.add('mp-bad');
+        note.textContent = String((e && e.message) || e) || '画像を読めませんでした。';
+      }
+    };
+    const pick = (again) => { keep = !!again; file.click(); };
+    const build = () => {
+      clear(box);
+      const ph = m.photo;
+      if (!ph || !ph.src) {
+        box.append(
+          h('p', { class: 'small muted' }, '自分で描いた地図や、ダウンロードした地図の画像を貼って、その上に町・道・国の範囲・地名を置けます。'),
+          h('div', { class: 'row' }, btn('画像を貼る', { icon: 'image', small: true, onClick: () => pick(false) }), file),
+          note,
+          h('p', { class: 'small muted' }, '画像は、作品といっしょにあなたの端末にだけ保存します。人が作った地図を貼るときは、使ってよいかを確かめてください。'));
+        return;
+      }
+      const op = h('input', { type: 'range', min: 20, max: 100, step: 5, value: Math.round(PHOTO.opacity(ph) * 100), class: 'range' });
+      const opOut = h('span', { class: 'muted small range-out' }, Math.round(PHOTO.opacity(ph) * 100) + '%');
+      op.addEventListener('input', () => { opOut.textContent = op.value + '%'; });
+      op.addEventListener('change', () => {
+        pushUndo();
+        const v = Math.min(100, Math.max(20, +op.value || 100)) / 100;
+        if (v >= 1) delete m.photo.op; else m.photo.op = Math.round(v * 100) / 100;
+        photoChanged();
+      });
+      box.append(
+        h('p', { class: 'small muted' }, `貼った画像：${ph.w}×${ph.h}・${PHOTO.size(Math.round(ph.src.length * 0.75))}`),
+        UI.field('画像の濃さ', h('div', { class: 'row' }, op, opOut), '薄くすると、下の地形や、自分で塗った陸・海が透けて見えます'),
+        h('label', { class: 'check' }, h('input', {
+          type: 'checkbox', checked: ph.show !== false, onchange: (e) => { pushUndo(); if (e.target.checked) delete m.photo.show; else m.photo.show = false; photoChanged(); renderInspector(); },
+        }), '画像を出す'),
+        h('div', { class: 'row' },
+          btn('入れ替える', { icon: 'image', small: true, ghost: true, onClick: () => pick(true) }),
+          btn('取りはずす', { icon: 'trash', small: true, ghost: true, onClick: async () => {
+            const yes = await UI.confirm('貼った地図の画像を、この地図から取りはずします。地図に置いた町・道・国の範囲・地名は残ります。', { title: '画像を取りはずしますか', okLabel: '取りはずす', danger: true });
+            if (!yes) return;
+            pushUndo();
+            delete m.photo;
+            photoChanged();
+            renderInspector();
+            toast('地図の画像を取りはずしました');
+          } }),
+          file),
+        note,
+        h('p', { class: 'small muted' }, '「地形」の層を隠すと、画像も隠れます（「レイヤー」で切り替えます）。'));
+    };
+    build();
+    return box;
+  }
+
   function mapPane() {
     const p = P();
     const m = M.map;
@@ -8920,6 +9130,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       btn('元の地図を開く', { small: true, ghost: true, onClick: () => NS.App.navigate('map', { id: from.id }) })) : null;
     const realNote = m.real ? h('p', { class: 'small muted' }, '現実の世界の形から作った地図です。もとのデータは Natural Earth などの公開データで、国境は日本から見たものです。') : null;
     return section('地図の設定', regionNote, realNote,
+      UI.field('貼った地図の画像', photoPart(m)),
       UI.field('名前', h('input', { class: 'input', type: 'text', value: m.name, onchange: (e) => {
         m.name = e.target.value || '地図';
         commit();

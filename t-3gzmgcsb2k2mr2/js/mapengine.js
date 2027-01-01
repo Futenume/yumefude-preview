@@ -1859,8 +1859,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     opts = opts || {};
     const pr = PRESETS[opts.preset || 'continent'] || PRESETS.continent;
     const size = SIZES[opts.size || pr.size || 'm'] || SIZES.m;
-    const gw = size[0];
-    const gh = size[1];
+    // opts.grid：マス目を自分で決める（貼った地図の画像に合わせるとき。js/mapphoto.js の gridFor）
+    const grid = Array.isArray(opts.grid) && opts.grid[0] > 0 && opts.grid[1] > 0 ? opts.grid : null;
+    const gw = grid ? Math.round(grid[0]) : size[0];
+    const gh = grid ? Math.round(grid[1]) : size[1];
     const cell = 4;
     const seed = opts.seed || Math.floor(Math.random() * 1e9);
     const H = generate(gw, gh, { preset: opts.preset || 'continent', seed, land: opts.land });

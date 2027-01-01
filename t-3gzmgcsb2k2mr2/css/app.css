@@ -1573,7 +1573,7 @@ button.cross-q:hover { background: var(--surface-2); }
 /* 新しい地図：空想の地形を作る／現実の世界から作る */
 .map-empty-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
 @media (any-pointer: coarse) { .map-empty-btns .btn { min-height: 44px; } }
-.gen-kind { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.gen-kind { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
 .gen-kind-btn { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 6px 8px; border: 0; border-radius: 9px; background: none; color: var(--ink-2); font: inherit; font-size: 14px; cursor: pointer; }
 .gen-kind-btn .icon { flex: none; }
 .gen-kind-btn.active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--shadow); }
@@ -3994,4 +3994,25 @@ html.touring * { scroll-margin: 64px 0 72px; }
   .dict-pack-item > summary .dict-sum { display: none; }
   .dict-row { flex-direction: column; gap: 1px; }
   .dict-row-k { flex: none; }
+}
+
+/* 地図に貼った画像（js/views/map-photo.js・js/mapphoto.js） */
+.mp { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-areas: "lead shot" "form shot"; gap: 14px 18px; align-items: start; }
+.mp-lead { grid-area: lead; min-width: 0; }
+.mp-form { grid-area: form; min-width: 0; }
+.mp-shot-wrap { grid-area: shot; }
+.mp-pick { flex-wrap: wrap; gap: 8px; }
+.mp-about { margin: 0; min-height: 2.6em; line-height: 1.7; }
+.mp-about.mp-bad { color: var(--danger, #b3261e); }
+.mp-shot-wrap { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.mp-shot { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); background: var(--map-bg); }
+.map-photo-part { display: flex; flex-direction: column; gap: 10px; }
+.map-photo-part .row { flex-wrap: wrap; gap: 8px; }
+.map-photo-part p { margin: 0; line-height: 1.7; }
+@media (max-width: 760px) {
+  .mp { grid-template-columns: minmax(0, 1fr); grid-template-areas: "lead" "shot" "form"; }
+  .mp-shot { max-width: 320px; }
+}
+@media (max-width: 420px) {
+  .gen-kind { grid-template-columns: minmax(0, 1fr); }
 }

@@ -366,6 +366,57 @@
   const toIdeas = () => { App.navigate('ideas', { tab: 'memo' }); return until(() => document.querySelector('#view .quick-add select')); };
   const toNotes = () => { App.navigate('ideas', { tab: 'notes' }); return until(() => document.querySelector('#view .ideas.notes')); };
   const ISLAND = ['island', '練習帳：小さな島の地図', exampleIsland];
+  /**
+   * 貼った地図の画像の例。
+   * 画像そのものは、この場で手描き風に描いて作る（重い絵を持ち歩かないため）。
+   * 本物の使い方では、自分で描いた地図や、ダウンロードした地図の画像を選ぶ。
+   */
+  const PHOTO = ['photo', '練習帳：貼った地図', (p, dry) => {
+    if (dry) { p.maps = ['手で描いた島']; return; }
+    const W = 720; const H = 460;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#f3ead6'; g.fillRect(0, 0, W, H);
+    // 方眼（手帳のます目のように）
+    g.strokeStyle = 'rgba(120,105,80,0.18)'; g.lineWidth = 1;
+    for (let x = 20; x < W; x += 20) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, H); g.stroke(); }
+    for (let y = 20; y < H; y += 20) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(W, y + 0.5); g.stroke(); }
+    // 海
+    g.fillStyle = '#bcd6de'; g.fillRect(0, 0, W, H);
+    g.globalAlpha = 0.25; g.fillStyle = '#f3ead6'; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
+    // 島（ゆらした円）
+    const pts = [];
+    for (let i = 0; i < 90; i++) {
+      const a = (i / 90) * Math.PI * 2;
+      const r = 150 + Math.sin(a * 3) * 34 + Math.sin(a * 7 + 1) * 17 + Math.sin(a * 13 + 2) * 8;
+      pts.push([W / 2 + Math.cos(a) * r * 1.22, H / 2 + Math.sin(a) * r * 0.86]);
+    }
+    g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
+    g.fillStyle = '#ded3b2'; g.fill();
+    g.lineWidth = 2.5; g.strokeStyle = '#4a4233'; g.stroke();
+    // 山と木（手描きの記号のように）
+    g.lineWidth = 2; g.lineJoin = 'round';
+    const hill = (x, y, w) => { g.beginPath(); g.moveTo(x - w, y); g.lineTo(x, y - w * 0.9); g.lineTo(x + w, y); g.stroke(); };
+    [[300, 200, 26], [340, 214, 20], [266, 216, 17], [430, 250, 22]].forEach(([x, y, w]) => hill(x, y, w));
+    const tree = (x, y) => { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 7); g.stroke(); g.beginPath(); g.arc(x, y - 12, 6, 0, Math.PI * 2); g.stroke(); };
+    [[430, 320], [452, 330], [408, 334], [470, 310], [250, 300], [228, 312]].forEach(([x, y]) => tree(x, y));
+    // 川
+    g.beginPath(); g.moveTo(312, 206); g.bezierCurveTo(330, 260, 300, 300, 330, 356); g.lineWidth = 2.5; g.strokeStyle = '#6d94a6'; g.stroke();
+    // 手で書いた字
+    g.fillStyle = '#4a4233'; g.font = 'italic 22px serif'; g.textAlign = 'center';
+    g.fillText('ここに 村', 520, 230);
+    g.font = 'italic 19px serif'; g.fillText('みなと', 250, 380);
+    const src = cv.toDataURL('image/webp', 0.9);
+    const grid = NS.MapPhoto.gridFor(W, H);
+    const m = NS.MapEngine.newMap('手で描いた島', {
+      preset: 'land', grid: [grid.gw, grid.gh], palette: 'parchment',
+      biome: false, stamps: false, rivers: false, towns: false, names: false, countries: false, landmarks: false, compass: false,
+    });
+    m.photo = { src, w: W, h: H };
+    m.style.kmPerCell = 2;
+    m.style.texture = false; m.style.vignette = false; m.style.title = 'none';
+    p.maps = [m];
+  }];
   /** 地図がまだない例（「現実の世界から作る」を試す） */
   const REAL = ['real', '練習帳：現実の世界の地図', (p) => { p.maps = []; }];
   /** 日本の本物の地図（拡大して見る）。作るのに、データを読む時間と、計算の時間がかかる。前に作った例は、枠が少しせまい（右上の島が切れる）ので、印を変えて作り直す */
@@ -490,6 +541,7 @@
     move: ['世界の地図を、広げて動かしてみる', 'hand', slowly(() => openExample(...WORLD, toLook, '世界の地図を、別の練習帳に作りました。2本の指で広げて（パソコンではホイール）、横へ動かしてみてください'))],
     nations: ['国の範囲を見て、直してみる', 'polygon', slowly(() => openExample(...NATIONS, toLook, '国が8つある地図を、別の練習帳に作りました。国の中を押すと、範囲が光ります。「広げる」「分ける」も試せます'))],
     erase: ['地図の「消す」を試す', 'eraser', slowly(() => openExample(...ISLAND, toMap, '島の地図を、別の練習帳に作りました。「消す」と「海・湖」でなぞって、ちがいを試せます'))],
+    photo: ['貼った地図の画像を、さわってみる', 'image', slowly(() => openExample(...PHOTO, toLook, '手で描いた絵を貼った地図を、別の練習帳に作りました。「地図の設定」の「貼った地図の画像」で、濃さを変えたり、隠したりできます'))],
     namehint: ['名前の付け方のヒントを読む', 'dice', slowly(() => openExample(...PEOPLE, toNames, '人物の一覧の「名前を考える」を押すと、候補の下に「名前の付け方のヒント」があります'))],
     ask: ['質問してみる', 'ask', () => NS.AskView.open()],
     aicost: ['AI の料金の画面を見る', 'yen', () => App.openSettings('ai')],
@@ -520,6 +572,7 @@
     marks: () => { NS.Marks.open(); return until(() => document.querySelector('.modal .marks')); },
     dict: () => { NS.Dict.openModal(''); return until(() => document.querySelector('.modal .dict-data')); },
     island: () => openExample(...ISLAND, toMap),
+    photo: () => openExample(...PHOTO, toLook),
     real: () => openExample(...REAL, toEmptyMap),
     nations: () => openExample(...NATIONS, toLook),
     zoom: () => openExample(...ZOOM, toLook),

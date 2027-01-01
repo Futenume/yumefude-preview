@@ -756,6 +756,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (p.crossAi != null) p.crossAi = arr(p.crossAi).filter((x) => x && typeof x === 'object' && str(x.k) && ['x', 'o', 'q'].includes(x.v)).map((x) => ({ k: str(x.k), v: x.v, c: str(x.c), t: str(x.t), w: str(x.w), h: str(x.h) })).slice(-3000); // 同じ画面で、AI に見てもらった答え（js/cross.js の askTake）
     p.maps.forEach((m) => {
       m.name = str(m.name) || '地図';
+      // 貼った地図の画像（js/mapphoto.js）。形が違うもの・大きすぎるものは外す
+      if (m.photo != null) {
+        const ph = NS.MapPhoto && NS.MapPhoto.norm ? NS.MapPhoto.norm(m.photo) : null;
+        if (ph) m.photo = ph; else delete m.photo;
+      }
       arr(m.areas).forEach((a) => {
         if (!a || typeof a !== 'object') return;
         a.color = color(a.color) || '#8c3b5e';
