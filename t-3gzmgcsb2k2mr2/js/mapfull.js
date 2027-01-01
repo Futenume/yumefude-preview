@@ -9,6 +9,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
  *   全画面のしくみ（Fullscreen API）が使えるときは、端末の上下のバーも隠す。使えない端末では、夢筆の中の帯だけを隠す
  *   （ブラウザのバーは残る。canFull で見分けて、画面にも書く）。
  * ・戻し方は、いつも画面に出す（.mapfull-bar）。Esc キーと、Android の「戻る」でも戻る
+ *   （札が地図の題名に重なるときは、左端の「>」で右へたたんで小さな丸いボタンにできる。「<」で元に戻る。
+ *    画面いっぱいをやめると、また開いた形に戻す。次に入ったときに、戻し方がすぐ目に入るように）。
  *   （js/util.js の closeOnBack。ブラウザの CloseWatcher を使う。履歴は増やさないので、そのあとの「戻る」は今までどおり）。
  * ・この 2 つは、別々にも、いっしょにも使える。地図の画面を出るときは leave() で、どちらも元に戻す。
  */
@@ -20,6 +22,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const emit = () => listeners.forEach((fn) => { try { fn(); } catch (e) { /* 何もしない */ } });
 
   let mine = false; // 画面いっぱいにするために、この機能が全画面にしたか（戻すときだけ、全画面もやめる）
+  let folded = false; // 札をたたんで、小さな丸いボタンだけにしているか
   let offBack = null; // Android の「戻る」の見張りをやめる関数
 
   /** いま、地図を画面いっぱいにしているか */
@@ -65,6 +68,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (!on) {
       root().classList.remove(CLASS);
       stopWatch();
+      folded = false; // 次に画面いっぱいにしたとき、戻し方がすぐ目に入るように、開いた形から始める
+      if (bar && bar.classList) bar.classList.remove('folded');
       const ours = mine; mine = false;
       if (ours && !otherFull() && fsOn() && NS.Immersive) NS.Immersive.exit();
       emit();
@@ -81,6 +86,32 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const toggleFull = (bar) => setFull(!isFull(), bar);
   /** 画面を描き直したとき：「戻る」の見張りを、新しい札につなぎ直す（画面いっぱいのままのときだけ） */
   function rearm(bar) { if (isFull()) watch(bar); }
+
+  /**
+   * 札をたたむ・開く（bar … 画面に出している札）。
+   * たたむと、札は小さな丸いボタン 1 つだけになり、下の地図が見えるようになる
+   */
+  function setFolded(want, bar) {
+    const on = !!want;
+    const paint = () => { if (bar && bar.classList) bar.classList.toggle('folded', on); };
+    if (on === folded) { paint(); return folded; }
+    folded = on;
+    paint();
+    emit();
+    return folded;
+  }
+  const toggleFold = (bar) => setFolded(!folded, bar);
+  /**
+   * たたむボタンの見た目。left … 札が左に寄っているとき（設定の「持つ手」が「左手で持つ」）。
+   * 矢印は、たたむ向き・開く向きをそのまま指す（右に寄った札は「>」でたたみ、「<」で開く）
+   */
+  function foldLook(left) {
+    const away = left ? 'left' : 'right'; // たたむ向き
+    const back = left ? 'right' : 'left'; // 開く向き
+    return folded
+      ? { folded: true, icon: back, label: '札を開く', title: '札を開いて、「もとの画面」などのボタンを出します' }
+      : { folded: false, icon: away, label: '札をたたむ', title: '札をたたんで、小さな丸いボタンにします（下の地図が見えます）' };
+  }
 
   /** 地図だけ横画面にする（できたら true）。設定の「画面の向き」は変えない */
   const turn = () => NS.Shape.turn('landscape');
@@ -110,6 +141,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   NS.MapFull = {
     get full() { return isFull(); },
     setFull, toggleFull, rearm, canFull, why,
+    get folded() { return folded; },
+    setFolded, toggleFold, foldLook,
     turn, upright, canTurn, turnedNow,
     leave,
     /** 変わったときに知らせる。戻り値を呼ぶと、やめる */

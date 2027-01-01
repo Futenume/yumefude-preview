@@ -250,6 +250,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (M.onKbd) window.removeEventListener('tsuzuri:keyboard', M.onKbd);
     if (M.offShape) M.offShape();
     if (M.offFull) M.offFull();
+    if (M.offHand) M.offHand();
     // 地図だけの横画面・画面いっぱいは、地図の画面を出たら元に戻す。
     // 地図を切り替えたときも、いったんここを通って開き直すので、次の画面が決まってから確かめる（js/app.js の render）
     setTimeout(() => { if (NS.App.route !== 'map') FULL.leave(); }, 0);
@@ -641,6 +642,20 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     M.bigBtn.setAttribute('aria-pressed', full ? 'true' : 'false');
     if (M.fullBar) M.fullBar.hidden = !full;
     if (M.fullTurn) { M.fullTurn.hidden = !canTurn; label(M.fullTurn, turned ? '縦に戻す' : '横画面'); }
+    syncFold();
+  }
+
+  /** たたむボタンの絵・名前と、札のたたんだ形を合わせる（「持つ手」で札が左に寄るときは、矢印も左右逆に） */
+  function syncFold() {
+    if (!M || !M.fullFold) return;
+    const left = document.documentElement.classList.contains('hand-left');
+    const look = FULL.foldLook(left);
+    clear(M.fullFold);
+    M.fullFold.appendChild(icon(look.icon, 18));
+    M.fullFold.title = look.title;
+    M.fullFold.setAttribute('aria-label', look.label);
+    M.fullFold.setAttribute('aria-expanded', look.folded ? 'false' : 'true');
+    if (M.fullBar) M.fullBar.classList.toggle('folded', look.folded);
   }
 
   function build() {
@@ -649,6 +664,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (M.onKbd) window.removeEventListener('tsuzuri:keyboard', M.onKbd);
     if (M.offShape) { M.offShape(); M.offShape = null; }
     if (M.offFull) { M.offFull(); M.offFull = null; }
+    if (M.offHand) { M.offHand(); M.offHand = null; }
     clear(M.view);
     const p = P();
     const mapSel = h('select', { class: 'input map-select', 'aria-label': '地図を選ぶ', onchange: (e) => {
@@ -711,7 +727,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     M.fullTurn = btn('横画面', { icon: 'turn', small: true, ghost: true, onClick: () => M.turnBtn.click() });
     M.fullOut = btn('もとの画面', { icon: 'shrink', small: true, onClick: () => { FULL.setFull(false); syncScreen(); if (M) resize(); } });
     // 上の帯を隠している間も拡大・縮小できるように、この札にもボタンを置く（指 2 本でも広げられる）
+    // 札が地図の題名などに重なるときのために、たためるようにする（たたむと、小さな丸いボタン 1 つだけになる）
+    M.fullFold = btn('', { icon: 'right', ghost: true, small: true, class: 'mapfull-fold', title: '札をたたみます', onClick: () => { FULL.toggleFold(M.fullBar); syncFold(); } });
     M.fullBar = h('div', { class: 'mapfull-bar', hidden: true, role: 'group', 'aria-label': '地図だけの表示' },
+      M.fullFold,
       h('span', { class: 'mapfull-note' }, '地図だけ'),
       btn('', { icon: 'minus', ghost: true, small: true, title: '縮小（-）', onClick: () => zoomBy(0.8) }),
       btn('', { icon: 'plus', ghost: true, small: true, title: '拡大（+）', onClick: () => zoomBy(1.25) }),
@@ -726,6 +745,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // 画面の向き・画面いっぱいが変わったら、ボタンの文と札を合わせ、地図を描き直す
     M.offShape = NS.Shape.onChange(syncScreen);
     M.offFull = FULL.onChange(() => { syncScreen(); if (M) resize(); });
+    M.offHand = NS.Hand.onChange(syncFold); // 「持つ手」を変えると、札の寄る側が変わるので、矢印も合わせる
     FULL.rearm(M.fullBar); // 画面いっぱいのまま描き直したとき：「戻る」の見張りを、新しい札につなぎ直す
     syncScreen();
     M.ro = new ResizeObserver(() => resize());

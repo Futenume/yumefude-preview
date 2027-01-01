@@ -624,16 +624,16 @@ window.OTAMESHI_CHAPTERS = function (ex) {
     },
     {
       key: 'mapbig', name: '地図を画面いっぱいに', title: '地図だけを、横画面や画面いっぱいで見る', icon: 'expand', own: 'mapbig',
-      what: '上の帯と下の切り替えを隠して、地図だけを画面いっぱいに出せます。地図の画面だけを横向きにもできます。',
+      what: '上の帯と下の切り替えを隠して、地図だけを画面いっぱいに出せます。地図の画面だけを横向きにもできます。右上の札は、たためます。',
       open: () => ex.island(),
-      close: () => { if (window.Tsuzuri && Tsuzuri.MapFull) Tsuzuri.MapFull.setFull(false); },
+      close: () => { if (window.Tsuzuri && Tsuzuri.MapFull) { Tsuzuri.MapFull.setFolded(false, document.querySelector('.mapfull-bar')); Tsuzuri.MapFull.setFull(false); } },
       steps: [
         { say: 'スマートフォンでは、上の帯と下の切り替えにはさまれて、地図が狭くなります。「画面いっぱい」を押します。', at: () => q('.btn', '画面いっぱい'), act: 'tap', then: () => q('.mapfull-bar'), slow: 1800, ok: () => document.documentElement.classList.contains('map-full') },
-        { say: '上の帯も、下の切り替えも消えて、地図だけになりました。自分で戻すまで、そのままです。', at: () => q('.map-stage'), ok: () => getComputedStyle(document.getElementById('topbar')).display === 'none' },
-        { say: '道具の列は残るので、選ぶ・動かす・拡大は、そのまま使えます。', at: () => q('.map-tools'), ok: () => getComputedStyle(q('.map-tools')).display !== 'none' },
+        { say: '上の帯も下の切り替えも消えました。道具の列は残るので、選ぶ・動かすは使えます。', at: () => q('.map-stage'), ok: () => getComputedStyle(document.getElementById('topbar')).display === 'none' && getComputedStyle(q('.map-tools')).display !== 'none' },
         { say: '戻し方は、いつも右上に出ています。拡大・縮小・全体も、ここから使えます。', at: () => q('.mapfull-bar'), ok: () => document.querySelectorAll('.mapfull-bar .btn').length >= 4 },
+        { say: '札が地図の題名に重なるときは、札の左端の「>」を押します。', at: () => q('.mapfull-fold'), act: 'tap', then: () => q('.mapfull-bar.folded'), slow: 1200, ok: () => document.querySelector('.mapfull-bar').classList.contains('folded') },
+        { say: '小さな丸いボタンだけになり、下の地図が見えます。もう一度押すと開きます。', at: () => q('.mapfull-fold'), act: 'tap', then: () => q('.mapfull-bar .btn', 'もとの画面'), slow: 1200, ok: () => !document.querySelector('.mapfull-bar').classList.contains('folded') },
         { say: '「もとの画面」で戻ります。Esc キーや、Android の「戻る」でも戻ります。', at: () => q('.mapfull-bar .btn', 'もとの画面'), act: 'tap', then: () => q('.map-topbar'), slow: 1800, ok: () => !document.documentElement.classList.contains('map-full') },
-        { say: 'もう一つ「横画面」もあります。地図の画面だけを横にして、ほかの画面の向きは変えません。', at: () => q('.map-screen'), ok: () => !!q('.map-screen') },
       ],
     },
     {
