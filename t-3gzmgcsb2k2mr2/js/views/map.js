@@ -12,6 +12,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const A = NS.Areas; // 領域（国など）の計算（js/areas.js）
   const AS = NS.MapAssets;
   const PHOTO = NS.MapPhoto; // 貼った地図の画像（js/mapphoto.js）
+  const FULL = NS.MapFull; // 地図だけの横画面と、画面いっぱい（js/mapfull.js）
 
   const TOOLS = [
     { id: 'select', label: '選択', icon: 'cursor', key: 'v', hint: 'クリックで選択、ドラッグで移動。何もない所をドラッグで範囲選択（Shift で追加）。Delete で削除' },
@@ -247,6 +248,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (M.ro) M.ro.disconnect();
     if (M.onKey) { document.removeEventListener('keydown', M.onKey); document.removeEventListener('keyup', M.onKeyUp); }
     if (M.onKbd) window.removeEventListener('tsuzuri:keyboard', M.onKbd);
+    if (M.offShape) M.offShape();
+    if (M.offFull) M.offFull();
+    // 地図だけの横画面・画面いっぱいは、地図の画面を出たら元に戻す。
+    // 地図を切り替えたときも、いったんここを通って開き直すので、次の画面が決まってから確かめる（js/app.js の render）
+    setTimeout(() => { if (NS.App.route !== 'map') FULL.leave(); }, 0);
     document.querySelectorAll('.popover').forEach((x) => x.remove());
     M = null;
   };
@@ -254,6 +260,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   // ───── 地図がないとき ─────
   function renderEmpty() {
     document.documentElement.classList.remove('on-map');
+    FULL.leave(); // 地図が 1 つも無い画面では、帯を隠したままにしない（戻す札も出ないため）
     clear(M.view);
     M.view.appendChild(h('div', { class: 'map-empty' },
       h('div', { class: 'empty big' },
@@ -611,10 +618,37 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
   }
 
+  /**
+   * 「横画面」「画面いっぱい」のボタンと、画面いっぱいのときの札を、いまの様子に合わせる（js/mapfull.js）。
+   * 本体を回したとき・全画面が外から解けたときにも呼ばれる
+   */
+  function syncScreen() {
+    if (!M || !M.turnBtn) return;
+    const canTurn = FULL.canTurn();
+    const turned = FULL.turnedNow();
+    const full = FULL.full;
+    const label = (b, text) => { const sp = b.querySelector('span'); if (sp) sp.textContent = text; };
+    M.turnBtn.hidden = !canTurn;
+    label(M.turnBtn, turned ? '縦に戻す' : '横画面');
+    M.turnBtn.title = turned
+      ? '画面を縦に戻します（ほかの画面の向きは変えていません）'
+      : '地図だけを横画面で見ます。端末の「自動回転」を切っていても横になり、地図を出れば元の向きに戻ります';
+    M.turnBtn.setAttribute('aria-pressed', turned ? 'true' : 'false');
+    label(M.bigBtn, full ? 'もとの画面' : '画面いっぱい');
+    M.bigBtn.title = full
+      ? '上の帯と、画面を切り替える列を、もう一度出します（Esc キーでも戻ります）'
+      : `地図だけを画面いっぱいに出し、自分で戻すまで、そのままにします。${FULL.why()}`;
+    M.bigBtn.setAttribute('aria-pressed', full ? 'true' : 'false');
+    if (M.fullBar) M.fullBar.hidden = !full;
+    if (M.fullTurn) { M.fullTurn.hidden = !canTurn; label(M.fullTurn, turned ? '縦に戻す' : '横画面'); }
+  }
+
   function build() {
     if (M.ro) M.ro.disconnect();
     if (M.onKey) { document.removeEventListener('keydown', M.onKey); document.removeEventListener('keyup', M.onKeyUp); }
     if (M.onKbd) window.removeEventListener('tsuzuri:keyboard', M.onKbd);
+    if (M.offShape) { M.offShape(); M.offShape = null; }
+    if (M.offFull) { M.offFull(); M.offFull = null; }
     clear(M.view);
     const p = P();
     const mapSel = h('select', { class: 'input map-select', 'aria-label': '地図を選ぶ', onchange: (e) => {
@@ -626,6 +660,22 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     M.redoBtn = btn('', { icon: 'redo', ghost: true, title: 'やり直す（Ctrl+Shift+Z）', onClick: redo });
     const layersBtn = btn('レイヤー', { icon: 'layers', small: true, ghost: true, title: 'レイヤーの表示・ロック' });
     layersBtn.addEventListener('click', () => UI.popover(layersBtn, layersPane()));
+
+    // ── 地図だけの横画面・地図を画面いっぱいに（js/mapfull.js） ──
+    // スマートフォンの縦画面では、上の帯と下の切り替えの間にはさまれて、地図が画面の一部にしか出ない。
+    // 横にする・帯を隠す、の 2 つを別々にも、いっしょにも使えるようにする
+    M.turnBtn = btn('横画面', { icon: 'turn', small: true, ghost: true, class: 'map-turn zoom-ok', onClick: async () => {
+      if (FULL.turnedNow()) { FULL.upright(); syncScreen(); return; }
+      if (!(await FULL.turn())) { if (M) toast('この端末では、ボタンで横にできませんでした。端末の「自動回転」を入れて、本体を横にしてください'); }
+      syncScreen();
+    } });
+    M.bigBtn = btn('画面いっぱい', { icon: 'expand', small: true, ghost: true, class: 'map-big zoom-ok', onClick: () => {
+      const on = FULL.toggleFull(M.fullBar);
+      syncScreen();
+      if (M) resize();
+      // できないことは、画面にも正直に書く（端末のバーまでは隠せないとき）
+      if (on && !FULL.canFull()) toast(FULL.why());
+    } });
     const top = h('div', { class: 'map-topbar' },
       mapSel,
       h('div', { class: 'toolbar-group zoom-ok' }, M.undoBtn, M.redoBtn),
@@ -634,6 +684,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         btn('', { icon: 'minus', ghost: true, class: 'zoom-ok', title: '縮小（-）', onClick: () => zoomBy(0.8) }),
         btn('', { icon: 'plus', ghost: true, class: 'zoom-ok', title: '拡大（+）', onClick: () => zoomBy(1.25) }),
         btn('全体', { ghost: true, small: true, title: '全体を表示（0）', onClick: fit })),
+      h('div', { class: 'toolbar-group map-screen' }, M.turnBtn, M.bigBtn),
       h('div', { class: 'toolbar-group' },
         layersBtn,
         btn('画像で保存', { icon: 'image', small: true, title: '地図を画像（PNG・JPEG）にして保存する', onClick: exportDialog }),
@@ -656,12 +707,27 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     M.progress = h('div', { class: 'map-progress', hidden: true });
     M.zoomBar = ZOOM.bar();
     M.pad = GLIDE.build();
-    M.stage = h('div', { class: 'map-stage' }, M.canvas, M.pad, M.hint, M.draftBar, M.progress, M.zoomBar);
+    // 画面いっぱいのときに出す札。戻し方をいつも画面に出しておく（Esc と Android の「戻る」でも戻る。js/mapfull.js）
+    M.fullTurn = btn('横画面', { icon: 'turn', small: true, ghost: true, onClick: () => M.turnBtn.click() });
+    M.fullOut = btn('もとの画面', { icon: 'shrink', small: true, onClick: () => { FULL.setFull(false); syncScreen(); if (M) resize(); } });
+    // 上の帯を隠している間も拡大・縮小できるように、この札にもボタンを置く（指 2 本でも広げられる）
+    M.fullBar = h('div', { class: 'mapfull-bar', hidden: true, role: 'group', 'aria-label': '地図だけの表示' },
+      h('span', { class: 'mapfull-note' }, '地図だけ'),
+      btn('', { icon: 'minus', ghost: true, small: true, title: '縮小（-）', onClick: () => zoomBy(0.8) }),
+      btn('', { icon: 'plus', ghost: true, small: true, title: '拡大（+）', onClick: () => zoomBy(1.25) }),
+      btn('全体', { ghost: true, small: true, title: '全体を表示（0）', onClick: fit }),
+      M.fullTurn, M.fullOut);
+    M.stage = h('div', { class: 'map-stage' }, M.canvas, M.pad, M.hint, M.draftBar, M.progress, M.zoomBar, M.fullBar);
     M.inspector = h('aside', { class: 'map-inspector', 'aria-label': '地図の詳細' });
     M.layout = h('div', { class: 'map-layout' + (NS.Shape.drawers() ? '' : ' sheet-open') }, M.toolbar, M.stage, M.inspector);
     M.view.append(top, M.layout);
 
     bindEvents();
+    // 画面の向き・画面いっぱいが変わったら、ボタンの文と札を合わせ、地図を描き直す
+    M.offShape = NS.Shape.onChange(syncScreen);
+    M.offFull = FULL.onChange(() => { syncScreen(); if (M) resize(); });
+    FULL.rearm(M.fullBar); // 画面いっぱいのまま描き直したとき：「戻る」の見張りを、新しい札につなぎ直す
+    syncScreen();
     M.ro = new ResizeObserver(() => resize());
     M.ro.observe(M.stage);
     // スマートフォンで地名などを打つとき（キーボードが出た・しまった）、打っている欄と、選んだ所が見えるようにする。
@@ -1793,7 +1859,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       }
     }
     if (e.key === 'Escape') {
-      if (M.draft) { M.draft = null; updateHint(); draw(true); } else if (PREF.tool === 'area' && NAT.escape()) draw(true); else { M.sel = []; M.vertex = null; renderInspector(); draw(true); }
+      // 下書き・選んだ物を先に終わらせ、ほかに終わらせるものが無いときだけ、画面いっぱいをやめる
+      if (M.draft) { M.draft = null; updateHint(); draw(true); } else if (PREF.tool === 'area' && NAT.escape()) draw(true);
+      else if (M.sel.length || M.vertex) { M.sel = []; M.vertex = null; renderInspector(); draw(true); }
+      else if (FULL.full) { FULL.setFull(false); syncScreen(); resize(); }
+      else { M.sel = []; M.vertex = null; renderInspector(); draw(true); }
       return;
     }
     if (e.key === 'Enter' && M.draft) { finishDraft(); return; }
