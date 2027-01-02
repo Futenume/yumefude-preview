@@ -1926,6 +1926,8 @@ html.kbd-up .rm { min-height: 0; }
 .news-kind.is-change { background: var(--surface-3); color: var(--ink-2); }
 .news-kind.is-fix { border-color: var(--line-strong); color: var(--ink-2); }
 .news-go .icon { order: 2; }
+/* 「…を開く」の名前が長いときは、折り返して画面からはみ出さないようにする */
+.news-go { white-space: normal; text-align: left; max-width: 100%; }
 .news-where { margin: 0; color: var(--ink-2); }
 @media (pointer: coarse) { .news-go, .update-news { min-height: 44px; padding-inline: 14px; } }
 /* 狭い画面：1段目に「お知らせ」、2段目に題（右の印は、2段の真ん中） */
@@ -4160,6 +4162,24 @@ html.hand-left .map-zoombar { left: auto; right: 12px; align-items: flex-end; }
 .hand-shot.is-right .hand-rail { left: auto; right: 3px; }
 .hand-dot { position: absolute; right: 4px; bottom: 4px; width: 11px; height: 6px; border-radius: 999px; background: currentColor; }
 .hand-shot.is-left .hand-dot { right: auto; left: 15px; }
+
+/* ───── 画面の言葉・作品の言葉（js/i18n.js・js/views/worklang-dialog.js） ───── */
+.lang-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.lang-pick {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 12px;
+  border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink-2);
+  line-height: 1.25; cursor: pointer; min-height: 44px;
+}
+.lang-pick:hover { background: var(--surface-2); }
+.lang-pick.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.lang-pick:disabled { opacity: 0.55; cursor: progress; }
+.lang-name { font-size: 14px; font-weight: 600; }
+.lang-pick .lang-ja { font-size: 11.5px; }
+.lang-pick.active .lang-ja { color: inherit; opacity: 0.85; }
+.wl-body { display: flex; flex-direction: column; gap: 10px; }
+.wl-say { margin: 0; font-weight: 600; }
+.wl-changes { margin: 0; padding-left: 1.2em; color: var(--ink-2); }
+.wl-changes li { margin: 2px 0; }
 
 /* ───── 題名を調べる（js/views/title-dialog.js） ───── */
 .tt-body { display: flex; flex-direction: column; gap: 10px; }

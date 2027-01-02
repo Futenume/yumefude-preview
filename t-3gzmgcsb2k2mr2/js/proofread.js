@@ -321,7 +321,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    */
   function proofread(text, opts) {
     opts = opts || {};
-    const enabled = (id) => (opts.rules && Object.prototype.hasOwnProperty.call(opts.rules, id) ? !!opts.rules[id] : RULE_MAP[id].default);
+    // 作品の言葉が日本語でないときは、日本語だけのルール（ら抜き・敬体常体など）を止める（かっこの対応だけ残す）
+    const off = (opts.lang && opts.lang !== 'ja' && NS.WorkLang && NS.WorkLang.rulesOff) ? NS.WorkLang.rulesOff(opts.lang) : null;
+    const enabled = (id) => (off && off[id] ? false
+      : (opts.rules && Object.prototype.hasOwnProperty.call(opts.rules, id) ? !!opts.rules[id] : RULE_MAP[id].default));
     const a = T.analyze(text || '');
     const m = a.masked;
     const issues = [];

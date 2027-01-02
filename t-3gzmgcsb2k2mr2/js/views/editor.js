@@ -147,6 +147,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         btn('', { icon: 'dict', ghost: true, title: '辞書で調べる（選んだ語）', onClick: () => openDict() }),
         btn('', { icon: 'history', ghost: true, title: '版の保存と履歴', onClick: openHistory }),
         S.vBtn = btn('', { icon: 'vertical', ghost: true, title: '縦書きで書く（もう一度押すと横書き）', onClick: () => setVertical(!S.vertical) }),
+
         btn('', { icon: 'eye', ghost: true, title: '集中モード（本文だけを大きく表示。Esc で戻る）', onClick: () => setFocusMode(true) }),
         btn('', { icon: 'panel', ghost: true, title: '添削パネルを表示/隠す', onClick: () => togglePanel() })));
 
@@ -231,6 +232,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // （ここでも行うと、話を開くたびに写しを2回作り、画面の組み立て（レイアウト）を余分に2回させてしまう）
     // 縦書きで書けるかの確かめ（画面を組み立て直させる）は、縦書きにするときだけ
     setVertical(!!PREF.vertical && supportsVertical(), true, true);
+    if (S.vBtn) S.vBtn.hidden = !verticalAllowed(); // 日本語以外の作品では、縦書きのボタンを出さない
   }
 
   // ───── 縦書きで書く ─────
@@ -249,7 +251,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     } catch (e) { verticalOK = false; }
     return verticalOK;
   }
+  /** 縦書きで書けるか（日本語の作品だけ。ほかの言葉では、縦書きのボタンを出さない） */
+  function verticalAllowed() {
+    const p = P();
+    return !NS.WorkLang || !p || NS.WorkLang.vertical(NS.WorkLang.of(p));
+  }
   function setVertical(on, quiet, noFit) {
+    if (on && !verticalAllowed()) on = false;
     if (on && !supportsVertical()) { toast('このブラウザでは縦書きで書けません。プレビューで縦書きを確かめてください', 'error'); on = false; }
     const caret = S.textarea.selectionStart;
     S.vertical = !!on;
@@ -751,7 +759,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         readings: NS.Readings ? NS.Readings.index(NS.Readings.collect(p)) : null,
         names: p.entries.reduce((a, e) => a.concat([e.name], e.aliases || []), []),
         found: NS.Notes.names(p), // 創作ノートが本文から見つけた名前（オンのときだけ。前に読んだときのもの）
-        title: S.ch.title, writing: writingAt(), onWait: (from, to) => { S.waitLine = [from, to]; },
+        title: S.ch.title, writing: writingAt(), lang: NS.WorkLang ? NS.WorkLang.of(p) : 'ja',
+        onWait: (from, to) => { S.waitLine = [from, to]; },
       });
     } catch (e) { console.error(e); return []; }
   }
@@ -2003,6 +2012,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function panelStats() {
     const p = P();
     const st = T.stats(S.textarea.value);
+    // 作品の言葉（日本語以外では、原稿用紙・漢字の割合など日本語だけの数は出さない）
+    const lang = NS.WorkLang ? NS.WorkLang.of(p) : 'ja';
+    const jaWork = !NS.WorkLang || NS.WorkLang.isJa(lang);
+    const words = jaWork ? 0 : NS.WorkLang.count(S.textarea.value, lang).words;
+    const spaced = !jaWork && NS.WorkLang.spaced(lang);
     let total = 0;
     const rows = p.chapters.map((c, i) => {
       const n = countOf(c, c.id === S.ch.id ? S.textarea.value : c.body);
@@ -2021,14 +2035,16 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       h('h3', { class: 'panel-h' }, 'この話'),
       h('dl', { class: 'stat-grid' },
         stat('文字数（空白除く）', UI.fmtNum(st.charsNoSpace) + '字'),
-        stat('原稿用紙換算', st.pages + '枚'),
-        stat('会話文の割合', pct(st.dialogueRatio)),
-        stat('漢字の割合', pct(st.kanjiRatio)),
-        stat('文の数', UI.fmtNum(st.sentences)),
-        stat('平均の文の長さ', st.avgSentence.toFixed(1) + '字'),
+        spaced ? stat('語数', UI.fmtNum(words) + '語') : null,
+        jaWork ? stat('原稿用紙換算', st.pages + '枚') : null,
+        jaWork ? stat('会話文の割合', pct(st.dialogueRatio)) : null,
+        jaWork ? stat('漢字の割合', pct(st.kanjiRatio)) : null,
+        jaWork ? stat('文の数', UI.fmtNum(st.sentences)) : null,
+        jaWork ? stat('平均の文の長さ', st.avgSentence.toFixed(1) + '字') : null,
         stat('段落数', UI.fmtNum(st.paragraphs)),
-        stat('読了目安', Math.max(1, Math.round(st.readingMinutes)) + '分')),
-      h('p', { class: 'small muted' }, '漢字の割合は3割前後が読みやすいと言われます。'),
+        stat('読了目安', (spaced ? Math.max(1, Math.ceil(words / 250)) : Math.max(1, Math.round(st.readingMinutes))) + '分')),
+      jaWork ? h('p', { class: 'small muted' }, '漢字の割合は3割前後が読みやすいと言われます。')
+        : h('p', { class: 'small muted' }, '原稿用紙・漢字の割合・文の数は、日本語の作品だけに出します。'),
       h('h3', { class: 'panel-h' }, '作品全体'),
       h('div', { class: 'goal' },
         h('div', { class: 'goal-row' }, h('span', null, UI.fmtNum(total) + '字'), goalTotal ? h('span', { class: 'muted small' }, '目標 ' + UI.fmtNum(goalTotal) + '字') : null),

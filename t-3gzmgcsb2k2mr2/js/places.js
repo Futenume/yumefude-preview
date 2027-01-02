@@ -71,6 +71,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     map: { path: '「地図」', work: true, go: () => A().navigate('map') },
     score: { path: '「採点」', work: true, go: () => NS.ScoreView.open() },
     titlecheck: { path: '画面の上の題名 →「題名を調べる」', work: true, go: () => NS.TitleDialog.open({ title: (A().project || {}).title, project: A().project }) },
+    worklang: { path: '画面の上の題名 →「作品の言葉」', work: true, label: '作品の言葉', go: () => NS.WorkLangDialog.open(A().project) },
 
     // 書き出し
     export: { path: '「書き出し・バックアップ」', work: true, go: () => {

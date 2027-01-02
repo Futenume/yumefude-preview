@@ -158,7 +158,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
 
     function update() {
-      const res = PB.convertChapters(chaptersFor(), format, PREF);
+      // 作品の言葉が日本語でないときは、「半角の ! ? を全角に」は使わない（英語などの文が崩れるため）
+      const jaWork = !NS.WorkLang || NS.WorkLang.isJa(NS.WorkLang.of(NS.App.project));
+      const res = PB.convertChapters(chaptersFor(), format, jaWork ? PREF : Object.assign({}, PREF, { fullwidthMarks: false, indent: 'keep' }));
       out.value = res.text;
       clear(info);
       const st = res.stats;

@@ -53,6 +53,15 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** 画面とは別に動くスクリプトの URL（このサイトの sw.js と、地図の計算をする js/realwork.js だけ） */
   function swURL(u) { return swPolicy ? swPolicy.createScriptURL(u) : u; }
 
+  // ───── 画面の言葉（js/i18n.js） ─────
+  // 画面に出す文字は、ここを通る。選んだ言葉の表にあれば、その言葉にする（無ければ日本語のまま）。
+  // 作品の題名・設定資料の名前など、書いた人の言葉は same() で包み、訳さない。
+  const tr = (s) => (NS.I18N && NS.I18N.t ? NS.I18N.t(s) : s);
+  /** 書いた人の言葉（訳さずに、そのまま出す） */
+  function same(text) { return document.createTextNode(text == null ? '' : String(text)); }
+  /** 言葉の表で置きかえる、しるしの名前 */
+  const TR_ATTR = { title: 1, placeholder: 1, 'aria-label': 1, 'aria-description': 1, alt: 1 };
+
   function h(tag, props, ...children) {
     const el = document.createElement(tag);
     if (props) {
@@ -68,6 +77,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
         else if ((k === 'href' || k === 'src') && /^\s*(javascript|vbscript|data:text\/html)/i.test(String(v).replace(/[\u0000-\u001f]/g, ''))) continue; // 危ない URL は付けない
         else if (v === true) el.setAttribute(k, '');
+        else if (TR_ATTR[k]) el.setAttribute(k, tr(String(v)));
         else el.setAttribute(k, v);
       }
     }
@@ -87,7 +97,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (c == null || c === false) return;
       if (Array.isArray(c)) append(el, c);
       else if (c instanceof Node) el.appendChild(c);
-      else el.appendChild(document.createTextNode(String(c)));
+      else el.appendChild(document.createTextNode(tr(String(c))));
     });
   }
 
@@ -242,7 +252,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       el = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' });
       document.body.appendChild(el);
     }
-    el.textContent = msg;
+    el.textContent = tr(msg);
     if (action && action.label) {
       el.appendChild(h('button', { type: 'button', class: 'toast-action', onclick: () => { el.className = ''; action.onClick(); } }, action.label));
     }
@@ -635,7 +645,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   NS.UI = {
-    h, append, put, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, printRoot, pickFile, readFileText,
+    h, same, append, put, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, printRoot, pickFile, readFileText,
     fmtDate, relTime, today, fmtNum, safeFilename, field, lsGet, lsSet, SWATCHES, afterPaint, hideToast, closeOnBack,
     /** その名前の絵があるか（ない名前は icon() が「i」の絵で代わりに描く。説明の文のボタンの絵を確かめるのに使う） */
     hasIcon: (name) => Object.prototype.hasOwnProperty.call(ICONS, name),

@@ -84,6 +84,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     document.addEventListener('beforeinput', (e) => {
       if (e.inputType !== 'insertText' || e.data !== ' ' || e.isComposing || !e.cancelable) return;
       if (App.settings.fullSpace === false || spaceWithShift || App.programmaticInput > 0) return;
+      // 作品の言葉が英語・韓国語のときは、全角の空白を入れない（単語の区切りに半角を使うため）
+      if (NS.WorkLang && App.project && !NS.WorkLang.fullSpace(NS.WorkLang.of(App.project))) return;
       const ta = e.target;
       if (!App.fullSpaceTarget(ta) || App.wantsHalfSpace(ta.value, ta.selectionStart)) return;
       e.preventDefault();
@@ -401,14 +403,17 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         if (v != null && v.trim()) { App.project.title = v.trim(); App.touch(); renderChrome(); }
       };
       const titleBtn = h('button', {
-        type: 'button', class: 'project-title-btn', title: '作品名を変更・題名を調べる',
+        type: 'button', class: 'project-title-btn', title: '作品名を変更・題名を調べる・作品の言葉',
       }, App.project.title);
       titleBtn.addEventListener('click', () => UI.menu(titleBtn, [
         { label: '作品名を変更', icon: 'pen', onClick: rename },
         { label: '題名を調べる（同じ題名がないか）', icon: 'search', onClick: () => {
           if (NS.TitleDialog) NS.TitleDialog.open({ title: App.project.title, project: App.project });
         } },
-      ]));
+        NS.WorkLangDialog ? { label: '作品の言葉（' + NS.WorkLang.label(NS.WorkLang.of(App.project)) + '）', icon: 'globe', onClick: () => {
+          NS.WorkLangDialog.open(App.project, () => renderChrome());
+        } } : null,
+      ].filter(Boolean)));
       titleEl.appendChild(titleBtn);
     } else {
       titleEl.appendChild(h('span', { class: 'muted' }, '作品を選んでください'));
@@ -741,6 +746,43 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       return box;
     };
     // 持つ手に合わせて、メニューとボタンを寄せる側を選ぶ（js/hand.js）
+    // ───── 画面の言葉（js/i18n.js） ─────
+    const langSection = () => {
+      const I = NS.I18N;
+      if (!I) return null;
+      const say = h('span', { class: 'field-hint', 'aria-live': 'polite' });
+      const fill = () => {
+        const now = I.now();
+        btns.forEach((b) => {
+          const on = b.dataset.v === now;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+        const t = I.isJa() ? I.t('日本語で表示しています。') : I.t('画面の言葉を変えました。') + '（' + I.nameOf(now) + '）';
+        if (say.textContent !== t) say.textContent = t;
+      };
+      const btns = I.LANGS.map(([code, label, ja]) => h('button', {
+        type: 'button', class: 'lang-pick', dataset: { v: code }, lang: I.HTML[code],
+        onclick: async () => {
+          if (I.now() === code) return;
+          btns.forEach((b) => { b.disabled = true; });
+          let ok = true;
+          try { await I.set(code); } catch (e) { ok = false; console.warn(e); }
+          btns.forEach((b) => { b.disabled = false; });
+          if (!ok) { toast('言葉の表を読み込めませんでした', 'error'); return; }
+          // 画面を作り直してから、設定をもう一度開く（選んだ言葉で出す）
+          document.querySelectorAll('.modal-overlay').forEach((o) => o.remove());
+          App.navigate(App.route, App.params);
+          App.openSettings('view');
+        },
+      }, h('span', { class: 'lang-name' }, label), code === 'ja' ? null : h('span', { class: 'lang-ja muted small' }, ja)));
+      fill();
+      return h('div', { class: 'field lang-settings' },
+        h('span', { class: 'field-label' }, '画面の言葉'),
+        h('div', { class: 'lang-picks', role: 'group', 'aria-label': '画面の言葉' }, btns),
+        say,
+        h('span', { class: 'field-hint' }, '訳していない所は、日本語のまま出ます。使い方の練習・「質問する」の答え・お知らせ・採点の中身・辞書は、日本語だけです。作品に書いた文章は、訳しません。'));
+    };
     const handSection = () => {
       const H = NS.Hand;
       if (!H) return null;
@@ -782,6 +824,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     };
     const SETTINGS_PANES = {
       view: () => h('div', { class: 'stack' },
+        langSection(),
         UI.field('テーマ', select(s.theme, [['auto', '端末に合わせる'], ['light', 'ライト'], ['sepia', 'セピア（原稿用紙風）'], ['dark', 'ダーク']], (v) => { s.theme = v; changed(); }),
           // ホーム画面に入れたアプリの下の帯は、ページから色を変えられない（Chrome の決まった色で、端末のライト・ダークに合わせて変わる）
           App.androidApp() ? 'ホーム画面のアプリでは、下の帯（ホーム・戻るなどのボタン）の色は、端末のライト・ダークの設定に合わせて変わります（ライトは白、ダークは黒に近い色。アプリの側からは変えられません）。帯と画面の色をそろえたいときは「端末に合わせる」を選んでください。' : null),
@@ -1495,6 +1538,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** 作品を読む前の用意（色・全画面・保存の場所） */
   async function prepare() {
     setupPWA();
+    // 画面の言葉（前に選んでいれば、その言葉の表を読み込む。日本語のときは何も読み込まない）
+    if (NS.I18N) {
+      try { await NS.I18N.init(); } catch (e) { console.warn(e); }
+      // 言葉を変えたら、メニューや上の帯も作り直す（画面の中身は App.navigate が作り直す）
+      NS.I18N.watch(() => { try { renderChrome(); } catch (e) { console.warn(e); } });
+    }
     App.applySettings();
     installFullSpace();
     // スマホ・タブレットでは、ゲームのアプリのように全画面で使う（js/immersive.js）

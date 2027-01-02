@@ -113,12 +113,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       '</w:sectPr>';
   }
 
+  // 作品の言葉（Word の中の言葉の印）
+  let docLang = 'ja-JP';
   function stylesXml(L, fontName) {
     const f = esc(fontName);
     const font = `<w:rFonts w:ascii="${f}" w:eastAsia="${f}" w:hAnsi="${f}" w:cs="${f}"/>`;
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-      '<w:docDefaults><w:rPrDefault><w:rPr>' + font + `<w:kern w:val="2"/><w:sz w:val="${L.sizeHalf}"/><w:szCs w:val="${L.sizeHalf}"/><w:lang w:val="en-US" w:eastAsia="ja-JP" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>` +
+      '<w:docDefaults><w:rPrDefault><w:rPr>' + font + `<w:kern w:val="2"/><w:sz w:val="${L.sizeHalf}"/><w:szCs w:val="${L.sizeHalf}"/><w:lang w:val="${docLang === 'ja-JP' ? 'en-US' : docLang}" w:eastAsia="${docLang}" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>` +
       '<w:pPrDefault><w:pPr><w:widowControl w:val="0"/><w:snapToGrid w:val="1"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr></w:pPrDefault></w:docDefaults>' +
       // 字の大きさは「標準」のスタイルにも書く（LibreOffice は、ここに書かないと、1行の字数を12ポイントの字として数えてしまう）
       `<w:style w:type="paragraph" w:default="1" w:styleId="a"><w:name w:val="Normal"/><w:qFormat/><w:rPr><w:sz w:val="${L.sizeHalf}"/><w:szCs w:val="${L.sizeHalf}"/></w:rPr></w:style>` +
@@ -138,8 +140,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    */
   function build(project, opts) {
     opts = opts || {};
+    // 作品の言葉：日本語のときだけ縦書き・原稿用紙の形にできる
+    const wlang = NS.WorkLang ? NS.WorkLang.of(project) : 'ja';
+    docLang = NS.WorkLang ? NS.WorkLang.msLang(wlang) : 'ja-JP';
     const o = {
-      vertical: opts.vertical !== false,
+      vertical: opts.vertical !== false && (!NS.WorkLang || NS.WorkLang.vertical(wlang)),
       paper: opts.paper === 'B5' ? 'B5' : 'A4',
       chars: Math.max(10, Math.min(60, +opts.chars || 40)),
       lines: Math.max(5, Math.min(60, +opts.lines || 34)),
@@ -205,7 +210,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
         '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>' },
       { name: 'docProps/core.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
-        '<dc:title>' + esc(title) + '</dc:title>' + (author ? '<dc:creator>' + esc(author) + '</dc:creator>' : '') + '<dc:language>ja-JP</dc:language>' +
+        '<dc:title>' + esc(title) + '</dc:title>' + (author ? '<dc:creator>' + esc(author) + '</dc:creator>' : '') + '<dc:language>' + docLang + '</dc:language>' +
         '<dcterms:created xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:modified></cp:coreProperties>' },
       { name: 'docProps/app.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>夢筆</Application></Properties>' },
       { name: 'word/_rels/document.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +

@@ -102,9 +102,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     return `${s.slice(0, 8)}-${s.slice(8, 12)}-4${s.slice(13, 16)}-a${s.slice(17, 20)}-${s.slice(20, 32)}`;
   }
 
+  // 作品の言葉（EPUB の中の言葉の印。日本語以外のときだけ変わる）
+  let docLang = 'ja';
   function xhtml(title, body, vertical, bodyClass) {
     return '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n' +
-      '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="ja" lang="ja" class="' + (vertical ? 'vrtl' : 'hltr') + '">\n' +
+      '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="' + docLang + '" lang="' + docLang + '" class="' + (vertical ? 'vrtl' : 'hltr') + '">\n' +
       '<head>\n<meta charset="UTF-8"/>\n<title>' + esc(title) + '</title>\n<link rel="stylesheet" type="text/css" href="style.css"/>\n</head>\n' +
       '<body' + (bodyClass ? ' class="' + bodyClass + '"' : '') + '>\n' + body + '\n</body>\n</html>\n';
   }
@@ -143,7 +145,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
    */
   function build(project, opts) {
     opts = opts || {};
-    const vertical = opts.vertical !== false;
+    // 作品の言葉：日本語のときだけ縦書きにできる（ほかの言葉は横書き）
+    const wlang = NS.WorkLang ? NS.WorkLang.of(project) : 'ja';
+    docLang = NS.WorkLang ? NS.WorkLang.htmlLang(wlang) : 'ja';
+    const vertical = opts.vertical !== false && (!NS.WorkLang || NS.WorkLang.vertical(wlang));
     const title = clean(opts.title || project.title || '無題');
     const author = clean(opts.author != null ? opts.author : (project.author || ''));
     const chapters = (opts.chapters || project.chapters || []).filter((c) => c);
@@ -171,7 +176,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       '<dc:identifier id="uid">' + uid + '</dc:identifier>\n' +
       '<dc:title>' + esc(title) + '</dc:title>\n' +
       (author ? '<dc:creator>' + esc(author) + '</dc:creator>\n' : '') +
-      '<dc:language>ja</dc:language>\n' +
+      '<dc:language>' + docLang + '</dc:language>\n' +
       '<meta property="dcterms:modified">' + modified + '</meta>\n' +
       '</metadata>\n<manifest>\n' +
       '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\n' +
