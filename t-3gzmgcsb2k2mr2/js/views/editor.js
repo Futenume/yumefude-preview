@@ -158,7 +158,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       class: 'editor-input', spellcheck: false, 'aria-label': '本文', placeholder: 'ここに本文を書きます。\n\n段落の頭は全角スペースで字下げ、会話は「」で囲みます。ルビは |漢字《かんじ》 、傍点は《《強調》》と書けます。',
     });
     S.textarea.value = S.ch.body;
-    S.sheet = h('div', { class: 'editor-sheet' }, S.backdrop, S.textarea);
+    // 縦書きのカーソルは細い横線なので、見つけにくい。いま書いている列に薄い帯を出し、カーソルの所に太い印を出す
+    S.caretCol = h('div', { class: 'caret-col', 'aria-hidden': 'true', hidden: true });
+    S.caretBar = h('div', { class: 'caret-bar', 'aria-hidden': 'true', hidden: true });
+    S.sheet = h('div', { class: 'editor-sheet' }, S.backdrop, S.caretCol, S.caretBar, S.textarea);
     S.scroll = h('div', { class: 'editor-scroll' }, S.sheet);
     S.issueBar = h('div', { class: 'issue-bar', hidden: true });
     S.status = h('div', { class: 'editor-status' });
@@ -193,7 +196,15 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // イベント
     S.textarea.addEventListener('input', onInput);
     // 書いている間は、打った行がキーボードの裏に入らないように見張る
-    S.textarea.addEventListener('input', () => { if (S && S.layout.classList.contains('typing-body')) queueKeep(); });
+    // 縦書きは、打つたびにカーソルをふちから離す。ブラウザは「ふちに貼りつく所まで」しか動かさないので、
+    // カーソルが見える所の端に張りついて、どこにあるか分からなくなる
+    // 横書きは、これまでどおりキーボードが出ている間だけ（PC では、ブラウザにまかせたほうが画面が跳ねない）
+    S.textarea.addEventListener('input', () => { if (S && (S.vertical || S.layout.classList.contains('typing-body'))) queueKeep(); });
+    // 矢印キーなどでカーソルを動かしたときも同じ（外づけのキーボードで書く人は、これがないと見失う）
+    S.textarea.addEventListener('keyup', (e) => { if (S && S.vertical && /Arrow|Home|End|Page/.test(e.key)) queueKeep(); });
+    S.textarea.addEventListener('click', () => queueKeep());
+    S.textarea.addEventListener('focus', () => queueKeep());
+    S.textarea.addEventListener('blur', () => hideCaretMark());
     S.textarea.addEventListener('scroll', () => { S.backdrop.scrollTop = S.textarea.scrollTop; });
     // 波線を押した（クリックした）ときは、書いている間（スマートフォンでキーボードが出ている間）も、指摘の帯を出す。
     // 文字を打って印の上をカーソルが通るだけのときは出さない（打っている間に、帯が出たり消えたりしないように）
@@ -210,7 +221,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       else if (e.key === 'Escape' && document.documentElement.classList.contains('focus-writing') && !document.querySelector('.modal-overlay')) setFocusMode(false);
     };
     document.addEventListener('keydown', S.onKey);
-    S.ro = new ResizeObserver(() => fitTextarea());
+    S.ro = new ResizeObserver(() => { fitTextarea(); if (S && S.vertical) queueKeep(); });
     S.ro.observe(S.sheet);
 
     S.textarea.addEventListener('input', typewriter);
@@ -268,10 +279,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     S.textarea.style.height = '';
     if (!quiet) { PREF.vertical = S.vertical; savePref(); }
     if (!noFit) fitTextarea();
+    hideCaretMark();
     if (!quiet) {
       S.textarea.focus({ preventScroll: true });
       try { S.textarea.setSelectionRange(caret, caret); } catch (e) { /* 無視 */ }
-      requestAnimationFrame(() => scrollToPos(caret));
+      requestAnimationFrame(() => { scrollToPos(caret); queueKeep(); });
     }
   }
 
@@ -490,17 +502,54 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
   let keepRaf = 0;
   function queueKeep() { if (!keepRaf) keepRaf = requestAnimationFrame(() => { keepRaf = 0; keepCaret(); }); }
+  /** 1行（縦書きでは1列）ぶんの幅。ふちからどれだけあけるかの目安に使う */
+  function lineStep() {
+    const cs = getComputedStyle(S.textarea);
+    const lh = parseFloat(cs.lineHeight);
+    if (lh > 0) return lh;
+    const fs = parseFloat(cs.fontSize) || 17;
+    return fs * 1.9;
+  }
+  /** カーソルの印を消す（本文から離れたとき・横書きのとき） */
+  function hideCaretMark() {
+    if (!S) return;
+    if (S.caretCol) S.caretCol.hidden = true;
+    if (S.caretBar) S.caretBar.hidden = true;
+  }
+  /** 縦書きで、いま書いている列と、カーソルの場所に印を出す */
+  function showCaretMark(r) {
+    if (!S || !S.caretCol) return;
+    if (!S.vertical || !r || document.activeElement !== S.textarea) { hideCaretMark(); return; }
+    const sheet = S.sheet.getBoundingClientRect();
+    // 帯の幅は1列ぶん（行の高さ）。となりの列にはみ出さないようにする
+    const step = Math.max(r.width, lineStep());
+    const left = r.left - sheet.left + r.width / 2 - step / 2;
+    S.caretCol.style.left = left + 'px';
+    S.caretCol.style.width = step + 'px';
+    S.caretCol.hidden = false;
+    S.caretBar.style.left = left + 'px';
+    S.caretBar.style.width = step + 'px';
+    S.caretBar.style.top = (r.top - sheet.top + r.height) + 'px';
+    S.caretBar.hidden = false;
+  }
   /** カーソルのある行が、本文の見える所（キーボードの上）から外れていたら、見える所へ動かす */
   function keepCaret() {
-    if (!S || document.activeElement !== S.textarea) return;
+    if (!S || document.activeElement !== S.textarea) { hideCaretMark(); return; }
     if (S.bdText !== S.textarea.value) renderBackdrop();
     const r = caretRect(S.textarea.selectionEnd);
     if (!r) return;
+    showCaretMark(r);
     const box = S.scroll.getBoundingClientRect();
     // 全画面では、キーボードの上の端が実際より下に伝わる端末がある（本文の下の端が少し隠れる）ので、カーソルを少し上に保つ
     const pad = document.documentElement.classList.contains('is-immersive') ? 56 : 8;
     if (S.vertical) {
-      if (r.left < box.left + 8 || r.right > box.right - 8) scrollToPos(S.textarea.selectionEnd, 0.5);
+      // 縦書きは、ふちから1列ぶん以上あける。ブラウザは「ふちに貼りつく所まで」しか動かさないので、
+      // これがないとカーソルが画面の端に張りついて、どこにあるか分からなくなる
+      const keep = Math.min(Math.max(44, lineStep() * 1.2), box.width / 3);
+      if (r.left < box.left + keep || r.right > box.right - keep) {
+        scrollToPos(S.textarea.selectionEnd, 0.5);
+        requestAnimationFrame(() => { const r2 = caretRect(S.textarea.selectionEnd); if (r2) showCaretMark(r2); });
+      }
     } else if (r.top < box.top + 8) {
       scrollToPos(S.textarea.selectionEnd, 0.3);
     } else if (r.bottom > box.bottom - pad) {
