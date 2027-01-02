@@ -485,8 +485,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const C = NS.Consistency;
     const p = ctx.project;
     const v = (ctx.chapter && ctx.chapter.narrator) || (p && p.rules && p.rules.narrator) || 'auto';
-    if (!C || v === 'auto') return '';
-    return `この話の語り手：${C.NARRATORS[v] || v}\n`;
+    if (!C) return '';
+    let out = v === 'auto' ? '' : `この話の語り手：${C.NARRATORS[v] || v}\n`;
+    // 三人称（一元・多元）で視点人物を決めてあれば、AI にもそれを伝える
+    if (C.POV_KINDS[v] && ctx.chapter && ctx.chapter.pov && p && p.entries) {
+      const e = p.entries.find((x) => x.id === ctx.chapter.pov);
+      if (e && e.name) out += `この話の視点人物：${e.name}（この人以外の心の中は、地の文に書かない）\n`;
+    }
+    return out;
   }
 
   function manuscriptBlock(ctx, text) {

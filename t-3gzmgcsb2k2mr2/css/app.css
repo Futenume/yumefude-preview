@@ -4234,6 +4234,11 @@ html.hand-left .map-zoombar { left: auto; right: 12px; align-items: flex-end; }
 .since-mark { font-size: 0.82em; color: var(--ink-2, var(--ink)); background: var(--chip-bg, transparent); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; }
 .since-note { color: var(--ink-2, var(--ink)); margin: 2px 0 0; }
 
+/* ───── 視点人物の一覧（世界観ルール・js/pov.js）───── */
+.pov-box .hit-list { max-height: 50vh; overflow-y: auto; }
+.pov-box .hit-row { flex-wrap: wrap; }
+.pov-warn { color: var(--danger, #b4453c); font-weight: 600; }
+
 /* ───── ネタのメモ（js/neta.js・js/views/neta.js）─────
    作品を作らずに書いたメモの一覧。アイデア帳の札と同じ見た目にそろえる */
 .neta { display: flex; flex-direction: column; gap: 14px; }

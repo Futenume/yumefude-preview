@@ -844,7 +844,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const p = P();
     return {
       entries: p.entries, rules: p.rules, chapterNo: p.chapters.findIndex((c) => c.id === S.ch.id) + 1,
-      enabled: App().settings.consistency, ignore: new Set(S.ch.ignored), narrator: S.ch.narrator || p.rules.narrator || 'auto',
+      enabled: App().settings.consistency, ignore: new Set(S.ch.ignored), narrator: S.ch.narrator || p.rules.narrator || 'auto', pov: S.ch.pov || '',
       cross: NS.Cross.quick(p, S.ch, text), // 設定ぜんぶとの照合の、前に調べた分（まだなら null。前からの調べ方だけで調べる）
     };
   }
@@ -1815,6 +1815,35 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     });
   }
 
+  /**
+   * 三人称（一元・多元）のときだけ出す「この話の視点人物」。
+   * 選んでおくと、その人以外の心の中が地の文に書かれている所を知らせる。
+   */
+  function povRows(body, nar) {
+    const p = P();
+    const people = p.entries.filter((e) => e.type === 'character' && e.name);
+    if (!people.length) {
+      body.appendChild(h('p', { class: 'small muted' }, '設定資料に人物を登録すると、「この話の視点人物」を選べます。'));
+      return;
+    }
+    const sel = h('select', {
+      class: 'input', 'aria-label': 'この話の視点人物',
+      onchange: (e) => { S.ch.pov = e.target.value; App().touch(); runAnalysis(true); },
+    }, [h('option', { value: '', selected: !S.ch.pov }, '自動（本文から見当をつける）')].concat(
+      people.map((e) => h('option', { value: e.id, selected: S.ch.pov === e.id }, UI.same(e.name)))));
+    body.appendChild(UI.field('この話の視点人物（だれに寄り添って書くか）', sel));
+    const r = nar.pov;
+    if (r && r.scenes && r.scenes.length) {
+      const nameOf = (id) => { const e = p.entries.find((x) => x.id === id); return e ? e.name : '？'; };
+      const list = r.scenes.map((sc) => (sc.povId ? nameOf(sc.povId) : '？'));
+      const uniq = list.filter((x, i) => list.indexOf(x) === i);
+      body.appendChild(h('p', { class: 'small muted' },
+        UI.same(`この話は${r.scenes.length}場面。読み取った視点人物：${uniq.join('／')}`)));
+    }
+    body.appendChild(h('p', { class: 'small muted' },
+      '視点人物以外の心の中（「思った」「内心」など）を地の文に書くと、読む人は「今はだれの目で見ているのか」を見失います。ほかの人の気持ちは、様子・しぐさ・言葉から読み取れるように書くか、場面を分けてください。'));
+  }
+
   /** この話の語り手（地の文の視点）。世界観NGワードを地の文でチェックするかが変わる */
   function narratorRow() {
     const p = P();
@@ -1833,12 +1862,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const note = nar.effective === 'omniscient' ? '地の文の世界観NGワードは指摘しません（台詞だけチェック）'
       : nar.effective === 'first' ? '語り手が作中の人物なので、地の文の世界観NGワードも指摘します'
         : '地の文の世界観NGワードは「参考」として控えめに指摘します（神視点にすると指摘しません）';
+    const body = h('div', { class: 'stack-sm' },
+      UI.field('この話の語り手（地の文の視点）', sel),
+      h('p', { class: 'small muted' }, note + '。作品全体の設定は「設定資料 → 世界観ルール」で変えられます。'));
+    if (C.POV_KINDS && C.POV_KINDS[nar.effective]) povRows(body, nar);
     const box = h('details', { class: 'sub-section narrator-box', open: S.narrOpen != null ? S.narrOpen : (!S.ch.narrator && projSetting === 'auto' && nar.effective !== 'first') },
       h('summary', null, UI.tf('語り手：{who}', { who: UI.tf(effLabel) }), detectedText ? h('span', { class: 'muted small' }, UI.same('　' + detectedText)) : null),
-      h('div', { class: 'stack-sm' },
-        UI.field('この話の語り手（地の文の視点）', sel),
-        h('p', { class: 'small muted' }, note + '。作品全体の設定は「設定資料 → 世界観ルール」で変えられます。')));
-    box.addEventListener('toggle', () => { S.narrOpen = box.open; });
+      body);
+    box.addEventListener('toggle', () => { if (S) S.narrOpen = box.open; });   // 画面を離れたあとにも開閉が起きる
     return box;
   }
 

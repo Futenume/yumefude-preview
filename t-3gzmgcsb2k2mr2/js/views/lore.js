@@ -1689,6 +1689,46 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     render();
   }
 
+  /**
+   * 話ごとの「視点人物」の一覧。だれの視点で書いた話が何話あるかが、ひと目で分かる。
+   * 三人称（一元・多元）のときだけ出す。
+   */
+  function povBox(p) {
+    const C = NS.Consistency;
+    const wrap = h('div', { class: 'stack-sm pov-box' });
+    const out = h('div');
+    const show = () => {
+      clear(out);
+      const v = p.rules.narrator || 'auto';
+      if (!C.POV_KINDS[v]) { out.appendChild(h('p', { class: 'small muted' }, '語り手を「三人称・一元視点」か「三人称・多元視点」にすると、話ごとの視点人物を一覧にできます。')); return; }
+      const people = p.entries.filter((e) => e.type === 'character' && e.name);
+      if (!people.length) { out.appendChild(h('p', { class: 'small muted' }, '設定資料に人物を登録すると、話ごとの視点人物を調べられます。')); return; }
+      if (!p.chapters.some((c) => (c.body || '').trim())) { out.appendChild(h('p', { class: 'small muted' }, '本文がまだありません。')); return; }
+      const index = C.buildNameIndex(p.entries);
+      const rows = NS.Pov.survey(p.chapters, { index });
+      const nameOf = (id) => { const e = p.entries.find((x) => x.id === id); return e ? e.name : '？'; };
+      const tally = {};
+      rows.forEach((r) => { if (r.povId) tally[r.povId] = (tally[r.povId] || 0) + 1; });
+      const order = Object.keys(tally).sort((x, y) => tally[y] - tally[x]);
+      out.appendChild(h('p', { class: 'small' }, UI.same(order.length
+        ? order.map((id) => `${nameOf(id)} ${tally[id]}話`).join('・')
+        : '視点人物を読み取れませんでした')));
+      out.appendChild(h('div', { class: 'hit-list' }, rows.map((r) => h('button', {
+        type: 'button', class: 'hit-row',
+        onclick: () => NS.App.navigate('write', { id: r.id }),
+      },
+      h('span', { class: 'muted small' }, UI.tf('第{n}話', { n: r.no })),
+      h('span', null, UI.same((r.title || '無題') + '　')),
+      h('span', { class: 'small' }, UI.same(r.povId ? nameOf(r.povId) + 'の視点' : '視点人物が読み取れません')),
+      r.set ? h('span', { class: 'small muted' }, UI.same('　指定：' + nameOf(r.set))) : null,
+      r.others ? h('span', { class: 'small pov-warn' }, UI.tf('　ほかの人の心の中 {n}か所', { n: r.others })) : null,
+      r.scenes > 1 ? h('span', { class: 'small muted' }, UI.tf('　{n}場面', { n: r.scenes })) : null))));
+      out.appendChild(h('p', { class: 'small muted' }, '「指定」は、執筆画面の「設定チェック」タブで選んだ視点人物です。指定がない話は、本文から見当をつけています。'));
+    };
+    wrap.append(h('div', { class: 'row' }, btn('話ごとの視点人物を調べる', { small: true, ghost: true, icon: 'eye', onClick: show })), out);
+    return wrap;
+  }
+
   function rulesPane() {
     const p = P();
     const W = NS.WorldRules;
@@ -1720,7 +1760,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       narrHelp.textContent = UI.tf({ // textContent は UI.h を通らないので、ここで画面の言葉に直す
         auto: '話ごとに本文から判定します。地の文に「僕は」「私の」などがよく出てくれば一人称、そうでなければ三人称とみなします。',
         first: '主人公など作中の人物が語るので、地の文に出てくるNGワードや現実の単位も指摘します。',
-        third: '作中の人物に寄り添った三人称なので、地の文のNGワードや現実の単位は「参考」として控えめに指摘します。',
+        third: '作中の人物に寄り添った三人称なので、地の文のNGワードや現実の単位は「参考」として控えめに指摘します。作品を通してひとりの人物に寄り添うので、話の中で視点人物が変わると知らせます。',
+        multi: '話や場面ごとに、寄り添う人物が変わる書き方です。場面の区切りで切り替えるのが決まりなので、同じ場面の中でほかの人の心の中が書かれていると知らせます。話ごとの視点人物は、執筆画面の「設定チェック」タブで選べます。',
         omniscient: '作品の外にいる語り手なので、地の文のNGワードや現実の単位（読者向けの「メートル」など）は指摘しません。台詞と、この世界にない物（電話など）だけチェックします。',
       }[v]);
     };
@@ -1731,6 +1772,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     secBase.appendChild(UI.field('この作品の語り手（地の文の視点）', narrSel));
     secBase.appendChild(narrHelp);
     secBase.appendChild(h('p', { class: 'muted small' }, '話ごとに語り手が違う場合は、執筆画面の「設定チェック」タブで、その話だけ変えられます。'));
+    secBase.appendChild(povBox(p));
     const synIn = textInput(p.synopsis, (v) => { p.synopsis = v; touch(); synCount(); }, { textarea: true, rows: 4, placeholder: 'AIチェックの参考になります。新人賞の応募書類のあらすじにも' });
     const synLen = h('span', { class: 'small muted' });
     const synCount = () => { synLen.textContent = UI.tf('{n}字', { n: (p.synopsis || '').replace(/\s/g, '').length }); };

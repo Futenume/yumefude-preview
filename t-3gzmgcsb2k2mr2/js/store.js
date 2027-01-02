@@ -536,7 +536,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     c.memo = str(c.memo);
     c.snapshots = arr(c.snapshots).filter((x) => x && typeof x === 'object').map((x) => Object.assign(x, { body: str(x.body), label: str(x.label) }));
     c.ignored = arr(c.ignored).map((x) => str(x));
-    c.narrator = ['first', 'third', 'omniscient'].includes(c.narrator) ? c.narrator : ''; // 空なら作品の設定に従う
+    c.narrator = ['first', 'third', 'multi', 'omniscient'].includes(c.narrator) ? c.narrator : ''; // 空なら作品の設定に従う
+    c.pov = str(c.pov).slice(0, 40);   // この話の視点人物（設定資料の人物の id）。空なら本文から見当をつける
     return c;
   }
 
@@ -688,7 +689,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const bb = obj(p.rules.bible);
     p.rules.bible = {};
     Object.keys(bb).forEach((k) => { if (/^[a-z]{2,20}$/.test(k)) p.rules.bible[k] = str(bb[k]); });
-    p.rules.narrator = ['auto', 'first', 'third', 'omniscient'].includes(p.rules.narrator) ? p.rules.narrator : 'auto';
+    p.rules.narrator = ['auto', 'first', 'third', 'multi', 'omniscient'].includes(p.rules.narrator) ? p.rules.narrator : 'auto';
     p.timeline = arr(p.timeline).filter((t) => t && typeof t === 'object');
     p.timeline.forEach((t) => {
       t.when = str(t.when); t.title = str(t.title); t.desc = str(t.desc);

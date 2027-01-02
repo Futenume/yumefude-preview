@@ -32,6 +32,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       desc: '方角・かかる日数・人口・天気・色・数・制約・拠点・食べもの・すみか・弱点などが、設定と違うときに知らせます。' },
     { id: 'cross-world', name: '世界の決まりとの食い違い', severity: 'warning', default: true,
       desc: '魔法や宗教の決まり・物の値段・一年の月の数・月や太陽の数・気温や空気などが、世界観ルールと違うときに知らせます。' },
+    { id: 'pov-inside', name: '視点人物以外の心の中', severity: 'warning', default: true,
+      desc: '三人称の一元視点・多元視点では、いま寄り添っている人（視点人物）以外の心の中は、地の文に書きません。ほかの人の「思った」「内心」などを見つけて知らせます。神視点と一人称では調べません。' },
+    { id: 'pov-scene', name: '場面ごとの視点人物', severity: 'info', default: true,
+      desc: '場面の途中や、話の中で視点人物が変わっているときに知らせます。三人称・多元視点では、場面や章の区切りで切り替えるのが決まりです。' },
     { id: 'cross-time', name: '年表との食い違い', severity: 'warning', default: true,
       desc: '出来事の年月・何年前か・続いた長さ・時間の進み方などが、年表と違うときに知らせます。' },
   ];
@@ -420,9 +424,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     auto: '自動（本文から判定）',
     first: '一人称（作中の人物が語る）',
     third: '三人称・一元視点（作中の人物に寄り添って語る）',
+    multi: '三人称・多元視点（話や場面ごとに、寄り添う人物が変わる）',
     omniscient: '三人称・神視点（作品の外から語る）',
   };
-  const NARRATOR_SHORT = { first: '一人称', third: '三人称（一元視点）', omniscient: '神視点' };
+  const NARRATOR_SHORT = { first: '一人称', third: '三人称（一元視点）', multi: '三人称（多元視点）', omniscient: '神視点' };
+  /** 視点人物に寄り添う語り（この2つだけ、視点のブレを調べる） */
+  const POV_KINDS = { third: 1, multi: 1 };
   // 地の文の一人称（「私立」「僕ら」などの語の一部は除く）
   const RE_NARR_FP = /(私|わたくし|わたし|あたくし|あたし|あたい|僕|ぼく|ボク|俺|おれ|オレ|おいら|儂|わし|わらわ|拙者|我輩|吾輩)(?=[はがもをにへとのやでだっ、。…―]|たち|達|ら[はがもをにのと、])/g;
 
@@ -480,6 +487,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const narrSetting = NARRATORS[ctx.narrator] ? ctx.narrator : 'auto';
     const detected = narrSetting === 'auto' ? detectNarrator(text, a) : null;
     const narrator = { setting: narrSetting, effective: detected ? detected.kind : narrSetting, detected };
+    // 視点人物（だれに寄り添っているか）。三人称の一元・多元のときだけ調べる
+    if (POV_KINDS[narrator.effective] && NS.Pov && (enabled('pov-inside') || enabled('pov-scene'))) {
+      narrator.pov = checkPov(text, { analysis: a, mentions, index, pov: ctx.pov || '', setting: narrSetting, nameOf, enabled, add });
+    }
 
     // 台詞は常に。地の文は「範囲」と語り手しだい（NGワードと世界観ルールで共通）
     const levelAt = (pos, scope) => {
@@ -488,7 +499,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (scope === 'all') return { severity: 'warning', note: '（地の文）', inDlg };
       if (scope === 'dialogue') return null;
       if (narrator.effective === 'first') return { severity: 'warning', note: detected ? `（一人称「${detected.pronoun}」の語りの地の文）` : '（一人称の語りの地の文）', inDlg };
-      if (narrator.effective === 'third') return { severity: 'info', note: '（三人称の地の文。視点人物に寄り添う語りなら言い換えを。作品の外から語る神視点なら、語り手を「神視点」にするとこの指摘は出ません）', inDlg };
+      if (POV_KINDS[narrator.effective]) return { severity: 'info', note: '（三人称の地の文。視点人物に寄り添う語りなら言い換えを。作品の外から語る神視点なら、語り手を「神視点」にするとこの指摘は出ません）', inDlg };
       return null;
     };
 
@@ -686,6 +697,48 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       fixable: suggestion != null && !!r.fix, source: 'consistency',
     }, extra || {}));
   };
+  /**
+   * 視点人物のチェック。js/pov.js が読み取った結果を、指摘に直す。
+   * @returns {object} 画面で使う読み取り結果（場面ごとの視点人物）
+   */
+  function checkPov(text, o) {
+    const r = NS.Pov.read(text, { analysis: o.analysis, mentions: o.mentions, index: o.index, pov: o.pov });
+    const add = o.add;
+    const name = (id) => o.nameOf(id);
+    if (o.enabled('pov-inside')) {
+      r.scenes.forEach((sc) => {
+        if (!sc.povId) return;
+        sc.others.forEach((x) => {
+          add('pov-inside', x.at, x.at + x.word.length,
+            `${name(x.id)}の心の中が、地の文に書かれています（この場面は${name(sc.povId)}の視点です）。ほかの人の気持ちは、様子・しぐさ・言葉から読み取れるように書くか、場面を分けてください。`);
+        });
+      });
+    }
+    if (o.enabled('pov-scene')) {
+      r.scenes.forEach((sc) => {
+        if (!sc.shift || !sc.povId) return;
+        const head = Math.min(sc.start + 12, sc.end);
+        add('pov-scene', sc.start, head,
+          `この場面は${name(sc.povId)}の視点で書かれていますが、この話の視点人物は${name(sc.shift)}になっています。どちらかに合わせてください。`);
+      });
+      // 一元視点なのに、話の中で視点人物が変わっている
+      const ids = [];
+      r.scenes.forEach((sc) => { if (sc.povId && ids.indexOf(sc.povId) < 0) ids.push(sc.povId); });
+      if (ids.length >= 2 && !o.pov) {
+        const sc = r.scenes.find((x) => x.povId === ids[1]);
+        const head = Math.min(sc.start + 12, sc.end);
+        if (o.setting === 'third') {
+          add('pov-scene', sc.start, head,
+            `この話の中で、視点人物が${ids.map(name).join('→')}と変わっています。一元視点では、ひとりの人物に寄り添ったまま書きます。場面や話を分けるか、語り手を「三人称・多元視点」にしてください。`);
+        } else if (o.setting === 'auto') {
+          add('pov-scene', sc.start, head,
+            `場面ごとに視点人物が変わっているようです（${ids.map(name).join('→')}）。「設定資料 → 世界観ルール → 語り手」を「三人称・多元視点」にすると、場面ごとに視点を確かめます。`);
+        }
+      }
+    }
+    return r;
+  }
+
   /** 照合の結果 cross … { K, hits } を、指摘にする */
   function addCross(text, cross, enabled, add) {
     const X = NS.CrossCheck; const K = cross.K;
@@ -955,7 +1008,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
   NS.Consistency = {
     LOANWORDS,
-    RULES, RULE_MAP, check, recross, buildNameIndex, detectNarrator, NARRATORS, NARRATOR_SHORT, findMentions, attributeSpeakers, countMentionsByEntry, dialoguesByEntry,
+    RULES, RULE_MAP, check, recross, buildNameIndex, detectNarrator, NARRATORS, NARRATOR_SHORT, POV_KINDS, findMentions, attributeSpeakers, countMentionsByEntry, dialoguesByEntry,
     normKana, levenshtein, colorGroupsIn, parsePronounSetting, PRONOUN_FAMILIES, parseAgeSetting, RE_COLOR, COLOR_WORDS, colorsFit: compatible, afterName,
   };
 })(typeof globalThis !== 'undefined' ? (globalThis.Tsuzuri = globalThis.Tsuzuri || {}) : (window.Tsuzuri = window.Tsuzuri || {}));
