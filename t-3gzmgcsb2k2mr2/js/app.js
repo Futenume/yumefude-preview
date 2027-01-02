@@ -395,13 +395,21 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const titleEl = document.getElementById('project-title');
     clear(titleEl);
     if (App.project) {
-      titleEl.appendChild(h('button', {
-        type: 'button', class: 'project-title-btn', title: '作品名を変更',
-        onclick: async () => {
-          const v = await UI.prompt('作品名', App.project.title);
-          if (v != null && v.trim()) { App.project.title = v.trim(); App.touch(); renderChrome(); }
-        },
-      }, App.project.title));
+      // 題名を押すと、名前を変えるか、同じ題名がないか調べるかを選べる
+      const rename = async () => {
+        const v = await UI.prompt('作品名', App.project.title);
+        if (v != null && v.trim()) { App.project.title = v.trim(); App.touch(); renderChrome(); }
+      };
+      const titleBtn = h('button', {
+        type: 'button', class: 'project-title-btn', title: '作品名を変更・題名を調べる',
+      }, App.project.title);
+      titleBtn.addEventListener('click', () => UI.menu(titleBtn, [
+        { label: '作品名を変更', icon: 'pen', onClick: rename },
+        { label: '題名を調べる（同じ題名がないか）', icon: 'search', onClick: () => {
+          if (NS.TitleDialog) NS.TitleDialog.open({ title: App.project.title, project: App.project });
+        } },
+      ]));
+      titleEl.appendChild(titleBtn);
     } else {
       titleEl.appendChild(h('span', { class: 'muted' }, '作品を選んでください'));
     }
@@ -1144,6 +1152,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
               if (!p) return;
               const t = await UI.prompt('作品名', p.title);
               if (t && t.trim()) { p.title = t.trim(); await Store.saveProject(p); if (App.project && App.project.id === p.id) { App.project.title = p.title; renderChrome(); } render('home', {}); }
+            } },
+            { label: '題名を調べる', icon: 'search', onClick: () => {
+              if (NS.TitleDialog) NS.TitleDialog.open({ title: m.title, project: { id: m.id } });
             } },
             { label: '複製', icon: 'copy', onClick: async () => {
               const p = await readWork(m.id);

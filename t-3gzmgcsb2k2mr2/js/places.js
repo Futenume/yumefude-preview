@@ -70,6 +70,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     plot: { path: '「プロット」', work: true, go: () => A().navigate('plot') },
     map: { path: '「地図」', work: true, go: () => A().navigate('map') },
     score: { path: '「採点」', work: true, go: () => NS.ScoreView.open() },
+    titlecheck: { path: '画面の上の題名 →「題名を調べる」', work: true, go: () => NS.TitleDialog.open({ title: (A().project || {}).title, project: A().project }) },
 
     // 書き出し
     export: { path: '「書き出し・バックアップ」', work: true, go: () => {

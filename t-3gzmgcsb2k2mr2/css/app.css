@@ -2363,7 +2363,7 @@ ins.diff-ins { color: var(--diff-ins); background: color-mix(in srgb, #30a46c 18
 .name-note { white-space: nowrap; }
 
 /* 名前の付け方のヒント（js/namehint.js）。ふだんは閉じておき、押したときだけ開く */
-.name-hint-wrap { border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2, var(--surface)); }
+.name-hint-wrap { border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
 .name-hint-wrap > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; font-weight: 700; font-size: 14px; cursor: pointer; }
 .name-hint-wrap > summary::-webkit-details-marker { display: none; }
 .name-hint-wrap > summary::before { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(-45deg); }
@@ -4160,3 +4160,36 @@ html.hand-left .map-zoombar { left: auto; right: 12px; align-items: flex-end; }
 .hand-shot.is-right .hand-rail { left: auto; right: 3px; }
 .hand-dot { position: absolute; right: 4px; bottom: 4px; width: 11px; height: 6px; border-radius: 999px; background: currentColor; }
 .hand-shot.is-left .hand-dot { right: auto; left: 15px; }
+
+/* ───── 題名を調べる（js/views/title-dialog.js） ───── */
+.tt-body { display: flex; flex-direction: column; gap: 10px; }
+.tt-row { display: flex; gap: 8px; align-items: center; }
+.tt-input { flex: 1 1 auto; min-width: 0; padding: 9px 10px; font-size: 16px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
+.tt-h { margin: 6px 0 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.tt-out { display: flex; flex-direction: column; gap: 10px; }
+.tt-sum { display: flex; gap: 6px; align-items: flex-start; margin: 0; padding: 8px 10px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--line); }
+.tt-sum svg { flex: none; margin-top: 2px; color: var(--accent); }
+.tt-sum-hit { border-color: var(--sev-warning); }
+.tt-sum-hit svg { color: var(--sev-warning); }
+.tt-group h4 { margin: 0 0 4px; font-size: 0.95rem; }
+.tt-group p { margin: 0 0 6px; }
+.tt-hits { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.tt-hit { padding: 8px 10px; border: 1px solid var(--line); border-left: 4px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
+.tt-hit strong { display: block; line-height: 1.4; }
+.tt-same { border-left-color: var(--sev-error); }
+.tt-near { border-left-color: var(--sev-warning); }
+.tt-part { border-left-color: var(--sev-info); }
+.tt-mine { border-left-color: var(--accent); }
+.tt-warn { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--sev-warning); border-radius: var(--radius); font-size: 0.9rem; line-height: 1.6; }
+.tt-warn svg { flex: none; margin-top: 3px; color: var(--sev-warning); }
+.tt-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-link { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; }
+.tt-self { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.tt-site { display: inline-flex; align-items: center; gap: 3px; min-height: 32px; font-size: 0.85rem; }
+.tt-advice { margin-top: 2px; }
+.tt-advice ul { margin: 6px 0 0; padding-left: 1.2em; line-height: 1.7; }
+@media (max-width: 560px) {
+  .tt-hits { grid-template-columns: 1fr; }
+  .tt-row { flex-wrap: wrap; }
+  .tt-row .tt-input { flex: 1 1 100%; }
+}
