@@ -164,7 +164,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const { f, r } = compute(p);
       clear(info);
       const n400 = chaptersFor(p).reduce((a, c) => a + NS.Text.countChars(c.body), 0);
-      info.append(h('strong', null, `この書式で ${r.pages.length}枚`), h('span', { class: 'muted' }, `（本文 ${UI.fmtNum(n400)}字・400字詰め換算 ${Math.ceil(n400 / 400)}枚の目安）`));
+      info.append(h('strong', null, UI.tf('この書式で {n}枚', { n: r.pages.length })), h('span', { class: 'muted' }, UI.tf('（本文 {c}字・400字詰め換算 {n}枚の目安）', { c: UI.fmtNum(n400), n: Math.ceil(n400 / 400) })));
       clear(prevBox);
       prevBox.appendChild(strip(r.pages.slice(0, 2).map((lines, i) => ({ lines, no: label(i + 1, r.pages.length) })), f));
       fit(prevBox);

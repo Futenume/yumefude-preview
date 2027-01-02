@@ -136,8 +136,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     }
     const R = keep.res; if (!R) return; const n = R.counts; const all = R.rows.length;
     const lead = !R.chars ? 'まだ本文がありません。「執筆」で書くと、ここで照らし合わせられます。' : n.bad ? `${UI.fmtNum(all)}の設定のうち、${UI.fmtNum(n.bad)}つに、食い違いがありそうです。` : n.maybe ? `はっきりした食い違いは、見つかりませんでした。${n.maybe}つは、確かめてください。` : '機械で分かる食い違いは、見つかりませんでした。';
-    UI.append(V.bar, [h('p', { class: 'cross-lead', role: 'status' }, lead), h('p', { class: 'note-sub' }, `${R.chapters}話・${UI.fmtNum(R.chars)}字を調べました。`,
-      R.off.length ? `オフにしている項目（${R.off.map((id) => (NS.Consistency.RULE_MAP[id] || {}).name || id).join('・')}）は、知らせていません。` : ''),
+    UI.append(V.bar, [h('p', { class: 'cross-lead', role: 'status' }, lead), h('p', { class: 'note-sub' }, UI.tf('{n}話・{c}字を調べました。', { n: R.chapters, c: UI.fmtNum(R.chars) }),
+      R.off.length ? UI.tf('オフにしている項目（{list}）は、知らせていません。', { list: R.off.map((id) => UI.tf((NS.Consistency.RULE_MAP[id] || {}).name || id)).join('・') }) : ''),
       !R.near && R.chars ? h('div', { class: 'row wrap cross-nodata' }, h('p', { class: 'note-sub' }, '言葉の意味のデータを読み込めなかったので、「見てほしい」には、言葉が同じ所だけを並べています。'), btn('もう一度', { small: true, onClick: again })) : null]);
   }
   /** 言葉の意味のデータを、もう一度読み込んで、調べ直す */
@@ -177,7 +177,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (!V) return; const me = V; const p = P(); const no = ++V.run; const live = () => V === me && V.run === no && P() === p; V.err = null; let shown = false; const t0 = Date.now();
     const tick = (t) => {
       if (!live()) return; if (!shown) { if (!t.wait && Date.now() - t0 < 300) return; shown = true; V.busy = true; drawBar(); } // すぐ終わるときは、ちらつかないように、棒を出さない
-      const n = Math.round(t.part * 100); V.meter.firstChild.style.width = n + '%'; V.meter.setAttribute('aria-valuenow', String(n)); if (t.wait) V.say.textContent = '言葉の意味のデータを読み込んでいます…（はじめてのときだけ）'; else if (t.near) V.say.textContent = '意味の近い文を探しています…'; else if (p.chapters.length > 1) V.say.textContent = `${keep.res ? '調べ直しています' : '全話を調べています'}…（第${t.no}話）`;
+      const n = Math.round(t.part * 100); V.meter.firstChild.style.width = n + '%'; V.meter.setAttribute('aria-valuenow', String(n)); if (t.wait) V.say.textContent = NS.UI.tf('言葉の意味のデータを読み込んでいます…（はじめてのときだけ）'); else if (t.near) V.say.textContent = NS.UI.tf('意味の近い文を探しています…'); else if (p.chapters.length > 1) V.say.textContent = `${keep.res ? '調べ直しています' : '全話を調べています'}…（第${t.no}話）`;
     };
     if (!keep.res) { V.busy = true; shown = true; drawBar(); }
     try { const R = await X.sweep(p, { enabled: NS.App.settings.consistency, live, tick }); if (!live()) return; V.busy = false; if (R) keep.res = R; draw(); if (NS.Views.lore.refreshTabs) NS.Views.lore.refreshTabs(); }

@@ -40,14 +40,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         raw = d.text;
         fileName = file.name.replace(/\.[^.]+$/, '');
         paste.value = '';
-        fileInfo.textContent = `${file.name}（${d.encoding}・${UI.fmtNum(Array.from(raw).length)}文字）`;
+        fileInfo.textContent = NS.UI.tf('{f}（{e}・{n}文字）', { f: file.name, e: d.encoding, n: UI.fmtNum(Array.from(raw).length) });
         update();
       };
       fr.onerror = () => toast('ファイルを読めませんでした', 'error');
       fr.readAsArrayBuffer(file);
     };
     fileIn.addEventListener('change', () => readFile(fileIn.files && fileIn.files[0]));
-    paste.addEventListener('input', () => { raw = paste.value; fileName = ''; fileInfo.textContent = '貼り付けた原稿'; update(); });
+    paste.addEventListener('input', () => { raw = paste.value; fileName = ''; fileInfo.textContent = NS.UI.tf('貼り付けた原稿'); update(); });
     split.addEventListener('change', () => update());
 
     function update() {
@@ -60,7 +60,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       chs.forEach((c) => {
         const n = NS.Text.countChars(c.body);
         total += n;
-        listEl.appendChild(h('li', null, h('span', { class: 'import-title' }, c.title), h('span', { class: 'muted' }, UI.fmtNum(n) + '字')));
+        listEl.appendChild(h('li', null, h('span', { class: 'import-title' }, c.title), h('span', { class: 'muted' }, UI.tf('{n}字', { n: UI.fmtNum(n) }))));
       });
       [h('strong', null, `${chs.length}話・${UI.fmtNum(total)}字`),
         result.title ? h('span', null, `作品名：${result.title}`) : null,

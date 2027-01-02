@@ -267,10 +267,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           controller = new AbortController();
           go.disabled = true;
           stop.hidden = false;
-          status.textContent = 'AI が原稿を読んでいます…（長い作品は数分かかることがあります）';
+          status.textContent = NS.UI.tf('AI が原稿を読んでいます…（長い作品は数分かかることがあります）');
           let n = 0;
           try {
-            const res = await AI.scoreNovel(p, Object.assign({ quick, signal: controller.signal, onText: (snap) => { n = snap.length; status.textContent = `AI が採点を書いています…（${UI.fmtNum(n)}字）`; } }, chapterOpt()));
+            const res = await AI.scoreNovel(p, Object.assign({ quick, signal: controller.signal, onText: (snap) => { n = snap.length; status.textContent = NS.UI.tf('AI が採点を書いています…（{n}字）', { n: UI.fmtNum(n) }); } }, chapterOpt()));
             p.scoreAi = res;
             record(p, { at: res.at, kind: 'ai', scope: res.scope, chapter: res.chapter, chars: res.chars, fun: res.fun.score, novelty: res.novelty.score, market: res.market.score });
             App.touch();
@@ -353,7 +353,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         countLine.textContent = rest > 0 ? `${end}作を表示（あと${rest}作。全${W.length}作）` : `${list.length}作を表示（全${W.length}作）`;
         moreRow.hidden = rest <= 0;
         const mb = moreBtn.querySelector('span');
-        if (mb) mb.textContent = `もっと見る（あと${rest}作）`;
+        if (mb) mb.textContent = NS.UI.tf('もっと見る（あと{n}作）', { n: rest });
       }
       function drawKinds() {
         clear(kindRow);

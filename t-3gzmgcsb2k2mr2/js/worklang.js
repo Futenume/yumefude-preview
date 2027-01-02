@@ -12,6 +12,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
  */
 (function (NS) {
   'use strict';
+  /**
+   * 数や名前が入る言葉を、画面の言葉に直す。
+   * util.js を読み込まない所（単体テストなど）でも動くように、無いときは {n} を中身に置きかえるだけにする。
+   */
+  const tf = (s, v) => (NS.UI && NS.UI.tf ? NS.UI.tf(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   /** 選べる言葉。[しるし, その言葉での名前, 日本語での名前, HTML の lang] */
   const LIST = [
     ['ja', '日本語', '日本語', 'ja'],
@@ -74,7 +79,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function say(text, code) {
     const c = count(text, code);
     const n = (x) => x.toLocaleString('ja-JP');
-    return c.spaced ? n(c.words) + '語' : n(c.chars) + '字';
+    return c.spaced ? tf('{n}語', { n: n(c.words) }) : tf('{n}字', { n: n(c.chars) });
   }
 
   /** 作品に決める（そのままの値は返さない。保存は呼んだ側で） */

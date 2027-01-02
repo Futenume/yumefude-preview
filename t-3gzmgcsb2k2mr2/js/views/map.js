@@ -595,7 +595,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     else {
       // 前に閉じたときの絵を、すぐに見せる。地名や素材は、ほかの画面で変わっているかもしれないので、裏で作り直して入れ替える
       M.scene = was.scene; M.sceneStandIn = !!was.scene;
-      if (!was.scene) { M.progress.textContent = '地名や素材を描いています…'; M.progress.hidden = false; }
+      if (!was.scene) { M.progress.textContent = NS.UI.tf('地名や素材を描いています…'); M.progress.hidden = false; }
       drawTerrain();
     }
     fit();
@@ -1106,14 +1106,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       M.maskCtx.putImageData(M.maskImg, 0, 0, 0, y0, iw, y1 - y0);
       M.maskRev++;
       markLive(0, y0 / M.res, M.W, y1 / M.res);
-      M.progress.textContent = `地形を描いています… ${Math.round((n / ih) * 100)}%`;
+      M.progress.textContent = NS.UI.tf('地形を描いています… {p}%', { p: Math.round((n / ih) * 100) });
       if (n < ih) return;
       // 描き終えたら、陸地の形に合わせる領域の塗りや川も含めて、場面の画像をこまに分けて作り直す。
       // それまでは、前の地図の絵（作り直したとき）か、地形だけの絵（開いたとき）を見せておく
       M.job = null;
       M.live = null;
       if (M.scene) { M.progress.hidden = true; M.sceneStandIn = true; }
-      else M.progress.textContent = '地名や素材を描いています…';
+      else M.progress.textContent = NS.UI.tf('地名や素材を描いています…');
     };
     const step = () => {
       if (job.cancel || !M) return;
@@ -2583,7 +2583,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const days = km / sp.kmd;
     if (days < 1) {
       const hr = km / sp.kmh;
-      if (hr < 1) return '約' + Math.max(1, Math.round(hr * 60)) + '分';
+      if (hr < 1) return NS.UI.tf('約{n}分', { n: Math.max(1, Math.round(hr * 60)) });
       return '約' + (hr < 10 ? Math.round(hr * 2) / 2 : Math.round(hr)) + '時間';
     }
     if (days < 10) return '約' + (Math.round(days * 2) / 2) + '日';
@@ -7692,7 +7692,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     for (let y = 0; y < ih; y += 48) {
       E.renderTerrain(M.map, M.H, M.B, img, 0, y, iw, Math.min(ih, y + 48), scale, mimg);
       if (y % 240 === 0) {
-        M.progress.textContent = `画像を作っています… ${Math.round((y / ih) * 100)}%`;
+        M.progress.textContent = NS.UI.tf('画像を作っています… {p}%', { p: Math.round((y / ih) * 100) });
         await new Promise((r) => setTimeout(r, 0));
         if (!M) return;
       }
@@ -8445,12 +8445,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const run = async () => {
       result = null;
       render();
-      status.textContent = '計算しています…';
+      status.textContent = NS.UI.tf('計算しています…');
       try {
-        result = await travelMatrix(places, mode, (f) => { status.textContent = `計算しています… ${Math.round(f * 100)}%`; });
-      } catch (err) { status.textContent = '計算できませんでした'; return; }
+        result = await travelMatrix(places, mode, (f) => { status.textContent = NS.UI.tf('計算しています… {p}%', { p: Math.round(f * 100) }); });
+      } catch (err) { status.textContent = NS.UI.tf('計算できませんでした'); return; }
       const sp = speedOf(t0());
-      status.textContent = `${t0().label}（1日${sp.kmd}km）で、地形と道を考えた日数です。海を渡る所は帆船（船の印）。小さい数字は直線の距離。${all.length > MAX ? `地名が多いので、町や城を先に${MAX}か所まで出しています。` : ''}`;
+      status.textContent = NS.UI.tf('{mode}（1日{km}km）で、地形と道を考えた日数です。海を渡る所は帆船（船の印）。小さい数字は直線の距離。', { mode: t0().label, km: sp.kmd })
+        + (all.length > MAX ? NS.UI.tf('地名が多いので、町や城を先に{max}か所まで出しています。', { max: MAX }) : '');
       render();
     };
     const modeSel = h('select', { class: 'input', 'aria-label': '旅の仕方', onchange: (e) => { mode = e.target.value; PREF.reachMode = mode; savePref(); run(); } },
@@ -8853,7 +8854,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const sg = g && E.mapGeo(src);
       const kx = sg ? Math.cos(g.ts * Math.PI / 180) * ((sg.lon1 - sg.lon0) / src.gw) / ((sg.lat0 - sg.lat1) / src.gh) : 1;
       const geoTxt = g ? `範囲は${geoRangeText(E.mapGeo(m))}です。` + (Math.abs(kx - 1) >= 0.05 ? `緯度${E.fmtGeo(g.ts, 'lat')}で縮尺が正しくなるよう、東西を${Math.round(kx * 100)}%に${kx < 1 ? '縮め' : '広げ'}て、元の地図で${kx < 1 ? '横に伸びて' : '横につぶれて'}いた形を直します。` : '') : '';
-      info.textContent = `約${Math.round(result.zoom * 10) / 10}倍に詳しくします（${m.gw}×${m.gh}マス・1マス＝${m.style.kmPerCell}km）。${geoTxt}町・城・道・川・国境・名前を引き継ぎ、山や森は新しい地形に合わせて置き直します。`;
+      info.textContent = NS.UI.tf('約{z}倍に詳しくします（{w}×{h}マス・1マス＝{km}km）。{geo}町・城・道・川・国境・名前を引き継ぎ、山や森は新しい地形に合わせて置き直します。',
+        { z: Math.round(result.zoom * 10) / 10, w: m.gw, h: m.gh, km: m.style.kmPerCell, geo: geoTxt });
     };
     rivers.addEventListener('change', run);
     UI.modal({
@@ -8929,7 +8931,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       ctx.textAlign = 'center';
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       result.labels.forEach((lb) => ctx.fillText(lb.text, lb.x * k, lb.y * k));
-      info.textContent = `${result.count}か国：` + result.labels.map((lb) => lb.text).join('・');
+      info.textContent = NS.UI.tf('{n}か国：', { n: result.count }) + result.labels.map((lb) => lb.text).join('・');
     };
     const info = h('p', { class: 'small muted' });
     [count, names, caps, herald].forEach((el) => el.addEventListener('change', run));
@@ -9195,7 +9197,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       file.value = '';
       if (!f) return;
       note.classList.remove('mp-bad');
-      note.textContent = '画像を読んでいます…';
+      note.textContent = NS.UI.tf('画像を読んでいます…');
       const had = !!(m.photo && m.photo.src);
       try {
         const out = await PHOTO.fromFile(f);

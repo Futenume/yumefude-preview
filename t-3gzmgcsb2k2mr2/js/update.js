@@ -68,7 +68,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** 'YYYY-MM-DD' → 'YYYY年M月D日' */
   function fmtDay(d) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || '');
-    return m ? `${+m[1]}年${+m[2]}月${+m[3]}日` : '';
+    return m ? NS.UI.tf('{y}年{m}月{d}日', { y: +m[1], m: +m[2], d: +m[3] }) : '';
   }
   U.fmtDay = fmtDay;
 
@@ -453,7 +453,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (done && NS.VERSION && done.to === NS.VERSION.id && !(NS.Maintenance && NS.Maintenance.visible)) {
       // 変わったことのお知らせで、まだ読んでいないものがあれば、そこへ行けるようにする（小さな直しだけのときは、知らせるだけ）
       const news = NS.News && NS.News.unread().length ? { label: '変わったこと', onClick: () => NS.News.open() } : null;
-      toast('新しい版' + (NS.VERSION.date ? '（' + fmtDay(NS.VERSION.date) + '）' : '') + 'になりました', '', news);
+      toast(NS.VERSION.date ? NS.UI.tf('新しい版（{day}）になりました', { day: fmtDay(NS.VERSION.date) }) : NS.UI.tf('新しい版になりました'), '', news);
     }
     if (U.state === 'ready') showBar();
   };
@@ -468,7 +468,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       box.dataset.drawn = '1';
       UI.clear(box);
       const items = [h('h3', { class: 'form-section' }, 'アプリの版と更新'),
-        h('p', { class: 'small' }, 'この版：' + (V ? fmtDay(V.date) + '版（' + V.id.slice(0, 7) + '）' : '作業中の版')),
+        h('p', { class: 'small' }, V ? NS.UI.tf('この版：{day}版（{id}）', { day: fmtDay(V.date), id: V.id.slice(0, 7) }) : NS.UI.tf('この版：作業中の版')),
         NS.News ? h('div', { class: 'row' }, btn('お知らせ（変わったこと）', { icon: 'bell', class: 'update-news', onClick: () => NS.News.open() })) : null];
       if (!U.supported) {
         items.push(h('p', { class: 'muted small' }, /^https?:$/.test(location.protocol)

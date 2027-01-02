@@ -88,7 +88,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const colour = how() === 'colour';
       colourBox.hidden = !colour;
       outlineBox.hidden = colour;
-      if (!px) { mask = null; note.textContent = '画像を選ぶと、陸と海を読み取ります。'; note.classList.remove('ms-bad'); tell(); return; }
+      if (!px) { mask = null; note.textContent = NS.UI.tf('画像を選ぶと、陸と海を読み取ります。'); note.classList.remove('ms-bad'); tell(); return; }
       let m = colour ? SH.byColour(px, gw, gh, sea, SH.BIAS[+tol.value], list) : SH.byOutline(px, gw, gh, SH.INK[+ink.value]);
       const n = gw * gh;
       if (tidy.checked || onlyBig.checked) {

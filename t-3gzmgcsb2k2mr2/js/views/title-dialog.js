@@ -29,7 +29,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function group(title, note, rows, kind) {
     if (!rows.length) return null;
     return h('div', { class: 'tt-group' },
-      h('h4', null, title, h('span', { class: 'muted small' }, '　' + rows.length + '件')),
+      h('h4', null, title, h('span', { class: 'muted small' }, UI.tf('　{n}件', { n: rows.length }))),
       note ? h('p', { class: 'muted small' }, note) : null,
       h('div', { class: 'tt-hits' }, ...rows.map((r) => card(r, kind))));
   }
@@ -84,7 +84,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         icon(hits ? 'alert' : 'check', 15),
         h('span', null, hits
           ? `「${t}」と、同じか近い題名が ${hits} 件ありました。`
-          : `夢筆の中では、「${t}」と同じ題名は見つかりませんでした。`)));
+          : UI.tf('夢筆の中では、「{title}」と同じ題名は見つかりませんでした。', { title: t }))));
       if (!hits) {
         out.appendChild(h('p', { class: 'muted small' }, `調べたのは、採点の基準にしている人気作 ${r.checked} 作と、あなたの作品の題名だけです。これは「どこにもない」という意味ではありません。下のボタンで、外の検索も見てみてください。`));
       }

@@ -50,6 +50,16 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     return typeof v === 'string' && v ? v : s;
   }
 
+  /**
+   * 数や名前が入る言葉を訳す。「{n}字」のような形のまま表に入れておき、{n} を中身に置きかえる。
+   * （「8字」のように先につないでしまうと、表と見比べられなくなるため）
+   */
+  function f(s, vals) {
+    let out = t(s);
+    if (vals) Object.keys(vals).forEach((k) => { out = out.split('{' + k + '}').join(String(vals[k])); });
+    return out;
+  }
+
   /** 表を読み込む（1ファイル版は、中に埋め込んである） */
   function load(code) {
     if (!ok(code) || code === 'ja' || packs[code]) return Promise.resolve();
@@ -77,11 +87,29 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   /** <html lang> と、字の形のための印を合わせる */
+  /**
+   * index.html に直接書いてある aria-label などを、選んだ言葉に直す。
+   * （この部分は UI.h を通らないので、ほうっておくと日本語のまま残る）
+   * もとの日本語は data-ja0 に取っておき、言葉を変えるたびに、そこから引き直す。
+   */
+  const STATIC = ['#sidebar', '.boot-bar'];
+  function applyStatic() {
+    STATIC.forEach((sel) => {
+      document.querySelectorAll(sel).forEach((el) => {
+        const ja = el.dataset.ja0 || el.getAttribute('aria-label') || '';
+        if (!ja) return;
+        el.dataset.ja0 = ja;
+        el.setAttribute('aria-label', t(ja));
+      });
+    });
+  }
+
   function apply() {
     try {
       const el = document.documentElement;
       el.setAttribute('lang', HTML[lang] || 'ja');
       el.dataset.lang = lang;
+      applyStatic();
     } catch (e) { /* 画面が無いとき（テストなど） */ }
   }
 
@@ -95,7 +123,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
   NS.I18N = {
     LANGS, CODES, ENGINE, FILE, HTML, KEY,
-    t, set, load, init, pack, apply,
+    t, f, set, load, init, pack, apply,
     now: () => lang,
     isJa: () => lang === 'ja',
     nameOf, jaNameOf,

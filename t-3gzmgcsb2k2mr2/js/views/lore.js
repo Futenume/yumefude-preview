@@ -452,7 +452,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     syncLayout();
     if (!TYPE_LABEL[S.tab]) return;
     const search = h('input', {
-      class: 'input', type: 'search', placeholder: '検索（説明やメモの中も）', value: S.q, 'aria-label': TYPE_LABEL[S.tab] + 'を検索（名前・読み・別名のほか、説明やメモの中も）',
+      class: 'input', type: 'search', placeholder: '検索（説明やメモの中も）', value: S.q, 'aria-label': UI.tf('{kind}を検索（名前・読み・別名のほか、説明やメモの中も）', { kind: UI.tf(TYPE_LABEL[S.tab]) }),
       oninput: (e) => { S.q = e.target.value; renderItems(); },
     });
     const items = h('ul', { class: 'entry-list' });
@@ -476,7 +476,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       orderBtn.setAttribute('aria-pressed', S.reorder ? 'true' : 'false');
       orderBtn.classList.toggle('active', !!S.reorder);
       const lab = orderBtn.querySelector('span');
-      if (lab) lab.textContent = S.reorder ? '並べ終える' : '順番を変える';
+      if (lab) lab.textContent = UI.tf(S.reorder ? '並べ終える' : '順番を変える'); // textContent は UI.h を通らないので
       search.disabled = !!S.reorder;
       items.classList.toggle('reordering', !!S.reorder);
     };
@@ -492,7 +492,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       p.entries.splice(dir < 0 ? to : to + 1, 0, e);
       touch();
       renderItems();
-      orderMsg.textContent = `「${e.name || '名前なし'}」を${dir < 0 ? '上' : '下'}へ移しました（${k + dir + 1}番目）`;
+      orderMsg.textContent = NS.UI.tf(dir < 0 ? '「{name}」を上へ移しました（{n}番目）' : '「{name}」を下へ移しました（{n}番目）', { name: e.name || NS.UI.tf('名前なし'), n: k + dir + 1 });
       // 続けて押せるように、同じボタンへ戻す（端まで来たら反対のボタンへ）
       const row = items.querySelector(`[data-id="${CSS.escape(e.id)}"]`);
       const again = row && (row.querySelector(dir < 0 ? '.order-up' : '.order-down'));
@@ -506,7 +506,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const where = new Map();
       const hits = all.filter((e) => { const m = matchEntry(p, e, q); if (m.where) where.set(e, m.where); return m.hit; });
       const list = S.reorder ? hits : sortEntries(hits, sortMode());
-      countEl.textContent = S.reorder ? '↑↓ で順番を変えます' : q ? (list.length ? `${list.length}件見つかりました（${all.length}件中）` : `${all.length}件中、見つかりません`) : `${all.length}件`;
+      // textContent は UI.h を通らないので、ここで画面の言葉に直す
+      countEl.textContent = S.reorder ? UI.tf('↑↓ で順番を変えます')
+        : q ? (list.length ? UI.tf('{n}件見つかりました（{all}件中）', { n: list.length, all: all.length }) : UI.tf('{all}件中、見つかりません', { all: all.length }))
+          : UI.tf('{n}件', { n: all.length });
       if (!list.length) items.appendChild(h('li', { class: 'muted small empty-li' }, q ? `「${q}」は見つかりませんでした。名前・読み・別名と、説明の欄・自由項目・メモの中を探しました。` : 'まだ登録がありません'));
       list.forEach((e, i) => {
         const sub = listSub(p, e);
@@ -665,7 +668,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           p.entries.push(e);
           touch();
           addBtn.disabled = true;
-          addBtn.textContent = '追加しました';
+          addBtn.textContent = NS.UI.tf('追加しました');
           if (S && S.tab === type) { renderTabs(); renderList(); }
         } });
         list.appendChild(h('div', { class: 'name-row' },
@@ -707,7 +710,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (!e) {
       S.detail.appendChild(h('div', { class: 'empty big' },
         icon(TYPE_ICON[S.tab], 40),
-        h('p', null, `一覧から${TYPE_LABEL[S.tab]}を選ぶか、「追加」で新しく登録します。`),
+        h('p', null, UI.tf('一覧から{kind}を選ぶか、「追加」で新しく登録します。', { kind: UI.tf(TYPE_LABEL[S.tab]) })),
         S.tab === 'character' ? h('p', { class: 'muted small' }, '一人称・呼び方・髪や瞳の色・年齢・登場範囲を入れておくと、本文との食い違いを自動でチェックします。') : null));
       return;
     }
@@ -805,7 +808,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       items.forEach((t) => {
         const e = t.entry;
         const left = Math.max(0, NS.Store.TRASH_DAYS - Math.floor((Date.now() - t.at) / 86400000));
-        const extra = [t.rels.length ? `ほかの人物からの関係${t.rels.length}件` : '', t.stamps.length ? `地図の絵${t.stamps.length}か所` : '', t.habs.length ? 'すみか' : ''].filter(Boolean).join('・');
+        const extra = [t.rels.length ? UI.tf('ほかの人物からの関係{n}件', { n: t.rels.length }) : '', t.stamps.length ? UI.tf('地図の絵{n}か所', { n: t.stamps.length }) : '', t.habs.length ? 'すみか' : ''].filter(Boolean).join('・');
         list.appendChild(h('div', { class: 'trash-row lore-trash-row' },
           h('div', null,
             h('div', { class: 'lore-trash-name' }, h('span', { class: 'type-badge t-' + e.type }, TYPE_LABEL[e.type] || ''), h('strong', null, e.name || '名前なし')),
@@ -1211,7 +1214,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const sugg = customSuggestions(p, e);
       if (sugg.length) {
         customBox.appendChild(h('div', { class: 'custom-sugg' }, h('span', { class: 'small muted' }, '項目名の候補：'),
-          sugg.map((k) => h('button', { type: 'button', class: 'chip', title: `「${k}」の項目を足す`, onclick: () => add(k) }, '＋' + k))));
+          sugg.map((k) => h('button', { type: 'button', class: 'chip', title: UI.tf('「{name}」の項目を足す', { name: UI.tf(k) }), onclick: () => add(k) }, UI.same('＋' + UI.tf(k))))));
       }
     };
     renderCustom();
@@ -1489,7 +1492,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (!total) return h('p', { class: 'muted small' }, '本文にはまだ登場していません（名前・別名で数えています）。');
     const max = Math.max(...rows.map((r) => r.n));
     return h('div', { class: 'mention-bars' },
-      h('p', { class: 'small muted' }, `全${total}回`),
+      h('p', { class: 'small muted' }, UI.tf('全{n}回', { n: total })),
       rows.map((r) => h('button', {
         type: 'button', class: 'mention-row', title: '本文を開く',
         onclick: () => NS.App.navigate('write', { id: p.chapters[r.i].id }),
@@ -1601,7 +1604,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const list = all.filter((it) => !it.fine);
       const done = all.length - list.length; // 「これでよい」にした知らせ
       if (!W.isOtherWorld(st) && !all.length) return;
-      issuesBox.appendChild(h('h4', { class: 'stage-issues-h' }, list.length ? `設定の確かめ：${list.length}件` : done ? '設定の確かめ：ほかに、食い違いは見つかりません' : '設定の確かめ：食い違いは見つかりません'));
+      issuesBox.appendChild(h('h4', { class: 'stage-issues-h' }, list.length ? UI.tf('設定の確かめ：{n}件', { n: list.length }) : done ? '設定の確かめ：ほかに、食い違いは見つかりません' : '設定の確かめ：食い違いは見つかりません'));
       if (!all.length) { issuesBox.appendChild(h('p', { class: 'small muted' }, '大気・水・重力・気温と、人物や生物の設定が合っています（本文の「月が二つ」「一日は二十四時間」なども、執筆画面の「設定チェック」で照らし合わせます）。')); return; }
       const setFine = (keys) => { if (keys.length) st.fine = keys.slice(-200); else delete st.fine; touch(); renderIssues(); };
       const focusOn = (i) => { const l = issuesBox.querySelectorAll('.stage-ok'); const b = l[Math.min(i, l.length - 1)] || issuesBox.querySelector('.stage-fine .btn'); if (b) b.focus({ preventScroll: true }); };
@@ -1616,7 +1619,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           btn('これでよい', { small: true, ghost: true, icon: 'check', class: 'stage-ok', title: 'この知らせを消す（あとで、もう一度出せます）', onClick: () => { const was = st.fine || []; setFine(was.concat(it.key)); focusOn(i); undoToast('知らせを消しました', () => { setFine(was); if (issuesBox.isConnected) focusOn(i); }); } }));
       })));
       if (done) {
-        issuesBox.appendChild(h('div', { class: 'stage-fine' }, h('span', null, `「これでよい」にした知らせ：${done}件`),
+        issuesBox.appendChild(h('div', { class: 'stage-fine' }, h('span', null, UI.tf('「これでよい」にした知らせ：{n}件', { n: done })),
           btn('もう一度出す', { small: true, ghost: true, icon: 'undo', onClick: () => { setFine([]); focusOn(0); } })));
       }
     };
@@ -1714,12 +1717,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const narrHelp = h('p', { class: 'muted small' });
     const updateNarrHelp = () => {
       const v = p.rules.narrator || 'auto';
-      narrHelp.textContent = {
+      narrHelp.textContent = UI.tf({ // textContent は UI.h を通らないので、ここで画面の言葉に直す
         auto: '話ごとに本文から判定します。地の文に「僕は」「私の」などがよく出てくれば一人称、そうでなければ三人称とみなします。',
         first: '主人公など作中の人物が語るので、地の文に出てくるNGワードや現実の単位も指摘します。',
         third: '作中の人物に寄り添った三人称なので、地の文のNGワードや現実の単位は「参考」として控えめに指摘します。',
         omniscient: '作品の外にいる語り手なので、地の文のNGワードや現実の単位（読者向けの「メートル」など）は指摘しません。台詞と、この世界にない物（電話など）だけチェックします。',
-      }[v];
+      }[v]);
     };
     const narrSel = h('select', {
       class: 'input', onchange: (e) => { p.rules.narrator = e.target.value; touch(); updateNarrHelp(); },
@@ -1730,7 +1733,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     secBase.appendChild(h('p', { class: 'muted small' }, '話ごとに語り手が違う場合は、執筆画面の「設定チェック」タブで、その話だけ変えられます。'));
     const synIn = textInput(p.synopsis, (v) => { p.synopsis = v; touch(); synCount(); }, { textarea: true, rows: 4, placeholder: 'AIチェックの参考になります。新人賞の応募書類のあらすじにも' });
     const synLen = h('span', { class: 'small muted' });
-    const synCount = () => { synLen.textContent = `${(p.synopsis || '').replace(/\s/g, '').length}字`; };
+    const synCount = () => { synLen.textContent = UI.tf('{n}字', { n: (p.synopsis || '').replace(/\s/g, '').length }); };
     synCount();
     const synChars = h('select', { class: 'input syn-chars', 'aria-label': 'あらすじの字数' }, [400, 800, 1200, 2000].map((n) => h('option', { value: n, selected: n === 800 }, `${n}字`)));
     const synBtn = btn('本文からあらすじを作る（AI）', { small: true, ghost: true, icon: 'sparkles', title: '全話の本文を読んで、結末まで書いた応募用のあらすじを作ります', onClick: async () => {
@@ -1740,7 +1743,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const before = p.synopsis || '';
       synBtn.disabled = true;
       const label = synBtn.textContent;
-      synBtn.textContent = 'AIが読んでいます…';
+      synBtn.textContent = NS.UI.tf('AIが読んでいます…');
       try {
         const text = await NS.AI.synopsis(p, +synChars.value, null, (snap) => { synIn.value = snap; });
         p.synopsis = text + (before.trim() ? `\n\n――（前のあらすじ）――\n${before}` : '');
@@ -1793,7 +1796,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       curList.appendChild(h('div', { class: 'row wrap' },
         btn('お金を追加', { icon: 'plus', small: true, ghost: true, onClick: () => { cur.units.push({ name: '', value: 1, reading: '', note: '' }); touch(); renderCur(true); } }),
         btn('造語のお金を考える', { icon: 'dice', small: true, ghost: true, title: '「黒聖貨」のような、この世界だけのお金の名前と換算をまとめて考えます', onClick: () => coinDialog() }),
-        ...CURRENCY_TEMPLATES.map(([label, list, yen]) => btn('ひな形：' + label, { small: true, ghost: true, onClick: async () => {
+        ...CURRENCY_TEMPLATES.map(([label, list, yen]) => btn(UI.tf('ひな形：{name}', { name: UI.tf(label) }), { small: true, ghost: true, onClick: async () => {
           if (cur.units.some((u) => u.name) && !(await UI.confirm('今のお金の設定を、ひな形で置き換えます。'))) return;
           cur.units = list.map(([name, value]) => ({ name, value, reading: '', note: '' }));
           if (!cur.yen) cur.yen = yen;
@@ -1842,7 +1845,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const renderYen = () => {
       clear(yenBox);
       const small = coinList().slice(-1)[0];
-      yenBox.appendChild(UI.field(`${small ? small.name : 'いちばん小さいお金'}1枚は、およそ何円？（なくても可）`,
+      yenBox.appendChild(UI.field(UI.tf('{name}1枚は、およそ何円？（なくても可）', { name: small ? small.name : UI.tf('いちばん小さいお金') }),
         h('div', { class: 'row' }, numInput(cur.yen, (v) => { cur.yen = v; touch(); renderCurConv(); }, { 'aria-label': '円での目安' }), h('span', { class: 'small muted' }, '円')),
         '入れると、本文の「千円」などを、この世界のお金に換算した言い換えにします'));
     };
@@ -1925,7 +1928,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       });
       unitList.appendChild(h('div', { class: 'row wrap' },
         btn('単位を追加', { icon: 'plus', small: true, ghost: true, onClick: () => { un.list.push({ kind: 'length', name: '', amount: 0 }); touch(); renderUnits(true); } }),
-        ...UNIT_TEMPLATES.map(([label, list]) => btn('ひな形：' + label, { small: true, ghost: true, onClick: async () => {
+        ...UNIT_TEMPLATES.map(([label, list]) => btn(UI.tf('ひな形：{name}', { name: UI.tf(label) }), { small: true, ghost: true, onClick: async () => {
           if (un.list.some((u) => u.name) && !(await UI.confirm('今の単位の設定を、ひな形で置き換えます。'))) return;
           un.list = list.map(([kind, name, amount]) => ({ kind, name, amount }));
           touch(); renderUnits();
@@ -3034,7 +3037,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const turnBtn = btn('横画面', { icon: 'turn', small: true, ghost: true, class: 'tl-turn', title: '年表を横画面で見ます（端末の自動回転を切っていても、横になります）', onClick: async () => {
       if (!(await NS.Shape.turn('landscape')) && alive()) toast('この端末ではボタンで横にできませんでした。端末の「自動回転」を入れて、横にしてください');
     } });
-    turnBtn.setAttribute('aria-label', '横画面で見る');
+    turnBtn.setAttribute('aria-label', NS.UI.tf('横画面で見る'));
     /** 横画面にした・戻したとき：横画面では、表が画面いっぱいに見える所まで送る。戻したら、いちばん上から見せる */
     function watchShape() {
       if (tlLeave) tlLeave(true);
@@ -3653,7 +3656,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (keys.every((k) => String(e.fields[k] || '').trim())) { toast('生態の欄はすべて書かれています'); return; }
       b.disabled = true;
       const label = b.textContent;
-      b.textContent = 'AIが考えています…';
+      b.textContent = NS.UI.tf('AIが考えています…');
       try {
         const res = await NS.AI.creatureEcology(p, e);
         const before = {};
@@ -3789,7 +3792,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       // 空の枠は、押しても画像を選べる（指でもマウスでも）
       stage.onclick = has ? null : pick;
       stage.setAttribute('role', has ? 'img' : 'button');
-      if (has) { stage.removeAttribute('tabindex'); stage.setAttribute('aria-label', (e.name || '') + 'の絵'); } else { stage.tabIndex = 0; stage.setAttribute('aria-label', '絵を選んで貼る'); }
+      if (has) { stage.removeAttribute('tabindex'); stage.setAttribute('aria-label', NS.UI.tf('{name}の絵', { name: e.name || '' })); } else { stage.tabIndex = 0; stage.setAttribute('aria-label', NS.UI.tf('絵を選んで貼る')); }
       stage.onkeydown = has ? null : (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } };
       const btns = h('div', { class: 'stack-sm ea-btns' },
         btn(has ? '絵を差し替える' : '絵を貼る', { small: true, icon: 'image', onClick: pick }),
@@ -3839,7 +3842,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         const W = narrow() ? 480 : 900;
         UI.setHTML(stage, C.render({ name: e.name, fields: e.fields, figure: f, art: e.art, pins: e.pins }, { width: W, height: Math.round(W * 0.6), view: f.view || 'figure', units: units() }));
       } catch (err) {
-        stage.textContent = '図を描けませんでした';
+        stage.textContent = NS.UI.tf('図を描けませんでした');
         return;
       }
       stage.classList.toggle('pin-mode', pinMode || movePin >= 0);
@@ -4082,7 +4085,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         if (!NS.AI || !NS.AI.hasKey()) { toast('AIを使うには、設定でAPIキーを入れてください', 'error'); return; }
         aiBtn.disabled = true;
         const label = aiBtn.textContent;
-        aiBtn.textContent = 'AIが考えています…';
+        aiBtn.textContent = NS.UI.tf('AIが考えています…');
         try {
           const res = await NS.AI.creatureShape(p, e);
           const nf = keepView({ preset: C.PRESETS[res.preset] ? res.preset : r.preset });
@@ -4129,7 +4132,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const units = (p.rules.units && p.rules.units.list) || [];
     const list = p.entries.filter((e) => e.type === 'creature');
     const stage = h('div', { class: 'cf-lineup' });
-    try { UI.setHTML(stage, C.lineup(list, { width: 1100, height: 560, units })); } catch (err) { stage.textContent = '図を描けませんでした'; }
+    try { UI.setHTML(stage, C.lineup(list, { width: 1100, height: 560, units })); } catch (err) { stage.textContent = NS.UI.tf('図を描けませんでした'); }
     const name = UI.safeFilename((p.title || '作品') + '_生物の大きさくらべ');
     UI.modal({
       title: '生物の大きさくらべ', wide: true,
@@ -4191,7 +4194,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       ['character', 'place', 'term', 'org', 'creature'].forEach((t) => {
         const n = p.entries.filter((e) => e.type === t).length;
         chips.appendChild(h('button', { type: 'button', class: 'chip' + (castType === t ? ' active' : ''), 'aria-pressed': String(castType === t),
-          onclick: () => { castType = t; render(); } }, TYPE_LABEL[t] + (n ? ' ' + n : '')));
+          onclick: () => { castType = t; render(); } }, UI.tf(TYPE_LABEL[t]) + (n ? ' ' + n : '')));
       });
       clear(wrap);
       clear(notes);
@@ -4204,7 +4207,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         per.forEach((n, i) => { if (n > 0) last = i; });
         return { e, idx, per, total, first, last };
       });
-      if (!rows.length) { wrap.appendChild(h('p', { class: 'muted' }, `${TYPE_LABEL[castType]}がまだ登録されていません。`)); return; }
+      if (!rows.length) { wrap.appendChild(h('p', { class: 'muted' }, UI.tf('{kind}がまだ登録されていません。', { kind: UI.tf(TYPE_LABEL[castType]) }))); return; }
       const key = { order: (r) => r.idx, total: (r) => -r.total, first: (r) => (r.first < 0 ? 1e9 : r.first), last: (r) => (r.last < 0 ? -1 : r.last) };
       rows.sort((a, b) => key[castSort](a) - key[castSort](b) || a.idx - b.idx);
       const max = Math.max(1, ...rows.map((r) => Math.max(...r.per)));
@@ -4225,14 +4228,15 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
               const ch = i + 1;
               const after = until && ch > until && n > 0;
               const before = from && ch < from && n > 0;
-              if (after) warn.push(`${r.e.name}：第${until}話で${ap.reason || '退場'}のはずが、第${ch}話に${n}回出てきます`);
-              if (before) warn.push(`${r.e.name}：初登場は第${from}話のはずが、第${ch}話に${n}回出てきます`);
+              if (after) warn.push(UI.tf('{name}：第{until}話で{why}のはずが、第{ch}話に{n}回出てきます', { name: r.e.name, until, why: UI.tf(ap.reason || '退場'), ch, n }));
+              if (before) warn.push(UI.tf('{name}：初登場は第{from}話のはずが、第{ch}話に{n}回出てきます', { name: r.e.name, from, ch, n }));
               const gone = until && ch > until && !n;
               const k = n ? 0.15 + 0.85 * (n / max) : 0;
               return h('td', {
                 class: 'cast-cell' + (after || before ? ' bad' : '') + (gone ? ' gone' : ''),
                 style: n && !(after || before) ? { background: `color-mix(in srgb, var(--accent) ${Math.round(k * 70)}%, transparent)` } : null,
-                title: `第${ch}話 ${p.chapters[i].title || ''}：${n}回` + (after ? `（第${until}話で${ap.reason || '退場'}）` : before ? `（初登場は第${from}話）` : ''),
+                title: UI.tf('第{ch}話 {title}：{n}回', { ch, title: p.chapters[i].title || '', n })
+                  + (after ? UI.tf('（第{ch}話で{why}）', { ch: until, why: UI.tf(ap.reason || '退場') }) : before ? UI.tf('（初登場は第{ch}話）', { ch: from }) : ''),
                 tabindex: n ? 0 : null,
                 onclick: n ? () => NS.App.navigate('write', { id: p.chapters[i].id }) : null,
                 onkeydown: n ? (ev) => { if (ev.key === 'Enter') NS.App.navigate('write', { id: p.chapters[i].id }); } : null,
@@ -4253,7 +4257,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         });
       }
       const never = rows.filter((r) => !r.total).map((r) => r.e.name);
-      if (never.length) tips.push(`まだ本文に出てこない${TYPE_LABEL[castType]}：${never.slice(0, 8).join('・')}${never.length > 8 ? ` ほか${never.length - 8}` : ''}`);
+      if (never.length) tips.push(UI.tf('まだ本文に出てこない{kind}：{list}', { kind: UI.tf(TYPE_LABEL[castType]), list: never.slice(0, 8).join('・') + (never.length > 8 ? UI.tf(' ほか{n}', { n: never.length - 8 }) : '') }));
       if (warn.length) notes.appendChild(h('div', { class: 'cast-warn' }, h('strong', null, '設定と違う登場'), h('ul', null, warn.slice(0, 12).map((w) => h('li', null, w)))));
       if (tips.length) notes.appendChild(h('div', { class: 'cast-tips' }, h('strong', null, '気づいたこと'), h('ul', null, tips.map((w) => h('li', null, w)))));
     };

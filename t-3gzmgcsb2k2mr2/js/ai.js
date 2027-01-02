@@ -6,6 +6,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
  */
 (function (NS) {
   'use strict';
+  /**
+   * 数や名前が入る言葉を、画面の言葉に直す。
+   * util.js を読み込まない所（単体テストなど）でも動くように、無いときは {n} を中身に置きかえるだけにする。
+   */
+  const tf = (s, v) => (NS.UI && NS.UI.tf ? NS.UI.tf(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   const UI = NS.UI;
   const { h, icon, btn, clear, toast } = UI;
 
@@ -797,7 +802,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const controller = new AbortController();
       running = { controller, kind };
       setRunning(true);
-      const onText = (snap) => { status.querySelector('.ai-progress').textContent = `受信中… ${snap.length}字`; };
+      const onText = (snap) => { status.querySelector('.ai-progress').textContent = tf('受信中… {n}字', { n: snap.length }); };
       try {
         if (kind === 'ask') {
           answer.textContent = '';
@@ -817,7 +822,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         }
       } catch (e) {
         toast(e.message, 'error');
-        if (kind === 'ask') answer.textContent = '（エラー）' + e.message;
+        if (kind === 'ask') answer.textContent = tf('（エラー）{m}', { m: e.message });
       } finally {
         running = null;
         setRunning(false);
@@ -1034,8 +1039,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       h('span', { class: 'ai-model-text' },
         h('span', { class: 'ai-model-name' }, h('strong', null, m.name), m.tag ? h('span', { class: 'ai-tag' }, m.tag) : null),
         h('span', null, m.what),
-        h('span', { class: 'ai-model-price' }, `料金：${m.price}`),
-        m.keep ? h('span', { class: 'ai-model-keep' }, `送った文章は、Anthropic に${m.keep}日間保存されます（許可しないかぎり、AI の学習には使われません）`) : null))));
+        h('span', { class: 'ai-model-price' }, tf('料金：{price}', { price: tf(m.price) })),
+        m.keep ? h('span', { class: 'ai-model-keep' }, tf('送った文章は、Anthropic に{n}日間保存されます（許可しないかぎり、AI の学習には使われません）', { n: m.keep })) : null))));
     // 選ぶ所のすぐ上に、キーがなければ動かないことを、いつも書いておく（本人の要望：2026-12-25「APIキーを入れなければ使うAIは機能しないんですよね？」「それをちゃんと書いてください」）。
     // 実際の動き：キーがないときは、送る前に ensureKey が止める。選ぶ欄は、選んだものを覚えるだけで、何も送らない（どちらも tests/e2e-ai-mock.js で確かめる）
     const idleNote = () => {
@@ -1094,7 +1099,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         whoRow('キーを入れていない人', '0円', '夢筆は無料で使えます'),
         whoRow('キーを入れた人', 'その人が払う', 'Anthropic に、使った分だけ', true),
         whoRow('夢筆を作った人や、ほかの人', '0円', 'だれが使っても、請求されません'))));
-    const usd = (n) => `${n}ドル`;
+    const usd = (n) => tf('{n}ドル', { n });
     const more = () => h('details', { class: 'ai-more' },
       h('summary', null, '料金のしくみを、もっとくわしく'),
       h('ul', null,
@@ -1146,13 +1151,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('p', { class: 'small ai-note' }, 'Opus 5.6 のほかの AI では、送った文章は、ふつう保存されません。'),
         UI.field('考える深さ', effort, '「丁寧」にするほどよく考えます。その分、料金も高くなります。'),
         h('div', { class: 'row wrap' }, btn('AIの接続テスト', { small: true, icon: 'check', disabled: !hasKey(), onClick: async () => {
-          testOut.textContent = '確認中…';
+          testOut.textContent = tf('確認中…');
           try {
             // 考える分も答えの長さに数えられるので、少し余裕を持たせる（答えは「OK」だけなので、料金はふつう1円未満）
             const params = baseParams('「OK」とだけ返してください。', 'テスト', 1024);
             params.output_config.effort = 'low';
             const out = await run(params, { kind: 'test' });
-            testOut.textContent = '接続できました（応答：' + out.trim().slice(0, 20) + '）';
+            testOut.textContent = tf('接続できました（応答：{s}）', { s: out.trim().slice(0, 20) });
           } catch (e) {
             testOut.textContent = e.message;
           }

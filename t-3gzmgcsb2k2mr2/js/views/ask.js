@@ -189,14 +189,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       } else if (es.length) {
         main.appendChild(h('p', { class: 'ask-none' }, 'ぴったりの答えは、見つかりませんでした。近いものは、こちらです。'));
         main.appendChild(items(es));
-        say.textContent = 'ぴったりの答えは、見つかりませんでした。近いものを並べました。';
+        say.textContent = NS.UI.tf('ぴったりの答えは、見つかりませんでした。近いものを並べました。');
       } else {
         main.appendChild(h('div', { class: 'ask-none' },
           h('p', null, h('strong', null, '見つかりませんでした。'), '用意してある答えの中に、合うものがありません。'),
           h('ul', { class: 'tour-bullets' },
             h('li', null, '「ルビ」「印刷」のような、短いことばでも探せます。'),
             h('li', null, '下の「一覧から選ぶ」には、答えが全部並んでいます。'))));
-        say.textContent = '見つかりませんでした。';
+        say.textContent = NS.UI.tf('見つかりませんでした。');
       }
       main.appendChild(ai(q, r.level === 2));
       if (!top1) main.appendChild(tell());
@@ -244,12 +244,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         clear(row);
         row.append(btn('やめる', { icon: 'x', class: 'ask-ai-stop', onClick: () => mine.abort() }));
         row.firstChild.focus();
-        state.textContent = 'AI に聞いています…';
+        state.textContent = NS.UI.tf('AI に聞いています…');
         try {
           const res = await NS.AI.askHelp(q, docs, { signal: mine.signal });
           keep(q, res);
           if (!alive || job !== mine) return;
-          state.textContent = 'AI の答えが届きました。';
+          state.textContent = NS.UI.tf('AI の答えが届きました。');
           const got = put(res);
           got.focus({ preventScroll: true });
           got.scrollIntoView({ block: 'nearest' });
@@ -270,7 +270,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('p', { class: 'ask-ai-note' }, `使う AI は ${m.name} です（設定の「AI」で変えられます）。円は、1ドル${NS.AICost.YEN}円で計算した目安です。質問が長いほど、少し高くなります。`),
         now, row, state, out);
       ready();
-      if (had) { state.textContent = 'さっきの AI の答えです。見直すだけなら、お金はかかりません。'; put(had); }
+      if (had) { state.textContent = NS.UI.tf('さっきの AI の答えです。見直すだけなら、お金はかかりません。'); put(had); }
       return wrap;
     }
 
@@ -296,7 +296,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     } }, input, btn('調べる', { icon: 'search', primary: true, class: 'ask-submit' }));
     form.querySelector('.ask-submit').type = 'submit';
     input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { if (alive) hint(); }, 220); });
-    const root = h('div', { class: 'ask' }, top, form, say, main, h('h3', { class: 'ask-h ask-all' }, `一覧から選ぶ（${all.length}の答え）`), list);
+    const root = h('div', { class: 'ask' }, top, form, say, main, h('h3', { class: 'ask-h ask-all' }, UI.tf('一覧から選ぶ（{n}の答え）', { n: all.length })), list);
     const bodyOf = () => root.closest('.modal-body') || root;
     /** 答えの頭を見える所へ。質問の欄もいっしょに見えるなら、いちばん上のまま */
     function land(head) {

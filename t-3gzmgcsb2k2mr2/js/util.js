@@ -57,6 +57,16 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   // 画面に出す文字は、ここを通る。選んだ言葉の表にあれば、その言葉にする（無ければ日本語のまま）。
   // 作品の題名・設定資料の名前など、書いた人の言葉は same() で包み、訳さない。
   const tr = (s) => (NS.I18N && NS.I18N.t ? NS.I18N.t(s) : s);
+  /**
+   * 数や名前が入る言葉。「{n}字」のように書いておくと、訳してから {n} を中身に置きかえる。
+   * 例：UI.tf('{n}字', { n: UI.fmtNum(8) }) → 日本語「8字」／英語「8 characters」
+   */
+  const tf = (s, vals) => {
+    if (NS.I18N && NS.I18N.f) return NS.I18N.f(s, vals);
+    let out = String(s);
+    if (vals) Object.keys(vals).forEach((k) => { out = out.split('{' + k + '}').join(String(vals[k])); });
+    return out;
+  };
   /** 書いた人の言葉（訳さずに、そのまま出す） */
   function same(text) { return document.createTextNode(text == null ? '' : String(text)); }
   /** 言葉の表で置きかえる、しるしの名前 */
@@ -584,10 +594,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function relTime(ts) {
     if (!ts) return '';
     const diff = (Date.now() - ts) / 1000;
-    if (diff < 60) return 'たった今';
-    if (diff < 3600) return Math.floor(diff / 60) + '分前';
-    if (diff < 86400) return Math.floor(diff / 3600) + '時間前';
-    if (diff < 86400 * 7) return Math.floor(diff / 86400) + '日前';
+    if (diff < 60) return tr('たった今');
+    if (diff < 3600) return tf('{n}分前', { n: Math.floor(diff / 60) });
+    if (diff < 86400) return tf('{n}時間前', { n: Math.floor(diff / 3600) });
+    if (diff < 86400 * 7) return tf('{n}日前', { n: Math.floor(diff / 86400) });
     return fmtDate(ts);
   }
 
@@ -645,7 +655,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
 
   NS.UI = {
-    h, same, append, put, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, printRoot, pickFile, readFileText,
+    h, same, tf, append, put, clear, setHTML, parseHTMLDoc, swURL, icon, btn, toast, modal, prompt, confirm, menu, popover, debounce, uid, download, printRoot, pickFile, readFileText,
     fmtDate, relTime, today, fmtNum, safeFilename, field, lsGet, lsSet, SWATCHES, afterPaint, hideToast, closeOnBack,
     /** その名前の絵があるか（ない名前は icon() が「i」の絵で代わりに描く。説明の文のボタンの絵を確かめるのに使う） */
     hasIcon: (name) => Object.prototype.hasOwnProperty.call(ICONS, name),

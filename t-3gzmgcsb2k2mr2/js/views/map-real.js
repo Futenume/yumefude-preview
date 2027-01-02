@@ -53,7 +53,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       R.GROUPS.forEach(([g, title]) => {
         const l = BY_KANA.has(g) ? kanaSort(R.list(g)) : R.list(g);
         const box = h('div', { class: 'chips' });
-        const d = h('details', { class: 'rm-group', 'data-group': g }, h('summary', null, h('span', null, title), h('span', { class: 'rm-count' }, l.length + 'か所')), box);
+        const d = h('details', { class: 'rm-group', 'data-group': g }, h('summary', null, h('span', null, title), h('span', { class: 'rm-count' }, NS.UI.tf('{n}か所', { n: l.length }))), box);
         d.addEventListener('toggle', () => { if (d.open && !box.firstChild) UI.append(box, l.map((it) => placeBtn(it))); });
         results.appendChild(d);
       });
@@ -69,7 +69,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         results.appendChild(h('div', { class: 'chips' }, near.map((t) => placeBtn(t.item, t.town + 'のある所'))));
       }
       if (!l.length && !near.length) results.appendChild(h('p', { class: 'rm-none' }, `「${q}」は見つかりませんでした。国・都道府県・島・大陸の名前で、さがせます。`));
-      count.textContent = l.length + near.length ? (l.length + near.length) + 'か所 見つかりました' : '見つかりませんでした';
+      count.textContent = l.length + near.length ? NS.UI.tf('{n}か所 見つかりました', { n: l.length + near.length }) : NS.UI.tf('見つかりませんでした');
     }
     find.addEventListener('input', UI.debounce(searchNow, 120));
     find.addEventListener('keydown', (e) => {

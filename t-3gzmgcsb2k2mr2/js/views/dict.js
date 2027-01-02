@@ -350,7 +350,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
               h('span', { class: 'small muted' }, 'まだ読み込んでいない辞典：' + rest.map((pk) => pk.label).join('・')),
               btn('読み込んで調べる', { icon: 'download', small: true, ghost: true, onClick: (e) => {
                 const b = e && e.currentTarget;
-                if (b) { b.disabled = true; b.textContent = '読み込んでいます…'; }
+                if (b) { b.disabled = true; b.textContent = NS.UI.tf('読み込んでいます…'); }
                 PK.searchAll(q).then(drawPacks, drawPacks);
               } })));
           } else if (!hits.length) packBox.append(h('p', { class: 'small muted' }, '見つかりませんでした。'));

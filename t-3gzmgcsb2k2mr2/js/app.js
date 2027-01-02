@@ -182,7 +182,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const el = document.getElementById('save-state');
     if (!el) return;
     // 打つたびに呼ばれるので、変わったときだけ書き換える（同じ文字でも書き換えると、画面の上の段を組み直す）
-    const label = { saved: '保存済み', saving: '保存中…', dirty: '編集中', error: '保存エラー', conflict: '保存を停止中' }[s] || '';
+    // textContent は UI.h を通らないので、ここで画面の言葉に直す（英語などでも日本語のまま出ていた）
+    const label = NS.UI.tf({ saved: '保存済み', saving: '保存中…', dirty: '編集中', error: '保存エラー', conflict: '保存を停止中' }[s] || '');
     if (el.dataset.state !== s) el.dataset.state = s;
     if (el.textContent !== label) el.textContent = label;
   };
@@ -236,7 +237,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   App.paceText = function (pc) {
     if (!pc) return '';
     const [, mm, dd] = pc.deadline.split('-').map(Number);
-    const when = `${mm}月${dd}日`;
+    const when = UI.tf('{m}月{d}日', { m: mm, d: dd });
     if (pc.done) return `締め切り（${when}）までに、目標の字数に届いています`;
     if (pc.free) return pc.late ? `締め切り（${when}）を過ぎています` : `締め切り（${when}）まであと${pc.daysLeft}日。「作品の目標（字）」を入れると、1日に何字書けば間に合うかも出ます`;
     if (pc.late) return `締め切り（${when}）を過ぎています。残り${UI.fmtNum(pc.remaining)}字`;
@@ -346,7 +347,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       a.classList.toggle('disabled', !App.project);
     });
     const r = ROUTES.find((x) => x.id === route);
-    document.getElementById('view-title').textContent = r ? r.label : '';
+    document.getElementById('view-title').textContent = r ? UI.tf(r.label) : ''; // textContent は UI.h を通らないので、ここで画面の言葉に直す
     const V = route === 'home' ? Home : NS.Views[route];
     App.current = V || null;
     // 画面の用意（作品一覧のように読み込みを待つものもある）が済むまでの Promise を返す。
@@ -493,7 +494,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         title: 'バックアップを書き出す',
         body: h('div', { class: 'stack-sm' },
           h('p', null, (count > 1 ? `${count}作品` : '作品') + 'の写しを1つのファイル（.tsuzuri.json）にします。'),
-          BG() ? h('p', { class: 'bk-line' }, icon('shield', 18), h('span', null, BG().place(BG().device()) + 'に入るだけです。', h('strong', null, '夢筆からはどこにも送りません。'))) : null,
+          BG() ? h('p', { class: 'bk-line' }, icon('shield', 18), h('span', null, UI.tf('{place}に入るだけです。', { place: BG().place(BG().device()) }), h('strong', null, UI.tf('夢筆からはどこにも送りません。')))) : null,
           h('p', { class: 'small' }, 'パスワードをかけると、中身が暗号化され、パスワードを知らない人には読めなくなります。おすすめです。クラウド（Google ドライブ・iCloud など）やメールに置くときは、かけてください。'),
           h('p', { class: 'small warn-text' }, 'パスワードを忘れると、そのバックアップは誰にも（このアプリにも）開けません。パスワードを覚えるアプリなどに控えてください。')),
         onClose: () => { if (!done) resolve(null); },
@@ -682,6 +683,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (!S || (!S.canPc() && !S.canKeep())) return null;
       const I = NS.Immersive;
       const NAME = { portrait: '縦画面', landscape: '横画面' };
+      const named = (k) => UI.tf(NAME[k] || ''); // 画面の言葉に直してから、文に入れる
       // 選んだものを、設定に残す（向きと形は、片方を選ぶと、もう片方が戻ることがある：js/shape.js）。
       // 自分から全画面にならない開き方（ブラウザなど）で選んだ向きは、その場だけのものなので、残さない（縦を選んだら、残っていた「横画面」は消す）
       const keepShape = () => {
@@ -697,7 +699,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         await wait;
         App.navigate(App.route, App.params); // 後ろの画面も、新しい形に並べ直す
         fill();
-        toast(!v ? 'スマホの形に戻しました' : 'パソコンの形にしました。戻すときは、「設定」の「画面の形」を「スマホの形」にします' + (kept ? '（画面の向きは「端末に合わせる」になりました）' : ''), 'success');
+        toast(!v ? UI.tf('スマホの形に戻しました') : UI.tf('パソコンの形にしました。戻すときは、「設定」の「画面の形」を「スマホの形」にします') + (kept ? UI.tf('（画面の向きは「端末に合わせる」になりました）') : ''), 'success');
       };
       // もう選んであるものを押したときも、向きを当て直す（戻る操作などで全画面が解けて、向きが戻っていることがある）
       const setTurn = async (v) => {
@@ -708,19 +710,19 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         keepShape();
         if (wasPc !== S.pc) App.navigate(App.route, App.params);
         if (how === 'held') toast('いまは端末が画面を横にしています。本体を縦に持つと、縦画面になります', 'info');
-        else if (how === 'no') toast(`この端末では、ここから${NAME[v]}にできませんでした。端末の「自動回転」を入れて、本体を${v === 'portrait' ? '縦' : '横'}にしてください`, 'error');
-        else if (wasPc && !S.pc) toast(`${NAME[v]}にしました。向きを選んでいる間は、スマホの形で表示します`, 'success');
+        else if (how === 'no') toast(UI.tf('この端末では、ここから{name}にできませんでした。端末の「自動回転」を入れて、本体を{dir}にしてください', { name: named(v), dir: UI.tf(v === 'portrait' ? '縦' : '横') }), 'error');
+        else if (wasPc && !S.pc) toast(UI.tf('{name}にしました。向きを選んでいる間は、スマホの形で表示します', { name: named(v) }), 'success');
       };
       /** いま、どちらの向きか。選んだものと違うときは、どうするとそうなるかも書く */
       const state = () => {
         const now = S.isWide() ? 'landscape' : 'portrait';
         const want = S.chosen;
-        if (S.turning) return want && want !== now ? `${NAME[want]}に変えています…` : `いまは${NAME[now]}です。`;
-        const why = !want ? '端末の向きに合わせています'
-          : want !== now ? `画面に触れて全画面になると、${NAME[want]}になります`
-            : S.held ? (S.turned ? '年表や地図の「横画面」のボタンで、横にしています' : `本体を回しても、${NAME[want]}のままです`)
-              : I.wanted() ? '画面に触れて全画面になると、本体を回しても縦画面のままです' : '端末の自動回転が入っていると、本体を横にしたとき、横になります';
-        return `いまは${NAME[now]}です（${why}）。`;
+        if (S.turning) return want && want !== now ? UI.tf('{name}に変えています…', { name: named(want) }) : UI.tf('いまは{name}です。', { name: named(now) });
+        const why = !want ? UI.tf('端末の向きに合わせています')
+          : want !== now ? UI.tf('画面に触れて全画面になると、{name}になります', { name: named(want) })
+            : S.held ? (S.turned ? UI.tf('年表や地図の「横画面」のボタンで、横にしています') : UI.tf('本体を回しても、{name}のままです', { name: named(want) }))
+              : I.wanted() ? UI.tf('画面に触れて全画面になると、本体を回しても縦画面のままです') : UI.tf('端末の自動回転が入っていると、本体を横にしたとき、横になります');
+        return UI.tf('いまは{name}です（{why}）。', { name: named(now), why });
       };
       const hint = () => (S.pc ? '「縦画面」「横画面」を選ぶと、スマホの形に戻ります。'
         : I.wanted() ? '端末の「自動回転」を切っていても、押した向きになります。次に開いたときも、画面に触れると、この向きになります。'
@@ -775,7 +777,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           App.navigate(App.route, App.params);
           App.openSettings('view');
         },
-      }, h('span', { class: 'lang-name' }, label), code === 'ja' ? null : h('span', { class: 'lang-ja muted small' }, ja)));
+        // label はその言葉そのものの書き方（日本語・English・한국어…）なので、訳さない（same）。
+        // ja は「いまの画面の言葉」での呼び名。label と同じになるときは、二重に出さない。
+      }, h('span', { class: 'lang-name' }, UI.same(label)), (() => { const n = UI.tf(ja); return code === 'ja' || n === label ? null : h('span', { class: 'lang-ja muted small' }, UI.same(n)); })()));
       fill();
       return h('div', { class: 'field lang-settings' },
         h('span', { class: 'field-label' }, '画面の言葉'),
@@ -797,7 +801,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           b.classList.toggle('active', on);
           b.setAttribute('aria-pressed', String(on));
         });
-        const t = H.why(H.side);
+        const t = UI.tf(H.why(H.side)); // textContent は UI.h を通らないので、ここで画面の言葉に直す
         if (say.textContent !== t) say.textContent = t;
       };
       const btns = OPTS.map(([v, label]) => h('button', {
@@ -939,7 +943,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           : item(vaultOn ? 'bad' : 'warn', 'フォルダへの自動バックアップ：パスワードなし', vaultOn
             ? 'アプリのロックで作品を暗号化していても、フォルダには誰でも読める形で書き出しています。パスワードをかけてください。'
             : 'クラウドと同期しているフォルダなら、パスワードをかけるのがおすすめです。', btn('データのタブへ', { small: true, onClick: () => show('data') }));
-        const bkItem = item('info', 'バックアップの書き出し', `書き出すたびに、パスワードをかけるか選べます（前回は「${s.backupLock !== false ? 'パスワードをかける' : 'かけない'}」）。` +
+        const bkItem = item('info', 'バックアップの書き出し', UI.tf('書き出すたびに、パスワードをかけるか選べます（前回は「{how}」）。', { how: UI.tf(s.backupLock !== false ? 'パスワードをかける' : 'かけない') }) +
           (vaultOn ? 'アプリのロックをかけているときは、パスワードをかけるのがおすすめです。' : ''));
         const host = (name, what) => h('li', null, h('span', { class: 'sec-hosts' }, name), '：', what);
         // 開いたときに、ずっと下にある最初の入力欄（ネット辞書のチェック）まで画面が動かないように、焦点は上に置く
@@ -1129,7 +1133,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
             const b = e && e.currentTarget;
             const label = b && b.querySelector('span');
             if (b) { if (b.disabled) return; b.disabled = true; b.setAttribute('aria-busy', 'true'); }
-            if (label) label.textContent = '用意しています…';
+            if (label) label.textContent = NS.UI.tf('用意しています…');
             try {
               await UI.afterPaint();
               const p = NS.Sample.create();
@@ -1137,7 +1141,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
               App.openProject(p.id, 'write');
             } catch (err) {
               toast('サンプル作品を開けませんでした：' + err.message, 'error');
-              if (label) label.textContent = 'サンプル作品を開く';
+              if (label) label.textContent = NS.UI.tf('サンプル作品を開く');
               if (b) { b.disabled = false; b.removeAttribute('aria-busy'); }
             }
           } }),
@@ -1242,9 +1246,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('div', { class: 'project-card-head' }, h('h3', null, m.title), more),
         h('div', { class: 'project-card-meta' },
           NS.Tour && NS.Tour.practiceId && m.id === NS.Tour.practiceId() ? h('span', { class: 'project-badge', title: '使い方のレッスンで使う、練習用の作品です' }, '練習用') : null,
-          h('span', null, UI.fmtNum(m.chars || 0) + '字'),
-          h('span', null, (m.chapters || 0) + '話'),
-          h('span', null, '更新 ' + UI.relTime(m.updatedAt))),
+          h('span', null, UI.tf('{n}字', { n: UI.fmtNum(m.chars || 0) })),
+          h('span', null, UI.tf('{n}話', { n: m.chapters || 0 })),
+          h('span', null, UI.tf('更新 {t}', { t: UI.relTime(m.updatedAt) }))),
         (() => {
           const pc = App.pace({ total: m.goal, deadline: m.deadline }, m.chars);
           if (!pc) return null;
@@ -1429,10 +1433,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
 
   /** 開けなかったときの書き出し：保存してある作品を、整えずにそのまま書き出す（作品の一覧が壊れていても拾う） */
   async function rescueExport(status) {
-    status.textContent = '書き出しています…';
+    status.textContent = NS.UI.tf('書き出しています…');
     try {
       const projects = await Store.rawProjects();
-      if (!projects.length) { status.textContent = '書き出せる作品が見つかりませんでした'; return; }
+      if (!projects.length) { status.textContent = NS.UI.tf('書き出せる作品が見つかりませんでした'); return; }
       const name = 'yumefude_all_' + UI.today() + '.tsuzuri.json';
       const payload = await App.backupOf({ projects }, projects.map((x) => x.id));
       let done = false;

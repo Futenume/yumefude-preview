@@ -8,6 +8,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
  */
 (function (NS) {
   'use strict';
+  /**
+   * 数や名前が入る言葉を、画面の言葉に直す。
+   * util.js を読み込まない所（単体テストなど）でも動くように、無いときは {n} を中身に置きかえるだけにする。
+   */
+  const tf = (s, v) => (NS.UI && NS.UI.tf ? NS.UI.tf(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   const KEY = 'penName';
   const MAX = 100;
   const listeners = new Set();
@@ -106,10 +111,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       h('p', { class: 'small' }, '「書いた日の証拠」・電子書籍・Word・原稿用紙・新人賞の応募に、自動で入ります。この端末の中だけに置き、外へは送りません。'));
     const draw = () => {
       const p = NS.App.project, mine = own(p);
-      now.textContent = name || 'まだ決めていません';
-      go.querySelector('span').textContent = name ? '変える' : 'ペンネームを決める';
+      now.textContent = name || tf('まだ決めていません');
+      go.querySelector('span').textContent = tf(name ? '変える' : 'ペンネームを決める');
       only.hidden = !mine || mine === name;
-      only.textContent = only.hidden ? '' : `いま開いている「${p.title}」には、この作品だけの名前「${mine}」が入ります。`;
+      only.textContent = only.hidden ? '' : tf('いま開いている「{title}」には、この作品だけの名前「{name}」が入ります。', { title: p.title, name: mine });
     };
     draw();
     // 画面から外れたら、知らせを受けるのをやめる（最初の1回は、画面に入る前に描く）

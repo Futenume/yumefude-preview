@@ -23,6 +23,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
  */
 (function (NS) {
   'use strict';
+  /**
+   * 数や名前が入る言葉を、画面の言葉に直す。
+   * util.js を読み込まない所（単体テストなど）でも動くように、無いときは {n} を中身に置きかえるだけにする。
+   */
+  const tf = (s, v) => (NS.UI && NS.UI.tf ? NS.UI.tf(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   const UI = NS.UI;
   const { h, btn, icon } = UI;
   const A = () => NS.App;
@@ -269,7 +274,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     // 読み上げ：フォーカスは動かさず（書いている流れを止めない）、知らせるだけ
     if (!live) { live = h('div', { class: 'tip-live', 'aria-live': 'polite', role: 'status' }); document.body.appendChild(live); }
     live.textContent = '';
-    setTimeout(() => { if (cur && cur.pop === pop && live) live.textContent = `ヒント：${tip.title}。${said}`; }, 60);
+    setTimeout(() => { if (cur && cur.pop === pop && live) live.textContent = tf('ヒント：{t}。{s}', { t: tip.title, s: said }); }, 60);
   }
 
   function hide() {

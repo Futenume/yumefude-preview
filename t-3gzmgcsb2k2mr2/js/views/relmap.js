@@ -192,7 +192,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: !!p.relmap.showOrgs, onchange: (e) => { p.relmap.showOrgs = e.target.checked; touch(); ensurePositions(); render(); } }), '組織も表示'),
       h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: p.relmap.showCalls !== false, onchange: (e) => { p.relmap.showCalls = e.target.checked; touch(); render(); } }), '呼び方を表示'),
       btn('PNG', { icon: 'image', small: true, title: '画像として書き出す', onClick: exportPng }));
-    R.svg = el('svg', { class: 'relmap-svg', role: 'img', 'aria-label': 'キャラ相関図' });
+    R.svg = el('svg', { class: 'relmap-svg', role: 'img', 'aria-label': NS.UI.tf('キャラ相関図') }); // el() は UI.h を通らないので、ここで画面の言葉に直す
     R.g = el('g');
     R.defs = el('defs');
     R.svg.append(R.defs, R.g);
@@ -518,7 +518,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           h('li', null, '「線をつなぐ」を押してから人物から人物へドラッグすると、関係を追加できます'),
           h('li', null, '線や関係の文字をクリックすると、種類・呼び方を編集できます'),
           h('li', null, '関係と呼び方は設定資料の人物にも保存され、台詞の呼び方チェックに使われます')),
-        h('p', { class: 'small muted' }, `人物 ${p.entries.filter((e) => e.type === 'character').length}人・関係 ${edges().filter((e) => !e.org).length}本`));
+        h('p', { class: 'small muted' }, NS.UI.tf('人物 {n}人・関係 {m}本', { n: p.entries.filter((e) => e.type === 'character').length, m: edges().filter((e) => !e.org).length })));
       return;
     }
     const others = p.entries.filter((e) => e.type === 'character' && e.id !== sel.id);

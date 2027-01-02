@@ -1398,7 +1398,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     if (l.t === 'nodes') return l.n + 'つ' + (l.labels.some(Boolean) ? '：' + l.labels.filter(Boolean).slice(0, 6).join('・') : '');
     if (l.t === 'star') return l.k <= 1 ? l.n + '角形' : `{${l.n}/${l.k}}` + (l.arrow ? '・矢印' : '') + (l.dash ? '・点線' : '');
     if (l.t === 'flow') return l.n + 'つ' + (l.rev ? '・反時計回り' : '');
-    if (l.t === 'spokes') return l.n + '本';
+    if (l.t === 'spokes') return NS.UI.tf('{n}本', { n: l.n });
     if (l.t === 'ticks') return l.n + 'つ';
     if (l.t === 'marks') return l.n + 'つ' + (l.labels.some(Boolean) ? '：' + l.labels.filter(Boolean).slice(0, 6).join('・') : '');
     if (l.t === 'core') return (l.text ? '「' + l.text + '」' : '') + ({ none: '', circle: '円', square: '四角', tri: '三角', hex: '六角', star: '五芒星' }[l.shape] || '');

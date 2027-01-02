@@ -28,7 +28,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const how = () => steps([
     '本文から、短い記号を作ります。記号から、本文は読めません。',
     'その記号だけを、外の記録所へ送ります。本文・題名・ペンネームは送りません。',
-    `記録所が、あとから書きかえるのがとても難しい、公開の記録に入れます。${TIME}かかります。`]);
+    UI.tf('記録所が、あとから書きかえるのがとても難しい、公開の記録に入れます。{time}かかります。', { time: TIME })]);
   const where = () => h('div', { class: 'stack-sm' },
     h('p', null, '送る先は、OpenTimestamps（オープン・タイムスタンプス）という、だれでも無料で使えるしくみの記録所です（3か所）。公開の記録は、ビットコインの台帳です。お金はかからず、ビットコインを持つこともありません。'),
     h('p', null, '通信のとき、ほかのサイトを開くときと同じように、IPアドレス（インターネットでの番号）・ブラウザの種類・夢筆から来たことは、相手に伝わります。公開の記録に入った記号は、あとから消せません。'),
@@ -143,7 +143,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const st = state(r.it);
       return h('li', { class: 'dp-bar' },
         h('span', { class: 'dp-bar-day' }, UI.fmtDate(r.at).slice(years ? 0 : 5), h('span', { class: 'dp-bar-time' }, B.clock(r.at))),
-        h('strong', { class: 'dp-bar-n' }, `${B.num(r.chars)}字`),
+        h('strong', { class: 'dp-bar-n' }, UI.tf('{n}字', { n: B.num(r.chars) })),
         h('span', { class: 'dp-bar-gain' }, r.diff === null ? '' : B.gain(r.diff)),
         h('span', { class: 'dp-bar-state' }, st.id === 'done' ? icon('check', 13) : null, st.id === 'wait' ? '未送信' : st.name),
         h('span', { class: 'dp-bar-line', 'aria-hidden': 'true' }, h('span', { style: { width: (r.chars / s.top * 100).toFixed(1) + '%' } })),
@@ -151,7 +151,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     };
     const go = btn('1つのファイルに書き出す', { icon: 'download', primary: true, onClick: () => busy(go, 'まとめています…', async () => {
       const el = go.querySelector('span');
-      try { await saveBook(p.id, items, (i, n) => { if (el) el.textContent = `まとめています…（${i}/${n}）`; }); } catch (e) { console.warn(e); toast('まとめられませんでした：' + ((e && e.message) || e), 'error'); }
+      try { await saveBook(p.id, items, (i, n) => { if (el) el.textContent = NS.UI.tf('まとめています…（{i}/{n}）', { i, n }); }); } catch (e) { console.warn(e); toast('まとめられませんでした：' + ((e && e.message) || e), 'error'); }
     }) });
     return modal({ title: '書き進めた記録', wide: true, actions: [{ label: '閉じる', ghost: true }, go],
       body: h('div', { class: 'stack dp dp-book', tabindex: '-1', 'data-focus': 'top' },

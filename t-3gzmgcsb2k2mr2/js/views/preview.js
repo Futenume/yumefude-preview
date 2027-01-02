@@ -170,7 +170,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const p = P();
     V.foot.append(
       btn('', { icon: 'left', ghost: true, title: '次のページ（←）', onClick: () => step(1) }),
-      h('span', { class: 'small' }, `${V.page + 1}${V.spread && V.page + 1 < V.pages ? '–' + (V.page + 2) : ''} / ${V.pages} ページ　（第${V.idx + 1}話／全${p.chapters.length}話）`),
+      h('span', { class: 'small' }, UI.tf('{page} / {all} ページ', { page: V.page + 1 + (V.spread && V.page + 1 < V.pages ? '–' + (V.page + 2) : ''), all: V.pages }) + UI.tf('　（第{n}話／全{all}話）', { n: V.idx + 1, all: p.chapters.length })),
       btn('', { icon: 'right', ghost: true, title: '前のページ（→）', onClick: () => step(-1) }));
   }
 

@@ -226,7 +226,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         foot.appendChild(btn(all().length ? 'もう1つ足す' : '力を足す', { icon: 'plus', small: true, onClick: () => add() }));
         if (ex.length) {
           foot.appendChild(h('div', { class: 'gift-sugg' }, h('span', { class: 'small muted' }, 'よくある例から：'),
-            ex.map(([name, effect]) => h('button', { type: 'button', class: 'chip', title: `${name}：${effect}`, onclick: () => add(name, effect) }, '＋' + name))));
+            ex.map(([name, effect]) => h('button', { type: 'button', class: 'chip', title: UI.tf('{name}：{effect}', { name: UI.tf(name), effect: UI.tf(effect) }), onclick: () => add(name, effect) }, UI.same('＋' + UI.tf(name))))));
         }
       }
       draw();

@@ -15,6 +15,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
  */
 (function (NS) {
   'use strict';
+  /**
+   * 数や名前が入る言葉を、画面の言葉に直す。
+   * util.js を読み込まない所（単体テストなど）でも動くように、無いときは {n} を中身に置きかえるだけにする。
+   */
+  const tf = (s, v) => (NS.UI && NS.UI.tf ? NS.UI.tf(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   const FORMAT = 'tsuzuri-enc';
   const VERSION = 1;
   const ITER = 600000;
@@ -423,7 +428,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   }
   function fmtWait(ms) {
     const s = Math.ceil(ms / 1000);
-    return s < 60 ? s + '秒' : Math.ceil(s / 60) + '分';
+    return s < 60 ? tf('{n}秒', { n: s }) : tf('{n}分', { n: Math.ceil(s / 60) });
   }
 
   // ───── パスワードを忘れたときの「復元コード」 ─────
@@ -616,7 +621,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (ms > 0) {
         waiting = true;
         ok.disabled = true;
-        msg.textContent = `${prefix}続けて${th.count}回間違えたため、あと${fmtWait(ms)}待ってから入れてください。`;
+        msg.textContent = tf('{p}続けて{c}回間違えたため、あと{w}待ってから入れてください。', { p: prefix, c: th.count, w: fmtWait(ms) });
         tick = setTimeout(showWait, Math.min(1000, ms));
         return true;
       }
@@ -636,12 +641,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const form = h('form', { class: 'stack pw-form', novalidate: !!em, onsubmit: async (e) => {
       e.preventDefault();
       if (busy) return;
-      if (em && !normEmail(em.value)) { msg.textContent = 'メールアドレスを入れてください'; em.focus(); return; }
+      if (em && !normEmail(em.value)) { msg.textContent = tf('メールアドレスを入れてください'); em.focus(); return; }
       if (!p.value) { if (em) p.focus(); return; }
       if (showWait()) return;
       busy = true;
       ok.disabled = true;
-      ok.textContent = '確かめています…';
+      ok.textContent = tf('確かめています…');
       msg.textContent = '';
       let r;
       try {

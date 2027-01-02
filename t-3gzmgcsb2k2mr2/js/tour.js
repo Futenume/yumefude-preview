@@ -297,7 +297,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const CHIP_RE = /\{\{(?:([a-z0-9]+):)?([^{}]+)\}\}|\[\[([^\]]+)\]\]/g;
   /** 文の中の {{…}} をボタンの形に、[[…]] を書く言葉の形にする */
   function inline(s) {
-    s = String(s == null ? '' : s);
+    // 先に文ぜんたいを画面の言葉に直す（{{…}} や [[…]] の印は、訳でもそのまま残す決まり）。
+    // 分けてから直すと、ボタンの絵の前後の文だけが日本語のまま残ってしまう
+    s = NS.UI.tf(String(s == null ? '' : s));
     const out = [];
     let last = 0;
     for (const m of s.matchAll(CHIP_RE)) {

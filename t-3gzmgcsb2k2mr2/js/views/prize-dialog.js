@@ -128,7 +128,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         if (!now.length && !soon.length) groups.lastChild.open = true;
       }
       if (!rows.length) groups.appendChild(h('p', { class: 'prize-none' }, fits ? 'いまの長さに合う賞は、この中にはありません。「この長さに合う賞だけ」を外すと、全部見られます。' : 'このジャンルの賞は、まだのせていません。'));
-      say.textContent = `いま応募できる賞が${now.length}、これから始まる賞が${soon.length}あります。`;
+      say.textContent = NS.UI.tf('いま応募できる賞が{a}、これから始まる賞が{b}あります。', { a: now.length, b: soon.length });
     }
 
     const genreSel = h('select', { class: 'input', 'aria-label': 'ジャンル', onchange: (e) => { genre = e.target.value; UI.lsSet(PREF, { genre }); render(); } },
@@ -141,7 +141,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const age = days(P.CHECKED, today);
     const checked = P.dateText(P.CHECKED).replace(/（.）/, '');
     const fresh = h('p', { class: 'prize-fresh' + (age > OLD ? ' is-old' : '') }, icon('info', 16), h('span', null,
-      `${checked}に確かめた決まりです。`,
+      UI.tf('{when}に確かめた決まりです。', { when: checked }),
       age > OLD ? h('b', null, `それから${Math.floor(age / 30)}か月たっているので、変わっているかもしれません。`) : '',
       '送る前に公式ページでも確かめてください。'));
 
@@ -198,7 +198,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (z.notes && z.notes.length) fact('そのほか', h('ul', null, z.notes.map((t) => h('li', null, t))));
 
       const one = step(1, '公式ページで決まりを確かめる',
-        h('p', null, `${checked}に確かめた決まりです。変わることがあるので、公式ページで、もう一度見てください。`),
+        h('p', null, UI.tf('{when}に確かめた決まりです。変わることがあるので、公式ページで、もう一度見てください。', { when: checked })),
         h('div', { class: 'row wrap prize-links' }, official(z), (z.more || []).map(([label, url]) => link(label, url))),
         h('dl', { class: 'prize-facts' }, facts),
         deadline(st));
@@ -385,7 +385,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         const done = h('p', { class: 'prize-done', role: 'status' });
         const where = NS.BackupGuide && NS.BackupGuide.ways ? more('保存したファイルは、どこにある？', 'prize-where', h('p', null, `${NS.BackupGuide.placeNow()}に入ります。`), NS.BackupGuide.ways()) : null;
         if (where) where.hidden = true;
-        const saved = (name) => { done.textContent = `「${name}」を保存しました。つぎは、下の 3 です。`; if (where) where.hidden = false; toast('ファイルを保存しました'); };
+        const saved = (name) => { done.textContent = NS.UI.tf('「{name}」を保存しました。つぎは、下の 3 です。', { name }); if (where) where.hidden = false; toast('ファイルを保存しました'); };
         /** 長い題でも、うしろに付ける決まりの字（_応募 など）が切れないようにする */
         const nameOf = (what, ext) => P.safeName(z, proj(), { pen: memo.pen }, what) + ext;
         function word(m, name) {
@@ -403,7 +403,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         const DO = {
           docx: () => { const n = nameOf('', '.docx'); word(ms('docx'), n); saved(n); },
           txt: () => { const n = nameOf('', '.txt'); plain(P.toText(ms('txt'), ruby('txt')), n); saved(n); },
-          pdf: () => { const m = ms('pdf'); NS.Manuscript.print(P.toPages(m, ruby('pdf') === 'none' ? 'drop' : 'paren'), m.form, nameOf('', '')); done.textContent = '印刷の画面が開きます。PDF にするときは、プリンターを選ぶ所で「PDF に保存」（スマートフォンでは「PDF 形式で保存」）を選びます。'; },
+          pdf: () => { const m = ms('pdf'); NS.Manuscript.print(P.toPages(m, ruby('pdf') === 'none' ? 'drop' : 'paren'), m.form, nameOf('', '')); done.textContent = NS.UI.tf('印刷の画面が開きます。PDF にするときは、プリンターを選ぶ所で「PDF に保存」（スマートフォンでは「PDF 形式で保存」）を選びます。'); },
         };
         DO.print = DO.pdf;
         const synAll = () => P.synopsisText(z, proj(), { syn, aiNote: note });

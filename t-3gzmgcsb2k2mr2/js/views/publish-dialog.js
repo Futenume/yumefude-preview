@@ -71,11 +71,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** 移る前に読む説明：どこが開くか・何をするか（くわしい所はたたんでおく） */
   function siteGuide(site, name) {
     return [
-      h('p', null, h('b', null, `「コピーして、${site.short}を開く」`), `を押すと、文章をコピーして、${site.page}を開きます。開いたら、本文の欄に貼り付けて、投稿します。`),
+      h('p', null, h('b', null, UI.tf('「コピーして、{site}を開く」', { site: site.short })), UI.tf('を押すと、文章をコピーして、{page}を開きます。開いたら、本文の欄に貼り付けて、投稿します。', { page: site.page })),
       h('details', null,
         h('summary', null, '開いたあと、どこを押す？'),
         h('ul', null,
-          site.how.map(([when, what]) => h('li', null, h('b', null, when + '：'), what)),
+          site.how.map(([when, what]) => h('li', null, h('b', null, UI.tf('{when}：', { when: UI.tf(when) })), what)),
           h('li', null, h('b', null, 'ログインの画面が出たとき：'), 'ログインしてから、夢筆に戻って、もう一度ボタンを押す')),
         h('a', { href: site.help, target: '_blank', rel: 'noopener noreferrer' }, `${name}の、公式の説明`, icon('external', 13), h('span', { class: 'visually-hidden' }, '（新しいタブで開きます）'))),
     ];
@@ -88,10 +88,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       h('details', { class: 'publish-ai' },
         h('summary', null, 'AI を使ったときは、どうする？'),
         ai.lead ? h('p', null, ai.lead) : null,
-        h('ul', null, ai.rows.map(([when, what]) => h('li', null, h('b', null, when + '：'), what))),
+        h('ul', null, ai.rows.map(([when, what]) => h('li', null, h('b', null, UI.tf('{when}：', { when: UI.tf(when) })), what))),
         h('p', null, ai.own, '波線の添削・採点・創作ノートは、AI ではありません。'),
         h('a', { href: ai.url, target: '_blank', rel: 'noopener noreferrer' }, `${name}の、公式の決まり`, icon('external', 13), h('span', { class: 'visually-hidden' }, '（新しいタブで開きます）')),
-        h('p', { class: 'publish-ai-when' }, `${PB.AI_CHECKED}に確かめた決まりです。変わることがあるので、投稿の前に、公式の決まりを見てください。`)),
+        h('p', { class: 'publish-ai-when' }, UI.tf('{when}に確かめた決まりです。変わることがあるので、投稿の前に、公式の決まりを見てください。', { when: PB.AI_CHECKED }))),
     ];
   }
 
@@ -164,7 +164,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       out.value = res.text;
       clear(info);
       const st = res.stats;
-      info.appendChild(h('span', null, `${PB.visibleLength(res.text, format).toLocaleString('ja-JP')}字（記号・空白を除く）`));
+      info.appendChild(h('span', null, UI.tf('{n}字（記号・空白を除く）', { n: PB.visibleLength(res.text, format).toLocaleString('ja-JP') })));
       PB.siteNotes(res.text, format, target === '*' ? p.chapters.length : 1, guest).forEach((x) => info.appendChild(h('span', { class: x.warn ? 'warn' : null }, x.text)));
       if (st.emphasis && (format === 'narou' || format === 'alphapolis')) info.appendChild(h('span', { class: 'muted' }, `傍点 ${st.emphasis}か所を1字ずつルビの「・」に変換（句読点・括弧には打ちません）`));
       if (st.parenGuard) info.appendChild(h('span', { class: 'muted' }, `「漢字（かな）」${st.parenGuard}か所がルビにならないよう「|」を追加（小説家になろうでは｜が消え、括弧はそのまま出ます）`));
@@ -301,7 +301,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const c = cur();
       const chs = range.value === '*' ? p.chapters : p.chapters.filter((x) => x.id === range.value);
       const pages = NS.Docx.estimatePages(chs, { chars: c.chars, lines: c.lines, titlePage: tp.i.checked, chapterBreak: cb.i.checked });
-      info.textContent = `${c.vertical ? '縦書き' : '横書き'}・1行${c.chars}字・1枚${c.lines}行（${c.chars * c.lines}字）。およそ${pages}枚になります（扉・改ページを含む目安）。`;
+      // textContent は UI.h を通らないので、ここで画面の言葉に直す
+      info.textContent = UI.tf('{dir}・1行{chars}字・1枚{lines}行（{all}字）。およそ{pages}枚になります（扉・改ページを含む目安）。',
+        { dir: UI.tf(c.vertical ? '縦書き' : '横書き'), chars: c.chars, lines: c.lines, all: c.chars * c.lines, pages });
     };
     [preset, dir, chars, lines, range, tp.i, cb.i].forEach((el) => el.addEventListener('change', upd));
     [chars, lines].forEach((el) => el.addEventListener('input', upd));

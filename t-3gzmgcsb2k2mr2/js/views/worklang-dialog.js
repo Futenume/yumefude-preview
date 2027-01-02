@@ -19,8 +19,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     } else {
       lines.push('文字数で数えます。');
     }
-    if (WL.fullSpace(code)) lines.push('段落の頭は、全角の空白' + (code === 'ja' ? '一つ' : '二つ') + 'で字下げします。');
-    else lines.push('段落の頭は、字下げしません。');
+    if (WL.fullSpace(code)) lines.push(NS.UI.tf(code === 'ja' ? '段落の頭は、全角の空白一つで字下げします。' : '段落の頭は、全角の空白二つで字下げします。'));
+    else lines.push(NS.UI.tf('段落の頭は、字下げしません。'));
     lines.push(WL.vertical(code) ? '縦書きで書けます。'
       : '書く画面は横書きだけになります（縦書きのボタンは出ません）。Word・電子書籍（EPUB）の書き出しも横書きになります。');
     lines.push(WL.ruby(code) ? 'ルビ（ふりがな）を振れます。' : 'ルビ（ふりがな）は使いません。');
@@ -47,7 +47,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         b.classList.toggle('active', on);
         b.setAttribute('aria-pressed', String(on));
       });
-      say.textContent = WL.label(pick) + ' で書きます。';
+      say.textContent = NS.UI.tf('{lang} で書きます。', { lang: NS.UI.tf(WL.label(pick)) }); // textContent は UI.h を通らないので
       NS.UI.clear(list);
       changes(pick).forEach((t) => list.appendChild(h('li', null, t)));
     };

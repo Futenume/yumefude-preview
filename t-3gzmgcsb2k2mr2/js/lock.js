@@ -15,6 +15,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
  */
 (function (NS) {
   'use strict';
+  /**
+   * 数や名前が入る言葉を、画面の言葉に直す。
+   * util.js を読み込まない所（単体テストなど）でも動くように、無いときは {n} を中身に置きかえるだけにする。
+   */
+  const tf = (s, v) => (NS.UI && NS.UI.tf ? NS.UI.tf(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
   const UI = NS.UI;
   const { h, btn, toast, icon } = UI;
   const REASON_KEY = 'tsuzuri.lockReason';
@@ -93,7 +98,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       opened = true;
       if (opts.keep) {
         el.classList.add('lock-opening');
-        status.textContent = '作品を開いています…';
+        status.textContent = tf('作品を開いています…');
         pf.form.hidden = true;
       } else close();
       resolveFn(true);

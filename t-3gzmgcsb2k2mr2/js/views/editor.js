@@ -366,7 +366,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const best = bestSprint();
     UI.popover(anchor, h('div', { class: 'sprint-menu' },
       h('div', { class: 'small muted' }, '時間を決めて、その間は書くことだけに集中します'),
-      h('div', { class: 'chips' }, [10, 15, 25, 45, 60].map((m) => h('button', { type: 'button', class: 'chip', onclick: () => start(m) }, m + '分'))),
+      h('div', { class: 'chips' }, [10, 15, 25, 45, 60].map((m) => h('button', { type: 'button', class: 'chip', onclick: () => start(m) }, UI.tf('{n}分', { n: m })))),
       h('label', { class: 'row small' }, '目標（なくても可）', goalIn, '字'),
       best ? h('div', { class: 'small muted' }, `これまでの最高：1時間あたり ${UI.fmtNum(best.rate)}字（${best.mins}分で${UI.fmtNum(best.chars)}字）`) : null));
   }
@@ -586,7 +586,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       S.chapterList.appendChild(li);
     });
     clear(S.chapterTotal);
-    S.chapterTotal.append(`全${p.chapters.length}話・${UI.fmtNum(total)}字`);
+    S.chapterTotal.append(UI.tf('全{n}話・{c}字', { n: p.chapters.length, c: UI.fmtNum(total) }));
     if (p.trash && p.trash.length) S.chapterTotal.appendChild(h('button', { type: 'button', class: 'trash-link', onclick: openTrash }, `ごみ箱（${p.trash.length}）`));
   }
 
@@ -1284,7 +1284,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const baseIn = h('input', { class: 'input', type: 'text', value: base || '', placeholder: '例：夜空', autocomplete: 'off', enterkeyhint: 'next', 'aria-label': '親文字（ルビを振る字）' });
       const readIn = h('input', { class: 'input', type: 'text', value: '', placeholder: '例：よぞら', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': '読み（ルビ）' });
       const preview = h('p', { class: 'small muted ruby-preview', 'aria-live': 'polite' });
-      const show = () => { preview.textContent = '入る字：|' + (baseIn.value.trim() || '親文字') + '《' + (readIn.value.trim() || 'よみ') + '》'; };
+      const show = () => { preview.textContent = NS.UI.tf('入る字：') + '|' + (baseIn.value.trim() || NS.UI.tf('親文字')) + '《' + (readIn.value.trim() || NS.UI.tf('よみ')) + '》'; };
       const ok = () => {
         const bv = baseIn.value.trim();
         const rv = readIn.value.trim();
@@ -1494,7 +1494,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         list.appendChild(h('div', { class: 'snapshot' },
           h('div', { class: 'snapshot-meta' },
             h('strong', null, s.label || (s.auto ? '自動保存' : '手動保存')),
-            h('span', { class: 'muted small' }, UI.fmtDate(s.at, true) + '・' + UI.fmtNum(s.chars || 0) + '字')),
+            h('span', { class: 'muted small' }, UI.fmtDate(s.at, true) + '・' + UI.tf('{n}字', { n: UI.fmtNum(s.chars || 0) }))),
           h('div', { class: 'row' },
             btn('見る', { small: true, ghost: true, onClick: () => UI.modal({ title: s.label || UI.fmtDate(s.at, true), wide: true, body: h('pre', { class: 'snapshot-text' }, s.body) }) }),
             btn('今と比べる', { small: true, ghost: true, title: 'この版から今の本文までに変えた所を表示します', onClick: () => compareDialog(s.body, S.textarea.value, (s.label || UI.fmtDate(s.at, true)), '今の本文') }),
@@ -1512,7 +1512,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     };
     render();
     const closeFn = UI.modal({
-      title: '版の保存と履歴：' + c.title, wide: true,
+      title: UI.tf('版の保存と履歴：{title}', { title: c.title }), wide: true,
       body: h('div', { class: 'stack' },
         h('p', { class: 'muted small' }, '大きく書き直す前に「今の版を保存」しておくと、いつでも戻せます。話を切り替えたときや、一度にたくさん消したとき（消す前の本文）にも自動で保存されます（最大30件）。'),
         h('div', { class: 'row' }, btn('今の版を保存', { icon: 'save', primary: true, onClick: async () => {
@@ -1565,8 +1565,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('div', { class: 'diff-summary small' },
           h('span', null, h('span', { class: 'diff-label-old' }, oldLabel), ' → ', h('span', { class: 'diff-label-new' }, newLabel)),
           h('span', null, `変えた所 ${r.blocks}か所`),
-          h('span', { class: 'diff-plus' }, `＋${UI.fmtNum(r.added)}字`),
-          h('span', { class: 'diff-minus' }, `−${UI.fmtNum(r.removed)}字`)),
+          h('span', { class: 'diff-plus' }, UI.tf('＋{n}字', { n: UI.fmtNum(r.added) })),
+          h('span', { class: 'diff-minus' }, UI.tf('−{n}字', { n: UI.fmtNum(r.removed) }))),
         h('label', { class: 'check small' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => { onlyChanged = e.target.checked; render(); } }), '変わった所の前後だけ表示'),
         out),
       actions: [{ label: '閉じる', primary: true }],
@@ -1705,7 +1705,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const box = h('div', { class: 'issue-list' });
     if (!items.length) { box.appendChild(h('div', { class: 'empty small' }, empty)); return box; }
     items.slice(0, 400).forEach((it) => box.appendChild(issueCard(it)));
-    if (items.length > 400) box.appendChild(h('p', { class: 'muted small' }, `ほか${items.length - 400}件`));
+    if (items.length > 400) box.appendChild(h('p', { class: 'muted small' }, UI.tf('ほか{n}件', { n: items.length - 400 })));
     return box;
   }
 
@@ -1717,10 +1717,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const chips = h('div', { class: 'chips' }, cats.map((c) => h('button', {
       type: 'button', class: 'chip' + ((S.filter === c || (c === 'all' && cats.indexOf(S.filter) < 0)) ? ' active' : ''),
       onclick: () => { S.filter = c; renderPanel(); },
-    }, c === 'all' ? `すべて ${all.length}` : `${c} ${all.filter((i) => i.category === c).length}`)));
+    }, c === 'all' ? UI.tf('すべて {n}', { n: all.length }) : UI.tf('{kind} {n}', { kind: UI.tf(c), n: all.filter((i) => i.category === c).length }))));
     return h('div', { class: 'stack-sm' },
       h('div', { class: 'panel-intro' },
-        h('p', { class: 'small muted' }, '本文を書くと自動でチェックします。指摘を' + (coarse() ? '押す' : 'クリックする') + 'と、本文の該当箇所へ移動します。'),
+        h('p', { class: 'small muted' }, UI.tf(coarse() ? '本文を書くと自動でチェックします。指摘を押すと、本文の該当箇所へ移動します。' : '本文を書くと自動でチェックします。指摘をクリックすると、本文の該当箇所へ移動します。')),
         fixable.length ? btn(`記号・表記をまとめて修正（${fixable.length}件）`, { small: true, icon: 'check', onClick: async () => {
           if (!(await UI.confirm(`誤字・記号の作法・表記など、提案のある${fixable.length}件をまとめて修正します。（表記ゆれは対象外）`, { okLabel: '修正' }))) return;
           syncBody();
@@ -1773,8 +1773,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const nar = (S.cons && S.cons.narrator) || { setting: 'auto', effective: 'third' };
     const projSetting = p.rules.narrator || 'auto';
     const detectedText = !nar.detected ? ''
-      : nar.detected.kind === 'first' ? `自動判定：地の文に「${nar.detected.pronoun}」が${nar.detected.count}回`
-        : '自動判定：地の文に一人称がほとんどないため';
+      : nar.detected.kind === 'first' ? UI.tf('自動判定：地の文に「{word}」が{n}回', { word: nar.detected.pronoun, n: nar.detected.count })
+        : UI.tf('自動判定：地の文に一人称がほとんどないため');
     const inherit = `作品の設定に従う（${projSetting === 'auto' ? '自動' : C.NARRATOR_SHORT[projSetting]}）`;
     const sel = h('select', {
       class: 'input', 'aria-label': 'この話の語り手',
@@ -1785,7 +1785,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       : nar.effective === 'first' ? '語り手が作中の人物なので、地の文の世界観NGワードも指摘します'
         : '地の文の世界観NGワードは「参考」として控えめに指摘します（神視点にすると指摘しません）';
     const box = h('details', { class: 'sub-section narrator-box', open: S.narrOpen != null ? S.narrOpen : (!S.ch.narrator && projSetting === 'auto' && nar.effective !== 'first') },
-      h('summary', null, `語り手：${effLabel}`, detectedText ? h('span', { class: 'muted small' }, '　' + detectedText) : null),
+      h('summary', null, UI.tf('語り手：{who}', { who: UI.tf(effLabel) }), detectedText ? h('span', { class: 'muted small' }, UI.same('　' + detectedText)) : null),
       h('div', { class: 'stack-sm' },
         UI.field('この話の語り手（地の文の視点）', sel),
         h('p', { class: 'small muted' }, note + '。作品全体の設定は「設定資料 → 世界観ルール」で変えられます。')));
@@ -1816,10 +1816,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const counts = {};
       sp.forEach((s) => { counts[s.name] = (counts[s.name] || 0) + 1; });
       wrap.appendChild(h('details', { class: 'sub-section', open: true },
-        h('summary', null, `台詞の話者（推定） ${sp.length}/${dCount}`),
+        h('summary', null, UI.tf('台詞の話者（推定） {n}/{all}', { n: sp.length, all: dCount })),
         h('p', { class: 'small muted' }, '「」の直前・直後の「〇〇は」「〇〇が」や「〇〇「…」」の形、台詞だけの行なら次の行の「〇〇は言った」や前の行の主語から推定しています。一人称・呼び方のチェックはこの推定に基づきます（前の行の主語からの推定は確度が低いため「参考」として出します）。'),
         h('div', { class: 'chips' }, Object.keys(counts).map((n) => h('span', { class: 'chip static' }, `${n} ${counts[n]}`)),
-          dCount - sp.length > 0 ? h('span', { class: 'chip static muted' }, `不明 ${dCount - sp.length}`) : null),
+          dCount - sp.length > 0 ? h('span', { class: 'chip static muted' }, UI.tf('不明 {n}', { n: dCount - sp.length })) : null),
         h('div', { class: 'speaker-list' }, sp.slice(0, 60).map((s) => h('button', {
           type: 'button', class: 'speaker-row', onclick: () => focusRange(s.start, s.end),
         }, h('span', { class: 'speaker-name' }, s.name), h('span', { class: 'speaker-line' }, trunc(S.textarea.value.slice(s.start, s.end), 30)))))));
@@ -1950,7 +1950,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           h('summary', null,
             h('span', { class: 'type-badge t-' + e.type }, NS.Lore.TYPE_LABEL[e.type]),
             h('strong', null, e.name), e.reading ? h('span', { class: 'muted small' }, ' ' + e.reading) : null,
-            n ? h('span', { class: 'ref-count', title: 'この話に出てくる回数（名前・別名）' }, n + '回') : null),
+            n ? h('span', { class: 'ref-count', title: 'この話に出てくる回数（名前・別名）' }, UI.tf('{n}回', { n })) : null),
           h('div', { class: 'ref-body' },
             NS.Lore.summaryList(e, p),
             h('div', { class: 'row' },
@@ -1962,7 +1962,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     render();
     const readings = NS.Readings ? NS.Readings.collect(p) : [];
     const readingBox = h('details', { class: 'sub-section' },
-      h('summary', null, `登録した読み方（ルビ） ${readings.length}`),
+      h('summary', null, UI.tf('登録した読み方（ルビ） {n}', { n: readings.length })),
       h('p', { class: 'small muted' }, 'アイデア帳に種類「読み方」で書いたもの、メモ中の 足《アルファ》 のような記法、設定資料の「読み」から集めています。ここにある読みのルビは添削で指摘しません。'),
       readings.length ? h('div', { class: 'reading-list' }, readings.map((r) => h('button', {
         type: 'button', class: 'reading-row', title: '本文に挿入', onclick: () => putIn('|' + r.base + '《' + r.reading + '》'),
@@ -1987,7 +1987,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       }), h('span', { class: i.resolved ? 'fs-done' : '' }, (i.body || '').split('\n')[0] || '（無題）')),
       h('span', { class: 'muted small' }, [i.plantedIn ? '張：' + chNo(i.plantedIn) : '', i.payoffIn ? '回収：' + chNo(i.payoffIn) : ''].filter(Boolean).join('　')));
     const fsBox = h('details', { class: 'sub-section', open: here.length > 0 },
-      h('summary', null, `伏線　この話 ${here.length}・未回収 ${open.length}`),
+      h('summary', null, UI.tf('伏線　この話 {n}・未回収 {open}', { n: here.length, open: open.length })),
       here.length ? h('div', { class: 'stack-sm' }, h('div', { class: 'small muted' }, 'この話で張る・回収する伏線'), here.map(fsRow)) : null,
       open.filter((i) => here.indexOf(i) < 0).length ? h('div', { class: 'stack-sm' }, h('div', { class: 'small muted' }, 'ほかの未回収の伏線'), open.filter((i) => here.indexOf(i) < 0).slice(0, 20).map(fsRow)) : null,
       !fs.length ? h('p', { class: 'small muted' }, 'アイデア帳で種類「伏線」としてメモし、張った話・回収する話を選ぶと、ここで確認できます。') : null,
@@ -2034,20 +2034,20 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     return h('div', { class: 'stack-sm' },
       h('h3', { class: 'panel-h' }, 'この話'),
       h('dl', { class: 'stat-grid' },
-        stat('文字数（空白除く）', UI.fmtNum(st.charsNoSpace) + '字'),
-        spaced ? stat('語数', UI.fmtNum(words) + '語') : null,
-        jaWork ? stat('原稿用紙換算', st.pages + '枚') : null,
+        stat('文字数（空白除く）', UI.tf('{n}字', { n: UI.fmtNum(st.charsNoSpace) })),
+        spaced ? stat('語数', UI.tf('{n}語', { n: UI.fmtNum(words) })) : null,
+        jaWork ? stat('原稿用紙換算', UI.tf('{n}枚', { n: st.pages })) : null,
         jaWork ? stat('会話文の割合', pct(st.dialogueRatio)) : null,
         jaWork ? stat('漢字の割合', pct(st.kanjiRatio)) : null,
         jaWork ? stat('文の数', UI.fmtNum(st.sentences)) : null,
-        jaWork ? stat('平均の文の長さ', st.avgSentence.toFixed(1) + '字') : null,
+        jaWork ? stat('平均の文の長さ', UI.tf('{n}字', { n: st.avgSentence.toFixed(1) })) : null,
         stat('段落数', UI.fmtNum(st.paragraphs)),
-        stat('読了目安', (spaced ? Math.max(1, Math.ceil(words / 250)) : Math.max(1, Math.round(st.readingMinutes))) + '分')),
+        stat('読了目安', UI.tf('{n}分', { n: spaced ? Math.max(1, Math.ceil(words / 250)) : Math.max(1, Math.round(st.readingMinutes)) }))),
       jaWork ? h('p', { class: 'small muted' }, '漢字の割合は3割前後が読みやすいと言われます。')
         : h('p', { class: 'small muted' }, '原稿用紙・漢字の割合・文の数は、日本語の作品だけに出します。'),
       h('h3', { class: 'panel-h' }, '作品全体'),
       h('div', { class: 'goal' },
-        h('div', { class: 'goal-row' }, h('span', null, UI.fmtNum(total) + '字'), goalTotal ? h('span', { class: 'muted small' }, '目標 ' + UI.fmtNum(goalTotal) + '字') : null),
+        h('div', { class: 'goal-row' }, h('span', null, UI.tf('{n}字', { n: UI.fmtNum(total) })), goalTotal ? h('span', { class: 'muted small' }, UI.tf('目標 {n}字', { n: UI.fmtNum(goalTotal) })) : null),
         goalTotal ? h('div', { class: 'meter big' }, h('span', { style: { width: Math.min(100, (total / goalTotal) * 100) + '%' } })) : null),
       h('div', { class: 'grid-2' }, goalInput('daily', '1日の目標（字）'), goalInput('total', '作品の目標（字）')),
       UI.field('締め切り', h('div', { class: 'row' },
@@ -2062,7 +2062,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         h('h3', { class: 'panel-h' }, '最近の執筆量'),
         h('div', { class: 'day-bars', role: 'img', 'aria-label': '日ごとの執筆文字数' }, days.map((d) => {
           const v = Math.max(0, p.log[d].last - p.log[d].start);
-          return h('div', { class: 'day-bar', title: d + '：' + UI.fmtNum(v) + '字' },
+          return h('div', { class: 'day-bar', title: d + '：' + UI.tf('{n}字', { n: UI.fmtNum(v) }) },
             h('span', { class: 'day-bar-fill', style: { height: Math.round((v / maxDay) * 100) + '%' } }),
             h('span', { class: 'day-bar-label' }, d.slice(8)));
         }))) : null,

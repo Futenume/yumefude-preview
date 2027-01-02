@@ -16,6 +16,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
  */
 (function (NS) {
   'use strict';
+  /**
+   * 数や名前が入る言葉を、画面の言葉に直す。
+   * util.js を読み込まない所（単体テストなど）でも動くように、無いときは {n} を中身に置きかえるだけにする。
+   */
+  const tf = (s, v) => (NS.UI && NS.UI.tf ? NS.UI.tf(s, v) : String(s).replace(/\{(\w+)\}/g, (m, k) => (v && k in v ? String(v[k]) : m)));
 
   // ───── いつするか（ここだけで決める） ─────
   /** day … 曜日（0＝日 … 3＝水）、start … 始まり、minutes … 長さ（分）。どれも日本時間 */
@@ -62,7 +67,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   const span = (from) => `${clockOf(from)}〜${clockOf(from + PLAN.minutes * MIN)}${abroad() ? '（日本時間）' : ''}`;
   const WEEK = '日月火水木金土';
   /** 「12月30日（水）」 */
-  const dateOf = (ms) => { const d = inJapan(ms); return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日（${WEEK[d.getUTCDay()]}）`; };
+  const dateOf = (ms) => { const d = inJapan(ms); return tf('{m}月{d}日（{w}）', { m: d.getUTCMonth() + 1, d: d.getUTCDate(), w: tf(WEEK[d.getUTCDay()]) }); };
   /** 夢筆の版の日付 '2026-12-30' → 「12月30日」 */
   const verOf = (d) => { const m = /^\d+-(\d+)-(\d+)/.exec(String(d || '')); return m ? `${+m[1]}月${+m[2]}日` : '新しい方'; };
   /** 「きょう」「あした」、それより先は日付 */
@@ -214,11 +219,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       finish(rep) {
         if (gone) return Promise.resolve(false);
         const w = C().words(rep);
-        title.lastChild.textContent = 'メンテナンスが終わりました';
+        title.lastChild.textContent = tf('メンテナンスが終わりました');
         title.replaceChild(icon('check', 20), title.firstChild);
         el.classList.add('is-over');
         lead.textContent = w.head + (/。$/.test(w.head) ? '' : '。');
-        say.textContent = 'メンテナンスが終わりました。' + lead.textContent;
+        say.textContent = tf('メンテナンスが終わりました。') + lead.textContent;
         UI().append(body, [details(w, leave)]);
         UI().clear(actions);
         // 「先に使う」を押そうとした指が、入れ替わったボタンに当たらないように、少しの間は触れなくしておく
@@ -447,7 +452,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     UI().modal({
       title: '水曜のメンテナンス', light: true,
       body: h('div', { class: 'stack mt-report', tabindex: '-1', dataset: { focus: 'top' } },
-        h('p', null, `毎週${WEEK[PLAN.day]}曜の ${span(s.from)} に、夢筆を点検します。次は${nearDay(next, t) === dateOf(next) ? '' : nearDay(next, t) + '、'}${dateOf(next)}です。`),
+        h('p', null, tf('毎週{day}曜の {span} に、夢筆を点検します。次は{when}{date}です。', { day: tf(WEEK[PLAN.day]), span: span(s.from), when: nearDay(next, t) === dateOf(next) ? '' : nearDay(next, t) + '、', date: dateOf(next) })),
         h('ul', { class: 'mt-list' }, WHAT().map((t) => h('li', null, t))),
         h('p', { class: 'small mt-when' }, 'その時間に開いていると「メンテナンス中」の画面が出ます。数秒で終わり、「先に使う」でいつでも閉じられます。開いていなかったときは、次に開いたときに裏で点検します。')),
       actions: [{ label: '閉じる', primary: true }],
@@ -571,14 +576,14 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
         btn('今すぐ点検する', { icon: 'wrench', class: 'mt-now', onClick: run }),
         rep ? btn('前の結果を見る', { ghost: true, class: 'mt-prev', onClick: () => show(rep) }) : null,
       ]);
-      state.textContent = rep ? `前の点検：${dateOf(rep.at)} ${clockOf(rep.at)}。${C().words(rep).head}` : 'まだ点検していません。';
+      state.textContent = rep ? tf('前の点検：{d} {t}。{head}', { d: dateOf(rep.at), t: clockOf(rep.at), head: C().words(rep).head }) : tf('まだ点検していません。');
     };
     async function run() {
       if (busy) return;
-      if (running) { state.textContent = 'いま裏で点検しています。少し待ってから、もう一度押してください。'; return; }
+      if (running) { state.textContent = tf('いま裏で点検しています。少し待ってから、もう一度押してください。'); return; }
       busy = running = true;
       acts.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-      state.textContent = '点検しています…';
+      state.textContent = tf('点検しています…');
       let rep = null;
       try {
         if (A().project && A().saveNow) await A().saveNow();
@@ -586,7 +591,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       } catch (e) { console.error(e); } finally { busy = running = false; }
       draw();
       if (rep) refresh(rep, true);
-      if (rep) show(rep); else state.textContent = 'いまは点検できませんでした。少し待ってから、もう一度押してください。';
+      if (rep) show(rep); else state.textContent = tf('いまは点検できませんでした。少し待ってから、もう一度押してください。');
     }
     draw();
     return h('div', { class: 'stack-sm mt-section' },
