@@ -4233,3 +4233,49 @@ html.hand-left .map-zoombar { left: auto; right: 12px; align-items: flex-end; }
 /* 設定の一覧や、欄のとなりに出す「第10話から」の印 */
 .since-mark { font-size: 0.82em; color: var(--ink-2, var(--ink)); background: var(--chip-bg, transparent); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; }
 .since-note { color: var(--ink-2, var(--ink)); margin: 2px 0 0; }
+
+/* ───── ネタのメモ（js/neta.js・js/views/neta.js）─────
+   作品を作らずに書いたメモの一覧。アイデア帳の札と同じ見た目にそろえる */
+.neta { display: flex; flex-direction: column; gap: 14px; }
+.neta-add { display: flex; flex-direction: column; gap: 10px; }
+.neta-add > .row { align-items: center; }
+.neta-add select { flex: 0 0 auto; width: auto; min-width: 120px; }
+.neta-add input[type="text"] { flex: 1 1 180px; min-width: 0; max-width: 320px; }
+.neta-input { font-family: var(--font-serif); line-height: 1.7; }
+.neta-filters { display: flex; flex-direction: column; gap: 10px; }
+.neta-filters > .input { max-width: 360px; }
+.neta-grid { display: flex; flex-direction: column; gap: 10px; }
+.neta-card {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+}
+.neta-card.picked { border-color: var(--accent); background: var(--accent-soft); }
+.neta-card.pinned { border-left: 3px solid var(--accent); }
+.neta-check { display: flex; align-items: center; min-height: 32px; }
+.neta-check input { width: 18px; height: 18px; }
+.neta-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.neta-head { font-family: var(--font-serif); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.neta-rest { color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 5.4em; overflow: hidden; }
+.neta-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.neta-into { color: var(--accent); }
+.neta-acts { display: flex; align-items: center; gap: 4px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+.neta-acts .btn.on { color: var(--accent); }
+.neta-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px;
+  background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 10px; font-size: 13px;
+}
+/* 取り込む先をえらぶ */
+.neta-picks { display: flex; flex-direction: column; gap: 8px; }
+.neta-pick {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left;
+  padding: 10px 12px; min-height: 44px; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font: inherit;
+}
+.neta-pick:hover { background: var(--surface-2); }
+.neta-pick.primary { border-color: var(--accent); }
+.neta-pick-name { font-weight: 600; }
+/* せまい画面：ボタンは札の下に回して、字が詰まらないようにする */
+@media (max-width: 559px) {
+  .neta-card { flex-wrap: wrap; }
+  .neta-acts { width: 100%; justify-content: flex-end; }
+}

@@ -536,6 +536,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (proofs) data.proofs = proofs;
     } catch (e) { if (e && e.code === 'LOCKED') throw e; console.warn(e); }
     if (what.projects && NS.PenName && NS.PenName.value) data.penName = NS.PenName.value;
+    // ネタのメモも、全部の作品のバックアップにだけ入れる（どの作品のものでもないため）
+    if (what.projects && NS.Neta) { const neta = NS.Neta.pack(); if (neta) data.neta = neta; }
     return data;
   };
   App.exportBackup = async function () {
@@ -547,6 +549,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   /** アプリのロックをかけた・やめたとき（js/lock.js から）：ロックのボタンを出し入れする */
   App.onVaultChange = function (what) {
     if (what === 'enabled' || what === 'disabled' || what === 'on' || what === 'off' || what === 'unlocked' || what === 'login') {
+      // ロックを外した・ログインしたあとは、ネタのメモを読み直す（ロック中は読めていない）
+      if (NS.Neta) NS.Neta.load().then(() => { if (App.route === 'home') render('home', {}); });
       renderChrome();
       if (App.route === 'home' && (what === 'enabled' || what === 'disabled' || what === 'off' || what === 'login')) render('home', {});
     }
@@ -1087,7 +1091,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       }
       if (!data || typeof data !== 'object') throw new Error('作品データが見つかりません');
       const projects = data.projects || (data.project ? [data.project] : (data.chapters ? [data] : []));
-      if (!projects.length) throw new Error('作品データが見つかりません');
+      // ネタのメモだけのバックアップ（作品をまだ1つも作っていない人）も読み込める
+      const hasNeta = !!(NS.Neta && data.neta);
+      if (!projects.length && !hasNeta) throw new Error('作品データが見つかりません');
       const proofs = data.proofs && typeof data.proofs === 'object' ? data.proofs : {};
       let last = null, kept = 0;
       for (const p of projects) {
@@ -1101,7 +1107,15 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (pen && !NS.PenName.value && await UI.confirm(`このバックアップには、ペンネーム「${pen}」が入っています。この端末でも、この名前を使いますか？`, { okLabel: '使う' })) {
         try { await NS.PenName.set(pen); } catch (e) { console.warn(e); }
       }
-      toast(projects.length + '件の作品を読み込みました' + (kept ? `（書いた日の証拠 ${kept}件も）` : ''));
+      // ネタのメモ：同じメモは足さない（上書きもしない）
+      let netaAdded = 0;
+      if (hasNeta) { try { netaAdded = await NS.Neta.unpack(data.neta); } catch (e) { console.warn(e); } }
+      if (!projects.length) {
+        toast(netaAdded ? UI.tf('ネタのメモ {n}件を読み込みました', { n: netaAdded }) : '新しく読み込むものはありませんでした');
+        if (App.route === 'home') render('home', {});
+        return;
+      }
+      toast(projects.length + '件の作品を読み込みました' + (kept ? `（書いた日の証拠 ${kept}件も）` : '') + (netaAdded ? `（ネタのメモ ${netaAdded}件も）` : ''));
       if (App.route === 'home') render('home', {});
       if (projects.length === 1 && last) App.openProject(last.id);
     } catch (e) {
@@ -1150,6 +1164,11 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
           Store.vault && Store.vault.on && NS.Lock ? (Store.vault.login
             ? btn('ログアウト', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐログアウトする（次に開くときに、メールアドレスとパスワードでログインします）', onClick: () => NS.Lock.lockNow('manual') })
             : btn('ロックする', { icon: 'lock', ghost: true, class: 'home-lock', title: '今すぐロックする（次に開くときにパスワードを聞きます）', onClick: () => NS.Lock.lockNow('manual') })) : null,
+          NS.NetaView ? btn(NS.Neta && NS.Neta.count ? UI.tf('ネタのメモ {n}', { n: NS.Neta.count }) : 'ネタのメモ', {
+            icon: 'bulb', ghost: true, class: 'home-neta',
+            title: '作品を作らなくても書けるメモ。あとから、好きな作品のアイデア帳に取り込めます',
+            onClick: () => NS.NetaView.open(),
+          }) : null,
           btn('バックアップから読み込む', { icon: 'upload', ghost: true, onClick: App.importBackup }),
           btn('テキストを取り込む', { icon: 'file', ghost: true, title: 'ほかのアプリで書いた .txt・.md の原稿から作品を作ります', onClick: () => NS.ImportDialog.open({ mode: 'new' }) }),
           App.canInstall() ? btn('アプリとして入れる', { icon: 'download', ghost: true, title: 'ホーム画面やデスクトップから開けるアプリとして入れます（オフラインでも使えます）', onClick: App.install }) : null)));
@@ -1562,6 +1581,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   async function open(safe) {
     if (NS.AutoBackup) NS.AutoBackup.init().then(() => { if (App.route === 'home') render('home', {}); });
     if (NS.PenName) NS.PenName.load(); // ペンネーム（js/penname.js）
+    // ネタのメモ（js/neta.js）。数だけ先に読んで、作品の一覧のボタンに出す
+    if (NS.Neta) NS.Neta.load().then(() => { if (App.route === 'home') render('home', {}); });
     if (NS.DateProof && !safe) NS.DateProof.start(); // 書いた日の証拠：使っている作品があるときだけ動く
     window.addEventListener('popstate', () => {
       const r = parseHash();

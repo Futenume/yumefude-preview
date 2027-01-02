@@ -31,6 +31,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     commaspot: { path: '「使い方」の「かっこ・記号と読点の使い方」', label: '読点のおすすめを開く', go: () => NS.Marks.open('comma') },
     rename: { path: '名前のこと', label: '名前のことをくわしく', go: () => A().showRenameHelp() },
     import: { path: '「テキストを取り込む」', go: () => NS.ImportDialog.open({ mode: 'new' }) },
+    neta: { path: '「作品」の一覧の「ネタのメモ」', go: () => NS.NetaView.open() },
 
     // 執筆
     write: { path: '「執筆」', work: true, go: write() },

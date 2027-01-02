@@ -146,7 +146,13 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       skillHint,
       fsRow,
       body,
-      h('div', { class: 'row wrap' }, kindSel, tags, btn('メモする', { icon: 'plus', primary: true, onClick: add }))));
+      h('div', { class: 'row wrap' }, kindSel, tags, btn('メモする', { icon: 'plus', primary: true, onClick: add }),
+        // 作品を作らずに書いたメモ（js/neta.js）を、この作品へ取り込む
+        NS.NetaView ? btn('ネタのメモ', {
+          icon: 'bulb', ghost: true, class: 'idea-neta',
+          title: '作品を作らなくても書けるメモ。ここから、この作品のアイデア帳に取り込めます',
+          onClick: () => NS.NetaView.open(),
+        }) : null)));
 
     IS.filters = h('div', { class: 'idea-filters' });
     IS.grid = h('div', { class: 'idea-grid' });
