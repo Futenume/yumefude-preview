@@ -1917,16 +1917,66 @@
   /** 少しずつ比べられる形にする（人物や場所をひとつずつ。設定の多い作品でも、画面を待たせないように）。step(ミリ秒) を、true が返るまで呼ぶ */
   function prepare(p) {
     const K = context(p); const facts = []; const items = []; KNOW = K;
-    const item = (e, field, label, text, how) => { const it = { id: 's' + (items.length + 1), owner: e ? e.id : '', type: e ? e.type : 'world', name: e ? K.name(e.id) : '', field, label, text: str(text), facts: [], how: how || 'ai' }; items.push(it); return it; };
+    const item = (e, field, label, text, how) => { const it = { id: 's' + (items.length + 1), owner: e ? e.id : '', type: e ? e.type : 'world', name: e ? K.name(e.id) : '', field, label, text: str(text), facts: [], how: how || 'ai' }; if (span && (span.from || span.until)) { it.from = span.from; it.until = span.until; } items.push(it); return it; };
+    // 設定の「何話から」（js/since.js）。いま読んでいる所が、何話から何話までの内容か
+    let span = null;
+    /**
+     * 設定の「何話から」（js/since.js）。その設定が途中で変わるなら、
+     * 「第1話からの設定」「第10話からの設定」…と、話の区切りごとの写しを作って、それぞれを本文と比べられるようにする。
+     * 返すもの：[{ from, until, e }]（from … 何話目から　until … 何話目の前まで。0 は「ずっと」）
+     */
+    const versionsOf = (e) => {
+      const Q = NS.Since; if (!Q || !Q.has(e)) return [{ from: 0, until: 0, e }];
+      const rows = Q.all(K.p, e).filter((r) => r.no);
+      const pts = [...new Set(rows.map((r) => r.no))].sort((a, b) => a - b);
+      if (!pts.length) return [{ from: 0, until: 0, e }];
+      const at = (n) => { // n 話目の時点の設定
+        const f = Object.assign({}, e.fields); const cu = (e.custom || []).map((c) => Object.assign({}, c)); let notes = e.notes;
+        rows.forEach((r) => {
+          if (r.no > n) return; const k = str(r.field); const v = str(r.text);
+          if (k === 'notes') { notes = v; return; }
+          if (k.indexOf('custom:') === 0) { const nm = k.slice(7); const c = cu.find((x) => str(x && x.k) === nm); if (c) c.v = v; else if (v) cu.push({ k: nm, v }); return; }
+          if (v) f[k] = v; else delete f[k];
+        });
+        return Object.assign({}, e, { fields: f, custom: cu, notes });
+      };
+      const out = []; if (pts[0] > 1) out.push({ from: 0, until: pts[0], e });
+      pts.forEach((n, i) => out.push({ from: n, until: pts[i + 1] || 0, e: at(n) }));
+      return out;
+    };
     let scope = null; const within = (S, e, fn) => { scope = put.scope = scopeOf(S, K, e && e.type === 'character'); fn(); scope = put.scope = null; };
     const isWho = (c) => { const q = scope && scope.who; return !!q && (q.ent ? c.ent === q.ent : !c.ent && (c.c === q.head || q.head === '子ども' && c.c === '子')); };
     const put = (it, f, more) => {
       put.isWho = isWho; put.ownPlace = OWNPLACE; const t = it.type; if (scope && (SCOPED.test(f.key) || scope.need.length && TIMED.test(f.key))) {
         if (scope.none || scope.only && /^(?:cannot|noenter|noact|custom|pol|do):|^nomagic$/.test(f.key) || scope.skip && t !== 'character' && (/^(?:cannot|noenter|noact|custom):|^nomagic$/.test(f.key) || scope.who && /^(?:pol|do):/.test(f.key))) return f; f.scope = scope; if (t === 'place' && scope.need.length) f.scope = scope = Object.assign({}, scope, { need: scope.need.filter((n) => !n.r || !OWNPLACE.test(n.r.source)) });
         if (it.owner && t !== 'character' && /^ban:/.test(f.key)) { const q = f.scope = Object.assign({}, scope); if (t === 'org') q.who = q.who || { k: 'ent', w: it.name, ent: it.owner, i: -1 }; else if (!LAWLIKE.test(it.name + '。' + str((K.byId[it.owner].fields || {}).kind))) q.need = q.need.concat({ id: it.owner, hard: true }); }
-      } Object.assign(f, { owner: it.owner, name: it.name, types: t === 'world' ? () => true : (id) => K.type(id) === t }, more || {}); if (f.gate && f.gate.global) f.gate = new RegExp(f.gate.source);
+      } Object.assign(f, { owner: it.owner, name: it.name, types: t === 'world' ? () => true : (id) => K.type(id) === t }, more || {}); if (it.from) f.from = it.from; if (it.until) f.until = it.until; if (f.gate && f.gate.global) f.gate = new RegExp(f.gate.source);
       f.id = 'f' + (facts.length + 1); f.item = it.id; f.label = it.label; f.src = it.text; facts.push(f); it.facts.push(f.id); it.how = 'rule'; return f;
     };
+    /**
+     * 設定の「何話から」で話の区切りごとに作り直したとき、中身が変わっていない欄は1つにまとめる。
+     * （「髪」は変わらないのに、第1話からの分と第10話からの分が、一覧に2つ並ばないように）
+     */
+    const mergeSpans = () => {
+      const gone = new Set(); const groups = new Map();
+      items.forEach((it) => { if (!it.from && !it.until) return; const k = [it.owner, it.type, it.field, it.label, it.text].join('\u0001'); const l = groups.get(k); if (l) l.push(it); else groups.set(k, [it]); });
+      groups.forEach((l) => {
+        if (l.length < 2) return;
+        l.sort((a, b) => (a.from || 0) - (b.from || 0));
+        let head = l[0];
+        for (let i = 1; i < l.length; i++) {
+          const x = l[i];
+          if ((head.until || 0) === (x.from || 0) && head.until) { head.until = x.until || 0; gone.add(x.id); x.facts.forEach((id) => gone.add(id)); } else head = x;
+        }
+      });
+      const fById = new Map(); facts.forEach((f) => fById.set(f.id, f));
+      items.forEach((it) => { if (gone.has(it.id)) return; it.facts.forEach((id) => { const f = fById.get(id); if (!f) return; if (it.from) f.from = it.from; else delete f.from; if (it.until) f.until = it.until; else delete f.until; }); });
+      if (!gone.size) return;
+      for (let i = items.length - 1; i >= 0; i--) if (gone.has(items[i].id)) items.splice(i, 1);
+      for (let i = facts.length - 1; i >= 0; i--) if (gone.has(facts[i].id)) facts.splice(i, 1);
+      items.forEach((it) => { it.facts = it.facts.filter((id) => !gone.has(id)); });
+    };
+
     /** 設定の文を、本文と同じ読み方で読む */
     const xfeat = K.xfeat = new Set();
     const read = (text, e) => { let M = Con.findMentions(text, K.index); if (e) M = K.addWeak(text, 0, M, e.id) || M; const S = sentence(text, 0, M, { carry: e ? { id: e.id, sure: 1 } : null, xfeat }); S.setting = true; sideWord(S).forEach((w) => xfeat.add(w)); return S; };
@@ -2235,7 +2285,7 @@
       if (pos.length || Object.keys(K.dirs).length > 1) put(item(null, 'map', '地図の位置関係', pos.map((x) => x.name).join('・') || '場所の説明'), dirMapFact());
     }
 
-    const jobs = []; K.entries.forEach((e) => jobs.push(() => { ({ character: person, place, term, org, creature }[e.type] || (() => { each(e, 'desc', '説明', e.fields.desc, () => {}); }))(e); }));
+    const jobs = []; K.entries.forEach((e) => versionsOf(e).forEach((v) => jobs.push(() => { span = v.from || v.until ? v : null; try { ({ character: person, place, term, org, creature }[e.type] || ((x) => { each(x, 'desc', '説明', x.fields.desc, () => {}); }))(v.e); } finally { span = null; } })));
     // 片方の人物にだけ書いてある関係を、相手からも見る
     jobs.push(() => K.entries.forEach((e) => { if (e.type !== 'character') return; (e.relations || []).forEach((r) => { if (!r || !K.isPerson(r.targetId)) return; const t = K.byId[r.targetId]; if ((t.relations || []).some((x) => x && x.targetId === e.id && relWords(x.note).length)) return; const g = K.gender[e.id]; const ws = []; relWords(r.note).forEach((w) => { if (SAMEWAY.test(w)) ws.push(w); else if (INVERSE[w]) ws.push(...(INVERSE[w].length > 1 && g ? [INVERSE[w][g === '男' ? 0 : 1]] : INVERSE[w])); }); if (!ws.length) return; const it = items.find((x) => x.owner === e.id && x.field === 'relation' && x.text.startsWith(K.name(t.id) + '：')); if (it) put(it, relFact(e.id, ws), { owner: t.id, name: K.name(t.id) }); }); }));
     K.events = []; jobs.push(world, story, () => { if (ACTS) ACTS.whole(K, item, put); if (MORE) MORE.whole(K, item, put); });
@@ -2245,6 +2295,7 @@
       jobs.push(() => { items.slice().forEach((it) => jobs.push(() => wide(it))); jobs.push(finish); }); // ここまでに読んだ設定ぜんぶを、広くきく読み方でも読む
     } else jobs.push(finish);
     function finish() {
+      mergeSpans(); // 話の区切りで分けたせいで、同じ内容が並ばないようにまとめる
       atlas(); K.facts = facts; K.items = items; K.itemById = Object.create(null); items.forEach((it) => { K.itemById[it.id] = it; });
       K.factsBy = Object.create(null); facts.forEach((f) => { const k = f.owner || ''; (K.factsBy[k] = K.factsBy[k] || []).push(f); }); K.factById = Object.create(null); facts.forEach((f) => { K.factById[f.id] = f; });
     }
@@ -2351,7 +2402,7 @@
       const ids = new Set(['']); S.M.forEach((x) => { if (x.entryId) ids.add(x.entryId); }); if (S.carry) ids.add(S.carry.id); (S.carries || []).forEach((x) => ids.add(x.id)); if (S.speaker) ids.add(S.speaker); S.prons = []; S.C.forEach((c) => { if (!c.ent && c.kind === 'n' && (J.ME.test(c.c) || /^(?:彼|彼女|奴)$/.test(c.c))) { const p = S.pron(c.c); if (p) { S.prons.push(p); ids.add(p); } } }); S.near.forEach((x) => ids.add(x)); if (S.goal) ids.add(S.goal.id);
       const weak = S.C.some((c) => !c.ent && (c.c === '彼' && lastM && lastM.weak || c.c === '彼女' && lastF && lastF.weak)); const found = [];
       ids.forEach((id) => (K.factsBy[id] || []).forEach((f) => {
-        if (opt.only && !opt.only.includes(f.id)) return; if (f.gate && !f.gate.test(S.str) && !(S.goal && /^dir/.test(f.key))) return; S.o = null;
+        if (opt.only && !opt.only.includes(f.id)) return; if ((f.from || f.until) && NS.Since && !NS.Since.inChapter(f, opt.chapterNo || 0)) return; if (f.gate && !f.gate.test(S.str) && !(S.goal && /^dir/.test(f.key))) return; S.o = null;
         const push = (level, s, e, extra) => { const o = S.o; let lv = level; if (o && o.how === 'carry' && o.sure < 0.45 && lv !== 'same') return; if (lv !== 'same' && (strayed(S, K, f, s - S.base, e - S.base, o) || rival(S, K, f, s - S.base, e - S.base, o))) return; if (lv === 'bad' && ((o && (o.sure < 0.65 || (o.sure <= 0.7 && weak))) || (f.soft && !S.hard))) lv = 'maybe'; if (f.scope && !inScope(S, f, s - S.base, K)) return; found.push({ level: lv, fact: f, start: s, end: e, note: extra || '', o }); };
         const out = (level, s, e, extra) => { if (e > s) push(level, S.base + s, S.base + e, extra); }; out.abs = (level, s, e, extra) => { if (e > s) push(level, s, e, extra); };
         const n0 = found.length; f.judge(S, f, K, out); if (open && found.length === n0) open.add(f);

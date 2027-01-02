@@ -182,8 +182,23 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (t) add('→' + t, [r.calls ? `「${r.calls}」と呼ぶ` : '', r.note].filter(Boolean).join('／'));
     });
     if (e.appear.from || e.appear.until) add('登場', `${e.appear.from ? '第' + e.appear.from + '話〜' : ''}${e.appear.until ? '第' + e.appear.until + '話で' + (e.appear.reason || '退場') : ''}`);
+    if (NS.Since) NS.Since.all(p, e).forEach((r) => { if (r.no) add(`第${r.no}話から ${sinceLabel(e, r.field)}`, String(r.text || '').trim() || '（書いていない）'); });
     add('メモ', e.notes);
     return dl;
+  }
+
+  /** 「何話から」の欄の見出し（'hair' → 髪、'custom:二つ名' → 二つ名、'notes' → メモ） */
+  function sinceLabel(e, key) {
+    const k = String(key || '');
+    if (k === 'notes') return 'メモ';
+    if (k.indexOf('custom:') === 0) return k.slice(7);
+    const f = (SCHEMA[e.type] || []).find((x) => x.key === k);
+    return (f && f.label) || k || '設定';
+  }
+  /** 「何話から」を、書き出しと AI 用の行に（第10話から 髪: 短い黒髪） */
+  function sinceLines(p, e, indent) {
+    if (!NS.Since) return [];
+    return NS.Since.all(p, e).filter((r) => r.no).map((r) => `${indent || ''}- 第${r.no}話から ${sinceLabel(e, r.field)}: ${String(r.text || '').replace(/\n/g, ' ').trim() || '（書いていない）'}`);
   }
 
   // ───── 書き出し・AI 用の整形 ─────
@@ -222,6 +237,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       }
       if (e.appear.from) lines.push(`  - 初登場: 第${e.appear.from}話`);
       if (e.appear.until) lines.push(`  - 第${e.appear.until}話で${e.appear.reason || '退場'}`);
+      sinceLines(p, e, '  ').forEach((l) => lines.push(l)); // 話の途中で変わること
       if (e.notes) lines.push(`  - メモ: ${e.notes.replace(/\n/g, ' ')}`);
       return lines;
     },
@@ -834,6 +850,66 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     return sel;
   }
 
+
+  // ───── 設定の「何話から」（話の途中で変わること）─────
+  /** 「何話から」を付けられる欄の一覧：[鍵, 見出し] */
+  function sinceFields(e) {
+    const out = [];
+    (SCHEMA[e.type] || []).forEach((f) => { if (f.key && f.type !== 'entry') out.push([f.key, f.label]); });
+    (e.custom || []).forEach((c) => { const k = String((c && c.k) || '').trim(); if (k) out.push(['custom:' + k, k]); });
+    out.push(['notes', 'メモ']);
+    return out;
+  }
+  /** どの話からかを選ぶ欄（話の番号ではなく id で覚える。並べ替えてもずれない） */
+  function chapterPick(p, value, onChange) {
+    const sel = h('select', { class: 'input', 'aria-label': 'どの話から', onchange: (ev) => onChange(ev.target.value) });
+    sel.appendChild(h('option', { value: '' }, '（話を選ぶ）'));
+    p.chapters.forEach((c, i) => sel.appendChild(h('option', { value: c.id, selected: c.id === value }, `第${i + 1}話　${c.title || '無題'}`)));
+    return sel;
+  }
+  /**
+   * 「話の途中で変わること」の欄。
+   * 上の欄に書いた内容は「第1話から」の内容として、ここで選んだ話から新しい内容に変わるものとして、本文と比べます。
+   */
+  function sinceSection(e) {
+    const p = P(); const Q = NS.Since; const box = h('div', { class: 'since-box' });
+    if (!Q) return box;
+    const render = () => {
+      UI.clear(box);
+      const rows = Q.all(p, e); const fields = sinceFields(e);
+      const labelOf = (k) => (fields.find(([x]) => x === k) || [])[1] || String(k || '').replace(/^custom:/, '') || '（欄なし）';
+      box.appendChild(h('p', { class: 'small muted' },
+        '「第10話から髪が短い」のように、話の途中で変わることを書けます。上の欄に書いた内容が、第1話からの内容になります。'));
+      if (rows.length) {
+        box.appendChild(h('p', { class: 'small muted' }, '食い違いチェックは、その話の時点の設定とくらべます。変わったあとの話で前の内容が出てきたときだけ、知らせます。'));
+      }
+      rows.forEach((r) => {
+        const row = h('div', { class: 'since-row' });
+        const fsel = h('select', { class: 'input', 'aria-label': 'どの欄', onchange: (ev) => { r.field = ev.target.value; const t = e.since.find((x) => x.id === r.id); if (t) t.field = r.field; changed(e); render(); } });
+        let known = false;
+        fields.forEach(([k, lb]) => { if (k === r.field) known = true; fsel.appendChild(h('option', { value: k, selected: k === r.field }, lb)); });
+        if (!known) fsel.insertBefore(h('option', { value: r.field, selected: true }, labelOf(r.field)), fsel.firstChild);
+        row.appendChild(h('label', { class: 'since-part' }, h('span', { class: 'small muted' }, '変わる欄'), fsel));
+        row.appendChild(h('label', { class: 'since-part' }, h('span', { class: 'small muted' }, 'どの話から'),
+          chapterPick(p, r.ch, (v) => { const t = e.since.find((x) => x.id === r.id); if (t) t.ch = v; changed(e); render(); })));
+        row.appendChild(h('label', { class: 'since-part since-text' }, h('span', { class: 'small muted' }, 'その話からの内容'),
+          textInput(r.text, (v) => { const t = e.since.find((x) => x.id === r.id); if (t) t.text = v; changed(e); }, { placeholder: '例：短い黒髪（空にすると、そこから書いていないことになります）' })));
+        row.appendChild(btn('', { icon: 'trash', ghost: true, small: true, title: 'この行を消す', onClick: () => { Q.remove(e, r.id); changed(e); render(); } }));
+        if (!r.no) row.appendChild(h('p', { class: 'small warn-text' }, '話が見つかりません。消した話かもしれません。話を選び直すか、この行を消してください。'));
+        box.appendChild(row);
+      });
+      box.appendChild(btn('「何話から」を足す', { icon: 'plus', small: true, ghost: true, onClick: () => {
+        const cur = NS.App.currentChapter && NS.App.currentChapter();
+        Q.add(e, { field: (fields[0] || [''])[0], ch: cur ? cur.id : (p.chapters[0] || {}).id || '', text: '' });
+        changed(e); render();
+        const last = box.querySelectorAll('.since-row .since-text input');
+        if (last.length) { last[last.length - 1].focus(); }
+      } }));
+    };
+    render();
+    return box;
+  }
+
   function entryForm(e) {
     const p = P();
     const form = h('div', { class: 'entry-form' });
@@ -958,8 +1034,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       }
       const fl = UI.field(f.mean ? [h('span', { class: 'field-word' }, f.label), h('span', { class: 'field-mean' }, f.mean)] : f.label, input, f.hint);
       if (f.check) fl.classList.add('field-checked');
+      // 話の途中で変わる欄には、その印を出す（設定の「何話から」）
+      const scr = NS.Since ? NS.Since.rows(p, e, f.key) : [];
+      const scNote = scr.length ? h('p', { class: 'small since-note' }, '話の途中で変わります：' + scr.map((r) => `第${r.no}話から${String(r.text || '').trim() ? '「' + String(r.text).trim() + '」' : '（書いていない）'}`).join('／')) : null;
       // 欄のすぐ下に、選ぶ札など（ラベルの外に置く。札を押したとき、欄に字を打つ状態にならないように）
-      const cell = pv && f.mean ? h('div', { class: 'field-cell', dataset: { field: f.key } }, fl, pv.under(f.key, input)) : fl;
+      const cell = pv && f.mean ? h('div', { class: 'field-cell', dataset: { field: f.key } }, fl, pv.under(f.key, input), scNote)
+        : scNote ? h('div', { class: 'field-cell', dataset: { field: f.key } }, fl, scNote) : fl;
       if (f.type === 'textarea' || f.wide) cell.classList.add('span-2');
       if (halfKeys.has(f.key)) cell.classList.add('f-half');
       grid.appendChild(cell);
@@ -1140,6 +1220,10 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
     const memo = UI.field('メモ', textInput(e.notes, (v) => { e.notes = v; changed(e); }, { textarea: true, rows: 5, placeholder: '自由に書き留めておけます' }));
     memo.classList.add('memo-field');
     form.appendChild(memo);
+
+    // 話の途中で変わること（設定の「何話から」）
+    form.appendChild(h('h3', { class: 'form-section' }, '話の途中で変わること', h('span', { class: 'check-note' }, 'その話の時点でくらべます')));
+    form.appendChild(sinceSection(e));
 
     // 登場箇所
     form.appendChild(h('h3', { class: 'form-section' }, '登場回数'));

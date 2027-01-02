@@ -4213,3 +4213,14 @@ html.hand-left .map-zoombar { left: auto; right: 12px; align-items: flex-end; }
   .tt-row { flex-wrap: wrap; }
   .tt-row .tt-input { flex: 1 1 100%; }
 }
+
+/* 設定の「何話から」（話の途中で変わること） */
+.since-box { display: grid; gap: 10px; }
+.since-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--bg-2, transparent); }
+.since-part { display: grid; gap: 2px; flex: 1 1 140px; min-width: 120px; }
+.since-row .since-text { flex: 2 1 220px; }
+.since-row .btn { min-height: 44px; }
+.since-row .warn-text { flex: 1 1 100%; }
+/* 設定の一覧や、欄のとなりに出す「第10話から」の印 */
+.since-mark { font-size: 0.82em; color: var(--ink-2, var(--ink)); background: var(--chip-bg, transparent); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; }
+.since-note { color: var(--ink-2, var(--ink)); margin: 2px 0 0; }

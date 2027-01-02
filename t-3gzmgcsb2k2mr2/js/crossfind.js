@@ -232,6 +232,7 @@
    *  返すもの：{ step, hits, touches: { 設定の番号: [{ start, end, keys, near }] }, seen: { 手がかりの名前: 出てきた文の数 }, sentences }
    */
   function begin(text, K, opt) {
+    const chNo = (opt && opt.chapterNo) || 0; // 何話目を見ているか（設定の「何話から」で使う）
     const F = index(K); const lines = []; const raw = Object.create(null); const seen = Object.create(null); let sentences = 0;
     const add = (id, S, keys, near) => { const l = raw[id] = raw[id] || []; const z = l[l.length - 1]; if (z && z.start === S.base) { keys.forEach((k) => { if (!z.keys.includes(k)) z.keys.push(k); }); z.near = Math.max(z.near, near); return; } l.push({ start: S.base, end: S.base + S.str.length, keys, near }); };
     const run = X.begin(text, K, Object.assign({}, opt, {
@@ -251,6 +252,7 @@
         const someone = S.C.some((c) => !c.ent && c.kind !== 'v' && /^(?:は|が|も)/.test(c.p) && RE_ONE.test(str(c.c)) && !RE_NOTONE.test(str(c.c)));
         const live = new Set(); open.forEach((f) => live.add(f.item)); live.forEach((id) => { const it = K.itemById[id]; if (it && !sum.has(it)) sum.set(it, { n: 0, keys: [] }); }); // その事がらの言葉はあるのに、機械が決められなかった設定
         sum.forEach((x, it) => {
+          if ((it.from || it.until) && NS.Since && !NS.Since.inChapter(it, chNo)) return; // その話の時点の設定ではないもの
           const near = !it.owner ? 2 : here.has(it.owner) ? 3 : carry.has(it.owner) && !(someone && /^(?:character|creature)$/.test(it.type)) ? 2 : ids.has(it.owner) ? 1 : 0; const gate = live.has(it.id); const n = x.n + (gate ? 1 : 0);
           if (CLOSED.test(it.field) && !gate && !x.keys.some((k) => k[0] === 'e' || F.field[it.id].has(k) || (it.field === 'personality' && (NARROW.has(k) || k === 'h:' || F.own[it.id].has(k))))) return;
           if (x.keys.length === 1 && x.keys[0] === 'h:' && near < 2) return; const need = it.owner ? NEED[near] : it.field === 'world' && WORLD[it.label] ? 0.7 : 1.4; if (n < need) return; if (!near && it.owner && !x.keys.some((k) => /^[wev]/.test(k))) return; if (gate) x.keys.push('f:'); add(it.id, S, x.keys, near);

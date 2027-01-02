@@ -108,7 +108,9 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function rowBox(q) {
     const st = keep.state; const id = `${st}\t${q.it.id}`; const all = placesOf(q, st); const first = st === 'bad' || st === 'maybe' || st === 'hidden'; const open = first ? !keep.shut.has(id) : keep.open.has(id);
     const n = st === 'same' ? q.sames : st === 'look' ? all.length + q.more : all.length; const max = keep.more.has(id) ? all.length : X.LOOK.first;
-    const head = [h('span', { class: 'cross-k' }, q.it.label), h('span', { class: 'cross-v' }, q.it.text), n ? h('span', { class: 'cross-n' }, `${st === 'look' && q.again ? '新しく' : ''}${UI.fmtNum(n)}か所`, icon('chevron', 14)) : null];
+    // 話の途中で変わる設定は、どの話の分かを出す（設定の「何話から」）
+    const span = q.it.from || q.it.until ? `第${q.it.from || 1}話${q.it.until ? '〜第' + (q.it.until - 1) + '話' : 'から'}` : '';
+    const head = [h('span', { class: 'cross-k' }, q.it.label), span ? h('span', { class: 'since-mark' }, span) : null, h('span', { class: 'cross-v' }, q.it.text), n ? h('span', { class: 'cross-n' }, `${st === 'look' && q.again ? '新しく' : ''}${UI.fmtNum(n)}か所`, icon('chevron', 14)) : null];
     const toggle = () => { const set = first ? keep.shut : keep.open; if (set.has(id)) set.delete(id); else set.add(id); draw(id); };
     return h('div', { class: 'cross-row' + (open && n ? ' is-open' : '') },
       n ? h('button', { type: 'button', class: 'cross-q', 'aria-expanded': String(open), dataset: { id }, onclick: toggle }, head) : h('div', { class: 'cross-q' }, head),

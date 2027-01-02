@@ -52,6 +52,12 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       const one = (A().project.entries || []).find((e) => e.type === 'character');
       A().navigate('lore', one ? { id: one.id } : { tab: 'character' });
     } },
+    since: { path: '設定資料 → 人物などを開く →「話の途中で変わること」', work: true, label: '話の途中で変わること', go: () => {
+      // 設定を1つ開く（「話の途中で変わること」は、設定の中にあるため）
+      const one = (A().project.entries || []).find((e) => e.type === 'character') || (A().project.entries || [])[0];
+      A().navigate('lore', one ? { id: one.id } : { tab: 'character' });
+      setTimeout(() => { const el = document.querySelector('.since-box'); if (el) el.scrollIntoView({ block: 'start' }); }, 80); // 欄の下のほうにあるので、そこまで動かす
+    } },
     place: { path: '設定資料の「場所」', work: true, go: lore('place') },
     term: { path: '設定資料の「用語」', work: true, go: lore('term') },
     org: { path: '設定資料の「組織」', work: true, go: lore('org') },

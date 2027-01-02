@@ -42,7 +42,8 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
   function sigOf(p) {
     const point = (s) => (s && s.entryId ? [s.entryId, s.x, s.y] : 0);
     return JSON.stringify([
-      (p.entries || []).map((e) => [e.id, e.type, e.name, e.aliases, e.fields, e.custom, e.notes, e.relations, e.gifts, e.appear, e.reading]),
+      (p.entries || []).map((e) => [e.id, e.type, e.name, e.aliases, e.fields, e.custom, e.notes, e.relations, e.gifts, e.appear, e.reading, e.since]),
+      (p.chapters || []).map((c) => c.id), // 話を並べ替えたら、「何話から」の見かたも変わる
       p.rules, p.timeline, p.timelineRows, p.timelineCal,
       (p.maps || []).map((m) => [m.name, m.gw, m.cell, (m.stamps || []).map(point).filter(Boolean), (m.labels || []).map(point).filter(Boolean)]),
     ]);
@@ -279,7 +280,7 @@ if (typeof document !== 'undefined' && !window.OTAMESHI) { if (!window.__otamesh
       if (rows.length >= ASK.rows || (rows.length && chars >= ASK.chars)) break; const nos = [];
       q.looks.slice(0, ASK.places).forEach((x) => { const k = `${x.c}\t${x.s}`; if (!at.has(k)) { const w = around(body.get(x.c) || '', x.s, x.e); places.push(x); at.set(k, places.length); marks.push(`P${places.length}［第${x.no}話］${w}`); chars += w.length; } nos.push('P' + at.get(k)); });
       rows.push(q); const it = q.it; const aka = it.owner && K ? K.names(it.owner).filter((n) => n !== it.name) : [];
-      const who = it.owner ? `${it.name}（${TYPE[it.type] || ''}${aka.length ? `。別の呼び方：${aka.join('・')}` : ''}）` : it.field === 'timeline' ? '年表' : '世界観ルール'; const line = `S${rows.length} ${who}／${it.label}：${it.text.replace(/\s*\n\s*/g, '　')}　→ 見る文：${nos.join('・')}`; lines.push(line); chars += line.length;
+      const who = it.owner ? `${it.name}（${TYPE[it.type] || ''}${aka.length ? `。別の呼び方：${aka.join('・')}` : ''}）` : it.field === 'timeline' ? '年表' : '世界観ルール'; const span = it.from || it.until ? `（第${it.from || 1}話${it.until ? '〜第' + (it.until - 1) + '話' : 'から'}の設定）` : ''; /* 話の途中で変わる設定 */ const line = `S${rows.length} ${who}／${it.label}${span}：${it.text.replace(/\s*\n\s*/g, '　')}　→ 見る文：${nos.join('・')}`; lines.push(line); chars += line.length;
     }
     return { rows, places, chars, text: `## 設定\n${lines.join('\n')}\n\n## 原稿から抜き出した文（【 】の中が、見てほしい文。前後は、話のつながり）\n${marks.join('\n')}` };
   }
